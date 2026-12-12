@@ -9,6 +9,8 @@
   const num = (p) => parseFloat(String(p).replace(/\./g, '').replace(',', '.')) || 0;
   const money = (v) => 'R$ ' + v.toFixed(2).replace('.', ',');
   const pad = (n) => String(n).padStart(2, '0');
+  // na visão do cliente: só a primeira letra maiúscula (X-SALADA → X-salada)
+  const forClient = (s) => { const t = String(s).toLocaleLowerCase('pt-BR'); return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1); };
   const burgerSvg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>`;
 
   function load() {
@@ -242,7 +244,7 @@
       </div>
       <div class="ph-body">
         <div>
-          <div class="ph-name">${esc(p.name)}</div>
+          <div class="ph-name">${esc(forClient(p.name))}</div>
           ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
           <div class="ph-price">${money(num(p.price))}</div>
         </div>
