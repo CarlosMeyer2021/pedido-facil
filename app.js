@@ -9,6 +9,7 @@
   const num = (p) => parseFloat(String(p).replace(/\./g, '').replace(',', '.')) || 0;
   const money = (v) => 'R$ ' + v.toFixed(2).replace('.', ',');
   const pad = (n) => String(n).padStart(2, '0');
+  const fmtCode = (n) => String(n).padStart(4, '0');
   // na visão do cliente: só a primeira letra maiúscula (X-SALADA → X-salada)
   const forClient = (s) => { const t = String(s).toLocaleLowerCase('pt-BR'); return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1); };
   const burgerSvg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>`;
@@ -20,19 +21,36 @@
     } catch (e) { /* sem storage */ }
     return { store: 'Minha Lanchonete', nextId: 1, orderNo: 1, products: [] };
   }
+  // garante o formato atual: código sequencial no produto, preço só na tabela de preço
+  function migrate(d) {
+    d.prices = d.prices || {};
+    d.combos = d.combos || [];
+    d.nextCode = d.nextCode || 1;
+    d.products.forEach((p) => {
+      p.name = String(p.name).toLocaleUpperCase('pt-BR');
+      if (!p.code) p.code = fmtCode(d.nextCode++);
+      if (p.price !== undefined) {
+        if (num(p.price) && !d.prices[p.code]) d.prices[p.code] = num(p.price);
+        delete p.price;
+      }
+    });
+    return d;
+  }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
     catch (e) { return false; }
   }
 
-  let db = load();
-  db.products.forEach((p) => { p.name = String(p.name).toLocaleUpperCase('pt-BR'); });
+  let db = migrate(load());
+  persist();
+  const priceOf = (code) => (db.prices[code] ? db.prices[code] : 0);
+  const priceText = (code) => (priceOf(code) ? money(priceOf(code)) : 'Sem preço');
   let editing = null;
   let form = blank();
   let sim = { removed: [], ups: [], open: false };
 
   function blank() {
-    return { name: '', desc: '', price: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [] };
+    return { code: '', name: '', desc: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [] };
   }
 
   // ---------- lista ----------
@@ -52,7 +70,7 @@
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
           <strong>${esc(p.name)}</strong>
-          <span>${CAT[p.cat]} · ${money(num(p.price))} · ${p.ings.length} itens na ficha</span>
+          <span>Cód. ${p.code} · ${CAT[p.cat]} · ${priceOf(p.code) ? money(priceOf(p.code)) : '<b class="price-missing">sem preço na tabela</b>'} · ${p.ings.length} itens na ficha</span>
         </button>
         <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
       </li>`).join('');
@@ -76,7 +94,8 @@
     $('formTitle').textContent = editing ? 'Editar produto' : 'Cadastrar produto';
     $('fName').value = form.name;
     $('fDesc').value = form.desc;
-    $('fPrice').value = form.price ? maskPrice(num(form.price).toFixed(2)) : '';
+    $('fCode').value = form.code;
+    $('genCode').disabled = !!form.code;
     $('fCat').value = form.cat;
     $('fUps').checked = form.ups;
     $('fFeat').checked = form.feat;
@@ -163,10 +182,14 @@
     e.target.setSelectionRange(s, en);
   });
 
-  $('fPrice').addEventListener('input', (e) => {
-    e.target.value = maskPrice(e.target.value);
-    const end = e.target.value.length;
-    e.target.setSelectionRange(end, end);
+  // código sequencial: o lojista não digita, só gera
+  $('genCode').addEventListener('click', () => {
+    if (form.code) return;
+    form.code = fmtCode(db.nextCode++);
+    persist();
+    $('fCode').value = form.code;
+    $('genCode').disabled = true;
+    toast('Código ' + form.code + ' gerado');
   });
 
   $('addIng').addEventListener('click', addIng);
@@ -197,6 +220,9 @@
 
   $('delBtn').addEventListener('click', () => {
     if (!editing) return;
+    const used = db.combos.find((c) => c.items.some((it) => it.code === form.code));
+    if (used) { toast('Esse produto está no combo ' + used.name + '. Tire ele do combo antes.', true); return; }
+    delete db.prices[form.code];
     db.products = db.products.filter((p) => p.id !== editing);
     editing = null; form = blank();
     persist(); fillForm(); renderList();
@@ -208,12 +234,11 @@
     if ($('newIng').value.trim()) { addIngs($('newIng').value, true); $('newIng').value = ''; }
     form.name = $('fName').value.trim().toLocaleUpperCase('pt-BR');
     form.desc = $('fDesc').value.trim();
-    form.price = $('fPrice').value.trim();
     form.cat = $('fCat').value;
     form.ups = $('fUps').checked;
     form.feat = $('fFeat').checked;
     if (!form.name) { $('err').textContent = 'Dê um nome ao produto.'; $('fName').focus(); return; }
-    if (!num(form.price)) { $('err').textContent = 'Informe o preço.'; $('fPrice').focus(); return; }
+    if (!form.code) { $('err').textContent = 'Clique em "Gerar código".'; $('genCode').focus(); return; }
 
     if (editing) {
       db.products = db.products.map((p) => (p.id === editing ? { ...form, id: editing } : p));
@@ -227,6 +252,7 @@
     fillForm();
     renderList();
     openModal();
+    if (!priceOf(form.code)) toast('Produto salvo. Falta definir o preço na Tabela de preço.', true);
   });
 
   // ---------- pop-up de pré-visualização ----------
@@ -246,7 +272,7 @@
         <div>
           <div class="ph-name">${esc(forClient(p.name))}</div>
           ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
-          <div class="ph-price">${money(num(p.price))}</div>
+          ${priceOf(p.code) ? `<div class="ph-price">${money(priceOf(p.code))}</div>` : '<div class="price-missing">Preço não definido na tabela</div>'}
         </div>
         ${p.ings.some((g) => g.removable) ? `
           <div class="ph-edit">
@@ -266,7 +292,7 @@
           <div class="ph-ups">
             ${UPS.map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${u.label}</span><b>+ ${money(u.price)}</b></label>`).join('')}
           </div>` : ''}
-        <button type="button" class="btn-primary" id="simBtn">Simular pedido · ${money(num(p.price) + upSum)}</button>
+        <button type="button" class="btn-primary" id="simBtn">Simular pedido · ${money(priceOf(p.code) + upSum)}</button>
       </div>`;
   }
 
@@ -294,7 +320,7 @@
     const p = current();
     if (!p) return;
     const ups = UPS.filter((u) => sim.ups.includes(u.id));
-    const total = num(p.price) + ups.reduce((a, u) => a + u.price, 0);
+    const total = priceOf(p.code) + ups.reduce((a, u) => a + u.price, 0);
     const d = new Date();
     const W = 32;
     const center = (t) => ' '.repeat(Math.max(0, Math.floor((W - t.length) / 2))) + t;
@@ -304,7 +330,7 @@
       center('PEDIDO #' + String(db.orderNo).padStart(4, '0') + ' · SIMULAÇÃO'),
       center(pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())),
       '-'.repeat(W),
-      right('1x ' + p.name.toUpperCase(), money(num(p.price)))
+      right('1x ' + p.name.toUpperCase(), money(priceOf(p.code)))
     ];
     ups.forEach((u) => L.push(right('   + ' + u.short, money(u.price))));
     if (sim.removed.length) {
@@ -339,6 +365,178 @@
   $('editStore').addEventListener('click', () => {
     const n = window.prompt('Nome da loja:', db.store);
     if (n && n.trim()) { db.store = n.trim(); persist(); $('storeName').textContent = db.store; }
+  });
+
+  // ---------- navegação ----------
+  function show(view) {
+    ['produtos', 'precos', 'combos'].forEach((v) => { $('view-' + v).hidden = v !== view; });
+    document.querySelectorAll('.topnav [data-view]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === view);
+      if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (view === 'produtos') renderList();
+    if (view === 'precos') renderPrices();
+    if (view === 'combos') { renderCombos(); renderComboForm(); }
+  }
+  document.querySelectorAll('.topnav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+
+  // ---------- tabela de preço ----------
+  function renderPrices() {
+    const q = $('priceSearch').value.trim().toLowerCase();
+    const rows = db.products.filter((p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q));
+    if (!db.products.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
+    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
+    rows.sort((a, b) => a.code.localeCompare(b.code));
+    $('priceRows').innerHTML = rows.map((p) => {
+      const v = priceOf(p.code);
+      return `<tr>
+        <td class="code">${p.code}</td>
+        <td>${esc(p.name)}</td>
+        <td>${CAT[p.cat]}</td>
+        <td class="num"><input data-code="${p.code}" inputmode="numeric" placeholder="0,00" value="${v ? maskPrice(v.toFixed(2)) : ''}" class="${v ? '' : 'missing'}" aria-label="Preço de ${esc(p.name)}"></td>
+      </tr>`;
+    }).join('');
+  }
+  $('priceSearch').addEventListener('input', renderPrices);
+  $('priceRows').addEventListener('input', (e) => {
+    const code = e.target.dataset.code;
+    if (!code) return;
+    e.target.value = maskPrice(e.target.value);
+    const v = num(e.target.value);
+    if (v) db.prices[code] = v; else delete db.prices[code];
+    e.target.classList.toggle('missing', !v);
+    persist();
+  });
+  $('priceRows').addEventListener('change', (e) => {
+    if (e.target.dataset.code) toast(num(e.target.value) ? 'Preço do código ' + e.target.dataset.code + ' salvo' : 'Produto ' + e.target.dataset.code + ' ficou sem preço', !num(e.target.value));
+  });
+
+  // ---------- combos ----------
+  let cEditing = null;
+  let cForm = blankCombo();
+  function blankCombo() { return { code: '', name: '', desc: '', feat: false, items: [] }; }
+  const productBy = (code) => db.products.find((p) => p.code === code);
+  const itemPrice = (it) => (it.promo ? num(it.price) : priceOf(it.code));
+  const comboTotal = (c) => c.items.reduce((a, it) => a + itemPrice(it), 0);
+  const comboTable = (c) => c.items.reduce((a, it) => a + priceOf(it.code), 0);
+
+  function renderCombos() {
+    const ul = $('clist');
+    if (!db.combos.length) { ul.innerHTML = '<li class="empty">Nenhum combo ainda. Monte o primeiro ao lado.</li>'; return; }
+    ul.innerHTML = db.combos.map((c, i) => `
+      <li class="pitem${c.id === cEditing ? ' editing' : ''}">
+        <button type="button" class="pinfo" data-ci="${i}">
+          <strong>${esc(c.name)}</strong>
+          <span>Cód. ${c.code} · ${c.items.length} itens · ${money(comboTotal(c))}</span>
+        </button>
+      </li>`).join('');
+  }
+  $('clist').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ci]');
+    if (!b) return;
+    const c = db.combos[+b.dataset.ci];
+    cEditing = c.id; cForm = JSON.parse(JSON.stringify(c));
+    renderCombos(); renderComboForm();
+  });
+
+  function renderComboForm() {
+    $('comboFormTitle').textContent = cEditing ? 'Editar combo' : 'Montar combo';
+    $('cName').value = cForm.name;
+    $('cDesc').value = cForm.desc;
+    $('cCode').value = cForm.code;
+    $('genComboCode').disabled = !!cForm.code;
+    $('cFeat').checked = cForm.feat;
+    $('cDel').hidden = !cEditing;
+    $('cErr').textContent = '';
+    $('cPick').innerHTML = db.products.length
+      ? db.products.slice().sort((a, b) => a.code.localeCompare(b.code)).map((p) => `<option value="${p.code}">${p.code} · ${esc(p.name)} (${priceText(p.code)})</option>`).join('')
+      : '<option value="">Cadastre produtos primeiro</option>';
+    renderComboItems();
+  }
+
+  function renderComboItems() {
+    $('citems').innerHTML = cForm.items.map((it, i) => {
+      const p = productBy(it.code);
+      const tab = priceOf(it.code);
+      return `<li class="citem">
+        <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${it.code} · tabela ${money(tab)}</small>` : `<small class="bad">Cód. ${it.code} · sem preço na tabela</small>`}</span>
+        <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
+          <button type="button" data-cit="tab" data-pv="tab" data-i="${i}" aria-pressed="${!it.promo}">Preço da tabela</button>
+          <button type="button" data-cit="promo" data-pv="promo" data-i="${i}" aria-pressed="${!!it.promo}">Preço promocional</button>
+        </div>
+        ${it.promo ? `<input class="promo" data-ci-price="${i}" inputmode="numeric" placeholder="0,00" value="${it.price ? maskPrice(num(it.price).toFixed(2)) : ''}" aria-label="Preço promocional">` : ''}
+        <button type="button" class="x" data-cit="del" data-i="${i}" aria-label="Tirar do combo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </li>`;
+    }).join('');
+    renderComboTotal();
+  }
+  function renderComboTotal() {
+    if (!cForm.items.length) { $('cTotal').innerHTML = '<span class="muted">Adicione os produtos que formam o combo.</span>'; return; }
+    const total = comboTotal(cForm), tab = comboTable(cForm);
+    $('cTotal').innerHTML = `<span>Total do combo</span><strong>${money(total)}</strong>${tab > total ? `<span class="save">Economia de ${money(tab - total)} sobre a tabela (${money(tab)})</span>` : ''}`;
+  }
+
+  $('cAdd').addEventListener('click', () => {
+    const code = $('cPick').value;
+    if (!code) { toast('Cadastre produtos antes de montar o combo', true); return; }
+    cForm.items.push({ code, promo: false, price: '' });
+    renderComboItems();
+    toast(productBy(code).name + ' adicionado ao combo');
+  });
+  $('citems').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-cit]');
+    if (!b) return;
+    const it = cForm.items[+b.dataset.i];
+    if (b.dataset.cit === 'tab') it.promo = false;
+    if (b.dataset.cit === 'promo') { it.promo = true; if (!it.price && priceOf(it.code)) it.price = maskPrice(priceOf(it.code).toFixed(2)); }
+    if (b.dataset.cit === 'del') cForm.items.splice(+b.dataset.i, 1);
+    renderComboItems();
+    if (b.dataset.cit === 'promo') { const inp = document.querySelector(`[data-ci-price="${b.dataset.i}"]`); if (inp) inp.focus(); }
+  });
+  $('citems').addEventListener('input', (e) => {
+    const i = e.target.dataset.ciPrice;
+    if (i === undefined) return;
+    e.target.value = maskPrice(e.target.value);
+    cForm.items[+i].price = e.target.value;
+    renderComboTotal();
+  });
+  $('cName').addEventListener('input', (e) => {
+    const s = e.target.selectionStart, en = e.target.selectionEnd;
+    e.target.value = e.target.value.toLocaleUpperCase('pt-BR');
+    e.target.setSelectionRange(s, en);
+  });
+  $('genComboCode').addEventListener('click', () => {
+    if (cForm.code) return;
+    cForm.code = fmtCode(db.nextCode++);
+    persist();
+    $('cCode').value = cForm.code;
+    $('genComboCode').disabled = true;
+    toast('Código ' + cForm.code + ' gerado');
+  });
+  $('newCombo').addEventListener('click', () => { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); $('cName').focus(); });
+  $('cDel').addEventListener('click', () => {
+    if (!cEditing) return;
+    db.combos = db.combos.filter((c) => c.id !== cEditing);
+    cEditing = null; cForm = blankCombo();
+    persist(); renderCombos(); renderComboForm();
+    toast('Combo excluído');
+  });
+  $('cform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    cForm.name = $('cName').value.trim().toLocaleUpperCase('pt-BR');
+    cForm.desc = $('cDesc').value.trim();
+    cForm.feat = $('cFeat').checked;
+    const err = (m, el) => { $('cErr').textContent = m; if (el) el.focus(); };
+    if (!cForm.name) return err('Dê um nome ao combo.', $('cName'));
+    if (!cForm.code) return err('Clique em "Gerar código".', $('genComboCode'));
+    if (cForm.items.length < 2) return err('Um combo precisa de pelo menos 2 itens.', $('cPick'));
+    const semPreco = cForm.items.find((it) => !itemPrice(it));
+    if (semPreco) return err((productBy(semPreco.code) || {}).name + ' está sem preço. Use a tabela ou um preço promocional.');
+    if (cEditing) db.combos = db.combos.map((c) => (c.id === cEditing ? { ...cForm, id: cEditing } : c));
+    else { cEditing = db.nextId++; db.combos.push({ ...cForm, id: cEditing }); }
+    cForm.id = cEditing;
+    persist(); renderCombos(); renderComboForm();
+    toast('Combo salvo · ' + money(comboTotal(cForm)));
   });
 
   $('storeName').textContent = db.store;

@@ -26,7 +26,7 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--brand); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .brand-sub { font-size: 12px; color: #D6D3D1; }
 .brand-name { font-family: var(--head); font-size: 20px; }
-.topnav { display: flex; gap: 4px; }
+.topnav { display: flex; gap: 4px; flex-wrap: wrap; }
 .topnav a, .topnav button { color: #D6D3D1; background: none; border: none; padding: 10px 14px; border-radius: 10px; text-decoration: none; font-size: 14px; cursor: pointer; }
 .topnav .active { color: #fff; background: #44403C; font-weight: 600; }
 
@@ -142,3 +142,35 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .ing > span { flex: 1 1 140px; min-width: 0; }
 .ing .x { flex: none; }
 .cupom b { font-weight: 800; }
+.wrap[hidden] { display: none; }
+.wide-card { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.wrap-row { flex-wrap: wrap; align-items: flex-end; }
+.search input { min-height: 44px; width: 280px; max-width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field); font-size: 14px; }
+.table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
+.ptable th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #FAFAF9; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.ptable td { padding: 8px 14px; border-bottom: 1px solid var(--soft); }
+.ptable tr:last-child td { border-bottom: none; }
+.ptable .num { text-align: right; }
+.ptable .code { font-family: ui-monospace, monospace; font-weight: 700; }
+.ptable input { width: 130px; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--field); text-align: right; font-size: 15px; }
+.ptable input.missing { border-color: var(--bad); background: #FEF2F2; }
+.code-field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 200px; font-size: 13px; font-weight: 600; }
+.code-row { display: flex; gap: 8px; }
+.code-row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field); font-size: 15px; font-family: ui-monospace, monospace; font-weight: 700; background: var(--soft); }
+.code-row button:disabled { opacity: .35; cursor: default; }
+.code-field small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.add-ing select { flex: 999 1 220px; min-width: 0; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--field); font-size: 14px; background: #fff; }
+.citem { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.citem .cname { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.citem .cname small { font-size: 12px; color: var(--muted); }
+.citem .cname small.bad { color: var(--bad); font-weight: 600; }
+.citem input.promo { width: 110px; min-height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--field); text-align: right; font-size: 14px; }
+.seg.price-seg button[data-pv="promo"][aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand-line); }
+.seg.price-seg button[data-pv="tab"][aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px #D6D3D1; }
+.combo-total { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 14px; }
+.combo-total strong { font-size: 18px; }
+.combo-total .save { color: var(--ok); font-weight: 600; }
+.price-missing { color: var(--bad); font-size: 13px; font-weight: 600; }
+.code-field > label { flex: none; }
+.fields, .code-field, .two > label { min-width: 0; }

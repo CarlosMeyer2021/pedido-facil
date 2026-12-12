@@ -18,12 +18,14 @@
       </div>
     </div>
     <nav class="topnav" aria-label="Menu do portal">
-      <a href="#" class="active">Produtos</a>
+      <button type="button" data-view="produtos" class="active">Produtos</button>
+      <button type="button" data-view="precos">Tabela de preço</button>
+      <button type="button" data-view="combos">Combos</button>
       <button type="button" id="editStore">Dados da loja</button>
     </nav>
   </header>
 
-  <main class="wrap">
+  <main class="wrap" id="view-produtos">
     <section class="card list-card" aria-labelledby="listTitle">
       <div class="row-between">
         <h2 id="listTitle">Produtos no cardápio</h2>
@@ -50,9 +52,14 @@
               <input id="fDesc" placeholder="O que o cliente lê no cardápio" autocomplete="off">
             </label>
             <div class="two">
-              <label>Preço (R$)
-                <input id="fPrice" inputmode="decimal" placeholder="0,00" autocomplete="off">
-              </label>
+              <div class="code-field">
+                <label for="fCode">Código</label>
+                <div class="code-row">
+                  <input id="fCode" readonly placeholder="—" aria-describedby="codeHelp">
+                  <button type="button" class="btn-dark" id="genCode">Gerar código</button>
+                </div>
+                <small id="codeHelp">Sequencial, gerado pelo sistema. O preço fica na Tabela de preço.</small>
+              </div>
               <label>Categoria
                 <select id="fCat">
                   <option value="carne">Hambúrguer de carne</option>
@@ -86,6 +93,79 @@
           <span class="error" id="err" role="alert"></span>
           <button type="button" class="btn-danger" id="delBtn" hidden>Excluir</button>
           <button type="submit" class="btn-primary">Salvar e ver como fica</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <main class="wrap" id="view-precos" hidden>
+    <section class="card wide-card" aria-labelledby="precosTitle">
+      <div class="row-between wrap-row">
+        <div>
+          <h2 id="precosTitle">Tabela de preço</h2>
+          <p class="muted">O preço de cada produto é definido aqui, pelo código. Digite só os números; salva sozinho.</p>
+        </div>
+        <label class="search"><span class="sr-only">Buscar produto</span><input id="priceSearch" placeholder="Buscar por código ou nome" autocomplete="off"></label>
+      </div>
+      <div class="table-box">
+        <table class="ptable">
+          <thead><tr><th scope="col">Código</th><th scope="col">Produto</th><th scope="col">Categoria</th><th scope="col" class="num">Preço (R$)</th></tr></thead>
+          <tbody id="priceRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <main class="wrap" id="view-combos" hidden>
+    <section class="card list-card" aria-labelledby="comboListTitle">
+      <div class="row-between">
+        <h2 id="comboListTitle">Combos</h2>
+        <button type="button" class="btn-ghost" id="newCombo">+ Novo</button>
+      </div>
+      <p class="muted">Monte combos com os produtos cadastrados. Cada item usa o preço da tabela ou um preço promocional.</p>
+      <ul class="plist" id="clist"></ul>
+    </section>
+
+    <section class="card form-card" aria-labelledby="comboFormTitle">
+      <h2 id="comboFormTitle">Montar combo</h2>
+      <form id="cform" novalidate>
+        <div class="fields">
+          <div class="two">
+            <label>Nome do combo
+              <input id="cName" placeholder="Ex.: COMBO X-SALADA" autocomplete="off">
+            </label>
+            <div class="code-field">
+              <label for="cCode">Código</label>
+              <div class="code-row">
+                <input id="cCode" readonly placeholder="—">
+                <button type="button" class="btn-dark" id="genComboCode">Gerar código</button>
+              </div>
+            </div>
+          </div>
+          <label>Descrição curta
+            <input id="cDesc" placeholder="O que o cliente lê no cardápio" autocomplete="off">
+          </label>
+        </div>
+
+        <fieldset class="ficha">
+          <legend>Itens do combo</legend>
+          <div class="add-ing">
+            <label for="cPick" class="sr-only">Produto</label>
+            <select id="cPick"></select>
+            <button type="button" class="btn-dark" id="cAdd">Adicionar ao combo</button>
+          </div>
+          <ul class="ings" id="citems"></ul>
+          <div class="combo-total" id="cTotal"></div>
+        </fieldset>
+
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="cFeat"><span><strong>Combo em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
+        </div>
+
+        <div class="actions">
+          <span class="error" id="cErr" role="alert"></span>
+          <button type="button" class="btn-danger" id="cDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar combo</button>
         </div>
       </form>
     </section>

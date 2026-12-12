@@ -6,7 +6,9 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 
 **Portal do lojista** (`index.html`)
 
-- Cadastro de produto: nome, descrição, preço, categoria e foto
+- Cadastro de produto: nome (sempre em maiúsculas), descrição, categoria, foto e código sequencial gerado pelo botão "Gerar código"
+- Tabela de preço: o preço fica separado do produto, ligado pelo código
+- Combos: monta o combo com os produtos cadastrados; cada item usa o preço da tabela ou um preço promocional
 - Ficha técnica: ingredientes do produto, marcando o que o cliente pode tirar
 - Opção de upgrade (carne dupla, virar combo) e produto em destaque
 - Ordem dos produtos com setas e destaque com estrela
