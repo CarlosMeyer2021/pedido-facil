@@ -12,7 +12,7 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
   - Ao salvar, abre um pop-up com a visão do cliente e a simulação do cupom que chega na loja (itens retirados em negrito).
 - **Tabelas de preço**: uma ou mais tabelas (por loja ou região); o preço é por código do produto.
 - **Clientes**: ficha com telefone, nome e endereço; busca pelo telefone.
-- **Dados da empresa**: nome, WhatsApp que recebe os pedidos, CNPJ (opcional, com validação), endereço, horário e logo.
+- **Dados da loja**: uma ou mais lojas. Cada loja tem código (escolhido pelo lojista, sem repetir), nome fantasia (o que o cliente vê), nome oficial (razão social), CNPJ opcional com validação, WhatsApp que recebe os pedidos, endereço, horário, logo e a tabela de preço que usa.
 
 Por enquanto os dados ficam no navegador (localStorage). O Supabase entra depois.
 

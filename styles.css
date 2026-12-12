@@ -237,3 +237,4 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .list-card > .seg { flex: none; align-self: flex-start; width: 100%; }
 body { background: var(--soft); }
 .card { background: #fff; }
+.fields label .help { font-size: 12px; font-weight: 400; color: var(--muted); }

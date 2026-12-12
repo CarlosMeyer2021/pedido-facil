@@ -15,14 +15,14 @@
       <div class="logo" id="brandLogo" aria-hidden="true">PF</div>
       <div>
         <span class="brand-sub">Portal do lojista</span>
-        <span class="brand-name" id="storeName">Minha empresa</span>
+        <span class="brand-name" id="storeName">Minha loja</span>
       </div>
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
       <button type="button" data-view="produtos" class="active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
-      <button type="button" data-view="empresa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da empresa</button>
+      <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
     </nav>
   </aside>
 
@@ -213,62 +213,81 @@
     </section>
   </main>
 
-  <!-- DADOS DA EMPRESA -->
-  <main class="wrap" id="view-empresa" hidden>
-    <section class="card wide-card" aria-labelledby="empTitle">
-      <div>
-        <h2 id="empTitle">Dados da empresa</h2>
-        <p class="muted">Esses dados aparecem para o cliente no cardápio. O logo vai no topo da página do cliente.</p>
+  <!-- DADOS DA LOJA -->
+  <main class="wrap" id="view-lojas" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="lojaListTitle">
+      <div class="row-between">
+        <h2 id="lojaListTitle">Lojas</h2>
+        <button type="button" class="btn-ghost" id="newLoja">+ Nova loja</button>
       </div>
-      <form id="empForm" novalidate>
+      <p class="muted">Cada loja tem o seu código, os seus dados e a sua tabela de preço. Clique numa loja para editar.</p>
+      <ul class="plist" id="lojaList"></ul>
+    </section>
+
+    <section class="card form-card" aria-labelledby="lojaFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="lojaFormTitle">Cadastrar loja</h2>
+      <form id="lojaForm" novalidate>
         <div class="form-top">
           <label class="photo logo-box">
-            <input type="file" accept="image/*" id="empLogoInput">
-            <img id="empLogoImg" alt="" hidden>
-            <span id="empLogoHint">Adicionar logo</span>
+            <input type="file" accept="image/*" id="lLogoInput">
+            <img id="lLogoImg" alt="" hidden>
+            <span id="lLogoHint">Adicionar logo</span>
           </label>
           <div class="fields">
-            <label>Nome da empresa (como o cliente vê)
-              <input id="eName" placeholder="Ex.: Lanchonete do Bairro" autocomplete="off">
-            </label>
             <div class="two">
-              <label>WhatsApp que recebe os pedidos
-                <input id="ePhone" inputmode="tel" placeholder="(11) 90000-0000" autocomplete="off">
+              <label class="short">Código da loja
+                <input id="lCode" placeholder="Ex.: 001" maxlength="10" autocomplete="off" aria-describedby="lCodeHelp">
+                <small id="lCodeHelp" class="help">Você escolhe. Não pode repetir.</small>
               </label>
-              <label>CNPJ (opcional)
-                <input id="eCnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off">
+              <label class="grow">Nome fantasia (o que o cliente vê)
+                <input id="lFantasy" placeholder="Ex.: Lanchonete do Bairro" autocomplete="off">
               </label>
             </div>
-            <label>Razão social (opcional)
-              <input id="eLegal" autocomplete="off">
+            <label>Nome oficial (razão social)
+              <input id="lLegal" placeholder="Ex.: Lanchonete do Bairro Ltda" autocomplete="off">
             </label>
+            <div class="two">
+              <label>CNPJ (opcional)
+                <input id="lCnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off">
+              </label>
+              <label>WhatsApp que recebe os pedidos
+                <input id="lPhone" inputmode="tel" placeholder="(11) 90000-0000" autocomplete="off">
+              </label>
+            </div>
           </div>
         </div>
         <div class="fields" style="margin-top: 16px">
           <div class="two">
             <label class="grow">Endereço
-              <input id="eStreet" autocomplete="off">
+              <input id="lStreet" autocomplete="off">
             </label>
             <label class="short">Número
-              <input id="eNum" autocomplete="off">
+              <input id="lNum" autocomplete="off">
             </label>
           </div>
           <div class="two">
             <label>Bairro
-              <input id="eHood" autocomplete="off">
+              <input id="lHood" autocomplete="off">
             </label>
             <label>Cidade / UF
-              <input id="eCity" placeholder="São Paulo / SP" autocomplete="off">
+              <input id="lCity" placeholder="São Paulo / SP" autocomplete="off">
             </label>
           </div>
-          <label>Horário de funcionamento
-            <input id="eHours" placeholder="Ex.: Ter a Dom, 18h às 23h" autocomplete="off">
-          </label>
+          <div class="two">
+            <label>Horário de funcionamento
+              <input id="lHours" placeholder="Ex.: Ter a Dom, 18h às 23h" autocomplete="off">
+            </label>
+            <label>Tabela de preço da loja
+              <select id="lTable"></select>
+            </label>
+          </div>
         </div>
         <div class="actions">
-          <span class="error" id="eErr" role="alert"></span>
-          <button type="button" class="btn-ghost" id="eLogoDel" hidden>Remover logo</button>
-          <button type="submit" class="btn-primary">Salvar dados</button>
+          <span class="error" id="lErr" role="alert"></span>
+          <button type="button" class="btn-ghost" id="lLogoDel" hidden>Remover logo</button>
+          <button type="button" class="btn-danger" id="lDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar loja</button>
         </div>
       </form>
     </section>
@@ -288,7 +307,7 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
-      <label class="tsel" id="simTableBox">Simular com a tabela
+      <label class="tsel" id="simTableBox"><span id="simTableLabel">Simular com a loja</span>
         <select id="simTable"></select>
       </label>
       <div class="modal-body">
