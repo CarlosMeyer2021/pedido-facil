@@ -93,7 +93,10 @@
     $('ings').innerHTML = form.ings.map((g, i) => `
       <li class="ing">
         <span>${esc(g.name)}</span>
-        <button type="button" class="pill" data-ing="toggle" data-i="${i}" aria-pressed="${g.removable}">${g.removable ? 'Cliente pode tirar' : 'Fixo'}</button>
+        <div class="seg" role="group" aria-label="${esc(g.name)}">
+          <button type="button" data-ing="set" data-v="1" data-i="${i}" aria-pressed="${g.removable}">Cliente pode tirar</button>
+          <button type="button" data-ing="set" data-v="0" data-i="${i}" aria-pressed="${!g.removable}">Cliente não pode tirar</button>
+        </div>
         <button type="button" class="x" data-ing="del" data-i="${i}" aria-label="Excluir ${esc(g.name)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </li>`).join('');
   }
@@ -102,7 +105,7 @@
     const b = e.target.closest('button[data-ing]');
     if (!b) return;
     const i = +b.dataset.i;
-    if (b.dataset.ing === 'toggle') form.ings[i].removable = !form.ings[i].removable;
+    if (b.dataset.ing === 'set') form.ings[i].removable = b.dataset.v === '1';
     if (b.dataset.ing === 'del') form.ings.splice(i, 1);
     renderIngs();
   });
