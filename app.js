@@ -107,14 +107,27 @@
     renderIngs();
   });
 
-  function addIng() {
-    const n = $('newIng').value.trim();
-    if (!n) return;
-    form.ings.push({ name: n, removable: true });
-    $('newIng').value = '';
+  // aceita um ingrediente ou uma lista (separada por vírgula, ponto e vírgula ou uma por linha)
+  function addIngs(text) {
+    const have = form.ings.map((g) => g.name.toLowerCase());
+    String(text).split(/[\n\r,;]+/).map((s) => s.trim()).filter(Boolean).forEach((n) => {
+      if (have.includes(n.toLowerCase())) return;
+      have.push(n.toLowerCase());
+      form.ings.push({ name: n, removable: true });
+    });
     renderIngs();
+  }
+  function addIng() {
+    const n = $('newIng').value;
+    if (!n.trim()) return;
+    addIngs(n);
+    $('newIng').value = '';
     $('newIng').focus();
   }
+  $('newIng').addEventListener('paste', (e) => {
+    const t = (e.clipboardData || window.clipboardData).getData('text');
+    if (/[\n\r,;]/.test(t)) { e.preventDefault(); addIngs($('newIng').value + '\n' + t); $('newIng').value = ''; }
+  });
   $('addIng').addEventListener('click', addIng);
   $('newIng').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addIng(); } });
 
