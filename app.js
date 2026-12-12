@@ -176,6 +176,8 @@
 
   $('pform').addEventListener('submit', (e) => {
     e.preventDefault();
+    // se ficou ingrediente digitado sem clicar em "Adicionar à ficha técnica", entra na ficha ao salvar
+    if ($('newIng').value.trim()) { addIngs($('newIng').value); $('newIng').value = ''; }
     form.name = $('fName').value.trim();
     form.desc = $('fDesc').value.trim();
     form.price = $('fPrice').value.trim();

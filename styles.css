@@ -71,8 +71,9 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .pill { min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; background: var(--soft); color: var(--muted); border: 1px solid #D6D3D1; }
 .pill[aria-pressed="true"] { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
 .x { width: 36px; height: 36px; border: none; background: none; border-radius: 8px; cursor: pointer; color: var(--muted); }
-.add-ing { display: flex; gap: 8px; }
-.add-ing input { flex: 1; min-width: 0; font-size: 14px; }
+.add-ing { display: flex; flex-wrap: wrap; gap: 8px; }
+.add-ing input { flex: 999 1 220px; min-width: 0; font-size: 14px; }
+.add-ing .btn-dark { flex: 1 0 auto; }
 
 .toggles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .toggle { flex: 1 1 240px; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 1.5px solid var(--field); border-radius: 12px; cursor: pointer; font-size: 14px; }
@@ -84,7 +85,7 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
 .error { font-size: 13px; color: var(--bad); }
 .btn-primary { min-height: 52px; padding: 0 28px; border-radius: 14px; border: none; background: var(--brand); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
-.btn-dark { min-height: 44px; padding: 0 16px; border-radius: 10px; border: none; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-dark { white-space: nowrap; min-height: 44px; padding: 0 16px; border-radius: 10px; border: none; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 .btn-ghost { white-space: nowrap; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #D6D3D1; background: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 .btn-danger { min-height: 52px; padding: 0 18px; border-radius: 14px; border: 1px solid #FCA5A5; background: #fff; color: var(--bad); font-weight: 600; cursor: pointer; }
 .icon-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; }
