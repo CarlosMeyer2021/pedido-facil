@@ -24,6 +24,7 @@
   }
 
   let db = load();
+  db.products.forEach((p) => { p.name = String(p.name).toLocaleUpperCase('pt-BR'); });
   let editing = null;
   let form = blank();
   let sim = { removed: [], ups: [], open: false };
@@ -153,6 +154,13 @@
     const cents = parseInt(d, 10);
     return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  // nome do produto sempre em maiúsculas
+  $('fName').addEventListener('input', (e) => {
+    const s = e.target.selectionStart, en = e.target.selectionEnd;
+    e.target.value = e.target.value.toLocaleUpperCase('pt-BR');
+    e.target.setSelectionRange(s, en);
+  });
+
   $('fPrice').addEventListener('input', (e) => {
     e.target.value = maskPrice(e.target.value);
     const end = e.target.value.length;
@@ -196,7 +204,7 @@
     e.preventDefault();
     // se ficou ingrediente digitado sem clicar em "Adicionar à ficha técnica", entra na ficha ao salvar
     if ($('newIng').value.trim()) { addIngs($('newIng').value, true); $('newIng').value = ''; }
-    form.name = $('fName').value.trim();
+    form.name = $('fName').value.trim().toLocaleUpperCase('pt-BR');
     form.desc = $('fDesc').value.trim();
     form.price = $('fPrice').value.trim();
     form.cat = $('fCat').value;
