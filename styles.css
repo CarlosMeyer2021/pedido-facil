@@ -174,3 +174,19 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .price-missing { color: var(--bad); font-size: 13px; font-weight: 600; }
 .code-field > label { flex: none; }
 .fields, .code-field, .two > label { min-width: 0; }
+.logo { overflow: hidden; }
+.logo img { width: 100%; height: 100%; object-fit: cover; }
+.logo-box { flex: 0 0 160px; height: 160px; }
+.two > .grow { flex: 3 1 220px; }
+.two > .short { flex: 1 1 90px; }
+.list-card .search input { width: 100%; }
+.cli-meta { font-size: 12px; color: var(--muted); }
+/* cada tela abre na lista; o cadastro abre pelo botão Novo ou clicando no item */
+.wrap[data-mode="list"] > .form-card { display: none; }
+.wrap[data-mode="form"] > .list-card { display: none; }
+.wrap[data-mode] > .list-card, .wrap[data-mode] > .form-card { flex: 1 1 100%; }
+.wrap[data-mode] > .form-card { max-width: 920px; margin: 0 auto; }
+.back { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 6px; margin: -6px 0 12px -6px; border: none; background: none; border-radius: 10px; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.back:hover { background: var(--soft); color: var(--ink); }
+.list-card .search { display: block; }
+.logo-box img { object-fit: contain; background: #fff; }

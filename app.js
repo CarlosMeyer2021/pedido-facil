@@ -57,7 +57,7 @@
   function renderList() {
     const ul = $('plist');
     if (!db.products.length) {
-      ul.innerHTML = '<li class="empty">Nenhum produto ainda. Cadastre o primeiro ao lado.</li>';
+      ul.innerHTML = '<li class="empty">Nenhum produto ainda. Clique em "+ Novo produto".</li>';
       return;
     }
     ul.innerHTML = db.products.map((p, i) => `
@@ -84,7 +84,7 @@
     if (b.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
     if (b.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
     if (b.dataset.act === 'star') arr[i].feat = !arr[i].feat;
-    if (b.dataset.act === 'edit') { editing = arr[i].id; form = JSON.parse(JSON.stringify(arr[i])); fillForm(); }
+    if (b.dataset.act === 'edit') { editing = arr[i].id; form = JSON.parse(JSON.stringify(arr[i])); fillForm(); mode('produtos', 'form'); }
     persist();
     renderList();
   });
@@ -198,25 +198,28 @@
   $('photoInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    shrinkImage(file, 600, (url) => { form.photo = url; setPhoto(url); });
+    e.target.value = '';
+  });
+  // reduz a imagem para caber no armazenamento do navegador
+  function shrinkImage(file, max, done) {
     const img = new Image();
     const reader = new FileReader();
     reader.onload = () => { img.src = reader.result; };
     img.onload = () => {
-      // reduz a foto para caber no armazenamento do navegador
-      const max = 600;
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      form.photo = c.toDataURL('image/jpeg', 0.8);
-      setPhoto(form.photo);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      done(c.toDataURL('image/jpeg', 0.85));
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
-  });
+  }
 
-  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); renderList(); $('fName').focus(); });
+  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); renderList(); mode('produtos', 'form'); $('fName').focus(); });
 
   $('delBtn').addEventListener('click', () => {
     if (!editing) return;
@@ -225,7 +228,7 @@
     delete db.prices[form.code];
     db.products = db.products.filter((p) => p.id !== editing);
     editing = null; form = blank();
-    persist(); fillForm(); renderList();
+    persist(); fillForm(); renderList(); mode('produtos', 'list'); toast('Produto excluído');
   });
 
   $('pform').addEventListener('submit', (e) => {
@@ -361,22 +364,151 @@
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
   $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
-  // ---------- dados da loja ----------
-  $('editStore').addEventListener('click', () => {
-    const n = window.prompt('Nome da loja:', db.store);
-    if (n && n.trim()) { db.store = n.trim(); persist(); $('storeName').textContent = db.store; }
+  // ---------- máscaras ----------
+  const digits = (v) => String(v).replace(/\D/g, '');
+  function maskPhone(v) {
+    const d = digits(v).slice(0, 11);
+    if (d.length <= 2) return d.length ? '(' + d : '';
+    if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+    return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  }
+  function maskCnpj(v) {
+    const d = digits(v).slice(0, 14);
+    return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  function cnpjValido(v) {
+    const d = digits(v);
+    if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+    const calc = (len) => {
+      const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      const s = w.reduce((a, x, i) => a + x * +d[i], 0) % 11;
+      return s < 2 ? 0 : 11 - s;
+    };
+    return calc(12) === +d[12] && calc(13) === +d[13];
+  }
+  const onMask = (id, fn) => $(id).addEventListener('input', (e) => { e.target.value = fn(e.target.value); });
+  onMask('kPhone', maskPhone); onMask('ePhone', maskPhone); onMask('eCnpj', maskCnpj);
+  onMask('cliSearch', (v) => (/^[\d()\s-]+$/.test(v) ? maskPhone(v) : v));
+
+  // ---------- dados da empresa ----------
+  db.company = db.company || { name: db.store || '', phone: '', cnpj: '', legal: '', street: '', num: '', hood: '', city: '', hours: '', logo: '' };
+  const EMP = { eName: 'name', ePhone: 'phone', eCnpj: 'cnpj', eLegal: 'legal', eStreet: 'street', eNum: 'num', eHood: 'hood', eCity: 'city', eHours: 'hours' };
+  let empLogo = db.company.logo;
+  function renderBrand() {
+    $('storeName').textContent = db.company.name || 'Minha empresa';
+    $('brandLogo').innerHTML = db.company.logo ? `<img src="${db.company.logo}" alt="">` : 'PF';
+  }
+  function fillEmpresa() {
+    Object.keys(EMP).forEach((id) => { $(id).value = db.company[EMP[id]] || ''; });
+    empLogo = db.company.logo;
+    setLogo(empLogo);
+    $('eErr').textContent = '';
+  }
+  function setLogo(src) {
+    $('empLogoImg').hidden = !src;
+    if (src) $('empLogoImg').src = src; else $('empLogoImg').removeAttribute('src');
+    $('empLogoHint').hidden = !!src;
+    $('eLogoDel').hidden = !src;
+  }
+  $('empLogoInput').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    shrinkImage(file, 400, (url) => { empLogo = url; setLogo(url); });
+    e.target.value = '';
+  });
+  $('eLogoDel').addEventListener('click', () => { empLogo = ''; setLogo(''); });
+  $('empForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = {};
+    Object.keys(EMP).forEach((id) => { v[EMP[id]] = $(id).value.trim(); });
+    if (!v.name) { $('eErr').textContent = 'Informe o nome da empresa.'; $('eName').focus(); return; }
+    if (digits(v.phone).length < 10) { $('eErr').textContent = 'Informe o WhatsApp que recebe os pedidos.'; $('ePhone').focus(); return; }
+    if (v.cnpj && !cnpjValido(v.cnpj)) { $('eErr').textContent = 'CNPJ inválido. Confira ou deixe em branco.'; $('eCnpj').focus(); return; }
+    db.company = { ...v, logo: empLogo };
+    db.store = v.name;
+    const ok = persist();
+    $('eErr').textContent = ok ? '' : 'Não consegui salvar no navegador (logo grande demais?).';
+    renderBrand();
+    if (ok) toast('Dados da empresa salvos');
+  });
+
+  // ---------- clientes ----------
+  db.customers = db.customers || [];
+  let kEditing = null;
+  const KF = { kPhone: 'phone', kName: 'name', kStreet: 'street', kNum: 'num', kHood: 'hood', kComp: 'comp', kRef: 'ref', kNote: 'note' };
+  function renderClientes() {
+    const q = $('cliSearch').value.trim();
+    const qd = digits(q), ql = q.toLowerCase();
+    const list = db.customers.filter((k) => !q || (qd && digits(k.phone).includes(qd)) || k.name.toLowerCase().includes(ql));
+    if (!db.customers.length && qd.length < 10) { $('cliList').innerHTML = '<li class="empty">Nenhum cliente cadastrado ainda. Digite o telefone na busca ou clique em "+ Novo cliente".</li>'; return; }
+    if (!list.length) { $('cliList').innerHTML = `<li class="empty">Nenhum cliente com esse telefone.${qd.length >= 10 ? '<br><button type="button" class="btn-ghost" id="cliFromSearch" style="margin-top:10px">Cadastrar este telefone</button>' : ''}</li>`; return; }
+    $('cliList').innerHTML = list.map((k) => `
+      <li class="pitem${k.id === kEditing ? ' editing' : ''}">
+        <button type="button" class="pinfo" data-kid="${k.id}">
+          <strong>${esc(k.name || 'Sem nome')}</strong>
+          <span>${esc(k.phone)}${k.street ? ' · ' + esc(k.street) + (k.num ? ', ' + esc(k.num) : '') : ''}${k.hood ? ' · ' + esc(k.hood) : ''}</span>
+        </button>
+      </li>`).join('');
+  }
+  function fillCliente(k) {
+    Object.keys(KF).forEach((id) => { $(id).value = k ? k[KF[id]] || '' : ''; });
+    $('cliFormTitle').textContent = kEditing ? 'Editar cliente' : 'Cadastrar cliente';
+    $('kDel').hidden = !kEditing;
+    $('kErr').textContent = '';
+  }
+  $('cliSearch').addEventListener('input', renderClientes);
+  $('cliList').addEventListener('click', (e) => {
+    if (e.target.closest('#cliFromSearch')) { kEditing = null; fillCliente(null); $('kPhone').value = maskPhone($('cliSearch').value); mode('clientes', 'form'); $('kName').focus(); return; }
+    const b = e.target.closest('button[data-kid]');
+    if (!b) return;
+    const k = db.customers.find((x) => x.id === +b.dataset.kid);
+    kEditing = k.id; fillCliente(k); renderClientes(); mode('clientes', 'form');
+  });
+  $('newCli').addEventListener('click', () => { kEditing = null; fillCliente(null); renderClientes(); mode('clientes', 'form'); $('kPhone').focus(); });
+  $('kDel').addEventListener('click', () => {
+    if (!kEditing) return;
+    db.customers = db.customers.filter((k) => k.id !== kEditing);
+    kEditing = null; persist(); fillCliente(null); renderClientes(); mode('clientes', 'list'); toast('Cliente excluído');
+  });
+  $('cliForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = {};
+    Object.keys(KF).forEach((id) => { v[KF[id]] = $(id).value.trim(); });
+    if (digits(v.phone).length < 10) { $('kErr').textContent = 'Informe o telefone com DDD.'; $('kPhone').focus(); return; }
+    const dup = db.customers.find((k) => digits(k.phone) === digits(v.phone) && k.id !== kEditing);
+    if (dup) { $('kErr').textContent = 'Já existe um cliente com esse telefone: ' + (dup.name || dup.phone) + '.'; return; }
+    if (kEditing) db.customers = db.customers.map((k) => (k.id === kEditing ? { ...v, id: kEditing } : k));
+    else { kEditing = db.nextId++; db.customers.push({ ...v, id: kEditing }); }
+    persist(); fillCliente(db.customers.find((k) => k.id === kEditing)); renderClientes();
+    toast('Cliente salvo');
   });
 
   // ---------- navegação ----------
+  function mode(view, m) {
+    $('view-' + view).dataset.mode = m;
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => {
+    const main = b.closest('main');
+    main.dataset.mode = 'list';
+    if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
+    if (main.id === 'view-combos') { cEditing = null; cForm = blankCombo(); renderCombos(); }
+    if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
+    window.scrollTo(0, 0);
+  }));
   function show(view) {
-    ['produtos', 'precos', 'combos'].forEach((v) => { $('view-' + v).hidden = v !== view; });
+    ['produtos', 'precos', 'combos', 'clientes', 'empresa'].forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.topnav [data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === view);
       if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    if (view === 'produtos') renderList();
+    ['produtos', 'combos', 'clientes'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (view === 'precos') renderPrices();
-    if (view === 'combos') { renderCombos(); renderComboForm(); }
+    if (view === 'combos') { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); }
+    if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
+    if (view === 'empresa') fillEmpresa();
   }
   document.querySelectorAll('.topnav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 
@@ -422,7 +554,7 @@
 
   function renderCombos() {
     const ul = $('clist');
-    if (!db.combos.length) { ul.innerHTML = '<li class="empty">Nenhum combo ainda. Monte o primeiro ao lado.</li>'; return; }
+    if (!db.combos.length) { ul.innerHTML = '<li class="empty">Nenhum combo ainda. Clique em "+ Novo combo".</li>'; return; }
     ul.innerHTML = db.combos.map((c, i) => `
       <li class="pitem${c.id === cEditing ? ' editing' : ''}">
         <button type="button" class="pinfo" data-ci="${i}">
@@ -436,7 +568,7 @@
     if (!b) return;
     const c = db.combos[+b.dataset.ci];
     cEditing = c.id; cForm = JSON.parse(JSON.stringify(c));
-    renderCombos(); renderComboForm();
+    renderCombos(); renderComboForm(); mode('combos', 'form');
   });
 
   function renderComboForm() {
@@ -513,12 +645,12 @@
     $('genComboCode').disabled = true;
     toast('Código ' + cForm.code + ' gerado');
   });
-  $('newCombo').addEventListener('click', () => { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); $('cName').focus(); });
+  $('newCombo').addEventListener('click', () => { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); mode('combos', 'form'); $('cName').focus(); });
   $('cDel').addEventListener('click', () => {
     if (!cEditing) return;
     db.combos = db.combos.filter((c) => c.id !== cEditing);
     cEditing = null; cForm = blankCombo();
-    persist(); renderCombos(); renderComboForm();
+    persist(); renderCombos(); renderComboForm(); mode('combos', 'list');
     toast('Combo excluído');
   });
   $('cform').addEventListener('submit', (e) => {
@@ -539,7 +671,7 @@
     toast('Combo salvo · ' + money(comboTotal(cForm)));
   });
 
-  $('storeName').textContent = db.store;
+  renderBrand();
   fillForm();
   renderList();
 })();

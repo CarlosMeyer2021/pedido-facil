@@ -11,7 +11,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo" aria-hidden="true">PF</div>
+      <div class="logo" id="brandLogo" aria-hidden="true">PF</div>
       <div>
         <span class="brand-sub">Portal do lojista</span>
         <span class="brand-name" id="storeName">Minha Lanchonete</span>
@@ -21,21 +21,23 @@
       <button type="button" data-view="produtos" class="active">Produtos</button>
       <button type="button" data-view="precos">Tabela de preço</button>
       <button type="button" data-view="combos">Combos</button>
-      <button type="button" id="editStore">Dados da loja</button>
+      <button type="button" data-view="clientes">Clientes</button>
+      <button type="button" data-view="empresa">Dados da empresa</button>
     </nav>
   </header>
 
-  <main class="wrap" id="view-produtos">
+  <main class="wrap" id="view-produtos" data-mode="list">
     <section class="card list-card" aria-labelledby="listTitle">
       <div class="row-between">
-        <h2 id="listTitle">Produtos no cardápio</h2>
-        <button type="button" class="btn-ghost" id="newBtn">+ Novo</button>
+        <h2 id="listTitle">Produtos cadastrados</h2>
+        <button type="button" class="btn-ghost" id="newBtn">+ Novo produto</button>
       </div>
-      <p class="muted">Use as setas para definir a ordem em que aparecem para o cliente. A estrela coloca o produto em destaque.</p>
+      <p class="muted">Clique num produto para abrir o cadastro. As setas definem a ordem em que aparecem para o cliente; a estrela coloca em destaque.</p>
       <ul class="plist" id="plist"></ul>
     </section>
 
     <section class="card form-card" aria-labelledby="formTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
       <h2 id="formTitle">Cadastrar produto</h2>
       <form id="pform" novalidate>
         <div class="form-top">
@@ -116,17 +118,18 @@
     </section>
   </main>
 
-  <main class="wrap" id="view-combos" hidden>
+  <main class="wrap" id="view-combos" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="comboListTitle">
       <div class="row-between">
         <h2 id="comboListTitle">Combos</h2>
-        <button type="button" class="btn-ghost" id="newCombo">+ Novo</button>
+        <button type="button" class="btn-ghost" id="newCombo">+ Novo combo</button>
       </div>
-      <p class="muted">Monte combos com os produtos cadastrados. Cada item usa o preço da tabela ou um preço promocional.</p>
+      <p class="muted">Clique num combo para editar. Cada item usa o preço da tabela ou um preço promocional.</p>
       <ul class="plist" id="clist"></ul>
     </section>
 
     <section class="card form-card" aria-labelledby="comboFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
       <h2 id="comboFormTitle">Montar combo</h2>
       <form id="cform" novalidate>
         <div class="fields">
@@ -166,6 +169,117 @@
           <span class="error" id="cErr" role="alert"></span>
           <button type="button" class="btn-danger" id="cDel" hidden>Excluir</button>
           <button type="submit" class="btn-primary">Salvar combo</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <main class="wrap" id="view-clientes" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="cliListTitle">
+      <div class="row-between">
+        <h2 id="cliListTitle">Clientes</h2>
+        <button type="button" class="btn-ghost" id="newCli">+ Novo cliente</button>
+      </div>
+      <label class="search"><span class="sr-only">Buscar cliente</span><input id="cliSearch" inputmode="tel" placeholder="Buscar pelo telefone ou nome" autocomplete="off"></label>
+      <ul class="plist" id="cliList"></ul>
+    </section>
+
+    <section class="card form-card" aria-labelledby="cliFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="cliFormTitle">Cadastrar cliente</h2>
+      <form id="cliForm" class="fields" novalidate>
+        <div class="two">
+          <label>Telefone / WhatsApp
+            <input id="kPhone" inputmode="tel" placeholder="(11) 90000-0000" autocomplete="off">
+          </label>
+          <label>Nome
+            <input id="kName" placeholder="Nome do cliente" autocomplete="off">
+          </label>
+        </div>
+        <div class="two">
+          <label class="grow">Endereço
+            <input id="kStreet" placeholder="Rua, avenida" autocomplete="off">
+          </label>
+          <label class="short">Número
+            <input id="kNum" autocomplete="off">
+          </label>
+        </div>
+        <div class="two">
+          <label>Bairro
+            <input id="kHood" autocomplete="off">
+          </label>
+          <label>Complemento
+            <input id="kComp" placeholder="Apto, bloco" autocomplete="off">
+          </label>
+        </div>
+        <label>Ponto de referência
+          <input id="kRef" autocomplete="off">
+        </label>
+        <label>Observações
+          <input id="kNote" placeholder="Ex.: não come cebola, interfone quebrado" autocomplete="off">
+        </label>
+        <div class="actions">
+          <span class="error" id="kErr" role="alert"></span>
+          <button type="button" class="btn-danger" id="kDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar cliente</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <main class="wrap" id="view-empresa" hidden>
+    <section class="card wide-card" aria-labelledby="empTitle">
+      <h2 id="empTitle">Dados da empresa</h2>
+      <p class="muted">Esses dados aparecem para o cliente no cardápio. O logo vai no topo da página do cliente.</p>
+      <form id="empForm" novalidate>
+        <div class="form-top">
+          <label class="photo logo-box">
+            <input type="file" accept="image/*" id="empLogoInput">
+            <img id="empLogoImg" alt="" hidden>
+            <span id="empLogoHint">Adicionar logo</span>
+          </label>
+          <div class="fields">
+            <label>Nome da empresa (como o cliente vê)
+              <input id="eName" placeholder="Ex.: Lanchonete do Bairro" autocomplete="off">
+            </label>
+            <div class="two">
+              <label>WhatsApp que recebe os pedidos
+                <input id="ePhone" inputmode="tel" placeholder="(11) 90000-0000" autocomplete="off">
+              </label>
+              <label>CNPJ (opcional)
+                <input id="eCnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off">
+              </label>
+            </div>
+            <label>Razão social (opcional)
+              <input id="eLegal" autocomplete="off">
+            </label>
+          </div>
+        </div>
+        <div class="fields" style="margin-top: 16px">
+          <div class="two">
+            <label class="grow">Endereço
+              <input id="eStreet" autocomplete="off">
+            </label>
+            <label class="short">Número
+              <input id="eNum" autocomplete="off">
+            </label>
+          </div>
+          <div class="two">
+            <label>Bairro
+              <input id="eHood" autocomplete="off">
+            </label>
+            <label>Cidade / UF
+              <input id="eCity" placeholder="São Paulo / SP" autocomplete="off">
+            </label>
+          </div>
+          <label>Horário de funcionamento
+            <input id="eHours" placeholder="Ex.: Ter a Dom, 18h às 23h" autocomplete="off">
+          </label>
+        </div>
+        <div class="actions">
+          <span class="error" id="eErr" role="alert"></span>
+          <button type="button" class="btn-ghost" id="eLogoDel" hidden>Remover logo</button>
+          <button type="submit" class="btn-primary">Salvar dados</button>
         </div>
       </form>
     </section>
