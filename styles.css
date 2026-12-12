@@ -123,3 +123,6 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .label { font-size: 14px; font-weight: 700; }
 .cupom { margin: 0; background: #FFFEF7; border: 1px dashed var(--field); padding: 20px; font-family: ui-monospace, 'Courier New', monospace; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
 .cupom-empty { border: 1px dashed #D6D3D1; border-radius: 12px; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; }
+.toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px); padding: 14px 20px; border-radius: 14px; background: var(--ok); color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgba(28,25,23,.25); display: flex; align-items: center; gap: 10px; }
+.toast.warn { background: var(--bad); }
+.toast[hidden] { display: none; }

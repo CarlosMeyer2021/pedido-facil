@@ -108,18 +108,33 @@
   });
 
   // aceita um ingrediente ou uma lista (separada por vírgula, ponto e vírgula ou uma por linha)
-  function addIngs(text) {
+  let toastTimer = null;
+  function toast(msg, warn) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('warn', !!warn);
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+  }
+
+  function addIngs(text, quiet) {
     const have = form.ings.map((g) => g.name.toLowerCase());
+    let added = 0, dup = 0;
     String(text).split(/[\n\r,;]+/).map((s) => s.trim()).filter(Boolean).forEach((n) => {
-      if (have.includes(n.toLowerCase())) return;
+      if (have.includes(n.toLowerCase())) { dup++; return; }
       have.push(n.toLowerCase());
       form.ings.push({ name: n, removable: true });
+      added++;
     });
     renderIngs();
+    if (quiet) return;
+    if (added) toast(added === 1 ? 'Item adicionado à ficha técnica' : added + ' itens adicionados à ficha técnica');
+    else if (dup) toast('Esse item já está na ficha técnica', true);
   }
   function addIng() {
     const n = $('newIng').value;
-    if (!n.trim()) return;
+    if (!n.trim()) { toast('Digite um ingrediente para adicionar', true); $('newIng').focus(); return; }
     addIngs(n);
     $('newIng').value = '';
     $('newIng').focus();
@@ -177,7 +192,7 @@
   $('pform').addEventListener('submit', (e) => {
     e.preventDefault();
     // se ficou ingrediente digitado sem clicar em "Adicionar à ficha técnica", entra na ficha ao salvar
-    if ($('newIng').value.trim()) { addIngs($('newIng').value); $('newIng').value = ''; }
+    if ($('newIng').value.trim()) { addIngs($('newIng').value, true); $('newIng').value = ''; }
     form.name = $('fName').value.trim();
     form.desc = $('fDesc').value.trim();
     form.price = $('fPrice').value.trim();
