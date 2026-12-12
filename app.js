@@ -236,7 +236,7 @@
           <div class="ph-price">${money(num(p.price))}</div>
         </div>
         ${p.ings.length ? `
-          <div class="ph-title">Monte do seu jeito</div>
+          <div class="ph-title">Alterar itens do pedido</div>
           <ul class="ph-ings">
             ${p.ings.map((g) => {
               const off = sim.removed.includes(g.name);
