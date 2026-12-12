@@ -1,371 +1,30 @@
 // Pedido Fácil — portal do lojista (versão sem banco: dados no navegador via localStorage)
 (function () {
   const KEY = 'pedidoFacil.v1';
-  const CAT = { carne: 'Hambúrguer de carne', frango: 'Hambúrguer de frango', acomp: 'Acompanhamentos', bebida: 'Bebidas', doce: 'Sobremesas' };
+  const CAT = { carne: 'Hambúrguer de carne', frango: 'Hambúrguer de frango', acomp: 'Acompanhamentos', bebida: 'Bebidas', doce: 'Sobremesas', combo: 'Combos' };
   const UPS = [{ id: 'dupla', label: 'Carne dupla', short: 'CARNE DUPLA', price: 9 }, { id: 'combo', label: 'Virar combo: batata + refri', short: 'COMBO BATATA+REFRI', price: 15.9 }];
 
+  // ---------- utilidades ----------
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const num = (p) => parseFloat(String(p).replace(/\./g, '').replace(',', '.')) || 0;
+  const num = (p) => (typeof p === 'number' ? p : parseFloat(String(p).replace(/\./g, '').replace(',', '.')) || 0);
   const money = (v) => 'R$ ' + v.toFixed(2).replace('.', ',');
   const pad = (n) => String(n).padStart(2, '0');
   const fmtCode = (n) => String(n).padStart(4, '0');
+  const upper = (s) => String(s).toLocaleUpperCase('pt-BR');
   // na visão do cliente: só a primeira letra maiúscula (X-SALADA → X-salada)
   const forClient = (s) => { const t = String(s).toLocaleLowerCase('pt-BR'); return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1); };
+  const digits = (v) => String(v).replace(/\D/g, '');
   const burgerSvg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>`;
+  const xSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-  function load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(KEY));
-      if (d && Array.isArray(d.products)) return d;
-    } catch (e) { /* sem storage */ }
-    return { store: 'Minha Lanchonete', nextId: 1, orderNo: 1, products: [] };
-  }
-  // garante o formato atual: código sequencial no produto, preço só na tabela de preço
-  function migrate(d) {
-    d.prices = d.prices || {};
-    d.combos = d.combos || [];
-    d.nextCode = d.nextCode || 1;
-    d.products.forEach((p) => {
-      p.name = String(p.name).toLocaleUpperCase('pt-BR');
-      if (!p.code) p.code = fmtCode(d.nextCode++);
-      if (p.price !== undefined) {
-        if (num(p.price) && !d.prices[p.code]) d.prices[p.code] = num(p.price);
-        delete p.price;
-      }
-    });
-    return d;
-  }
-  function persist() {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
-    catch (e) { return false; }
-  }
-
-  let db = migrate(load());
-  persist();
-  const priceOf = (code) => (db.prices[code] ? db.prices[code] : 0);
-  const priceText = (code) => (priceOf(code) ? money(priceOf(code)) : 'Sem preço');
-  let editing = null;
-  let form = blank();
-  let sim = { removed: [], ups: [], open: false };
-
-  function blank() {
-    return { code: '', name: '', desc: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [] };
-  }
-
-  // ---------- lista ----------
-  function renderList() {
-    const ul = $('plist');
-    if (!db.products.length) {
-      ul.innerHTML = '<li class="empty">Nenhum produto ainda. Clique em "+ Novo produto".</li>';
-      return;
-    }
-    ul.innerHTML = db.products.map((p, i) => `
-      <li class="pitem${p.id === editing ? ' editing' : ''}">
-        <div class="arrows">
-          <button type="button" data-act="up" data-i="${i}" aria-label="Subir ${esc(p.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-          <button type="button" data-act="down" data-i="${i}" aria-label="Descer ${esc(p.name)}" ${i === db.products.length - 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        </div>
-        <span class="pos">${i + 1}</span>
-        ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
-        <button type="button" class="pinfo" data-act="edit" data-i="${i}">
-          <strong>${esc(p.name)}</strong>
-          <span>Cód. ${p.code} · ${CAT[p.cat]} · ${priceOf(p.code) ? money(priceOf(p.code)) : '<b class="price-missing">sem preço na tabela</b>'} · ${p.ings.length} itens na ficha</span>
-        </button>
-        <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
-      </li>`).join('');
-  }
-
-  $('plist').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-act]');
-    if (!b) return;
-    const i = +b.dataset.i;
-    const arr = db.products;
-    if (b.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
-    if (b.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
-    if (b.dataset.act === 'star') arr[i].feat = !arr[i].feat;
-    if (b.dataset.act === 'edit') { editing = arr[i].id; form = JSON.parse(JSON.stringify(arr[i])); fillForm(); mode('produtos', 'form'); }
-    persist();
-    renderList();
-  });
-
-  // ---------- formulário ----------
-  function fillForm() {
-    $('formTitle').textContent = editing ? 'Editar produto' : 'Cadastrar produto';
-    $('fName').value = form.name;
-    $('fDesc').value = form.desc;
-    $('fCode').value = form.code;
-    $('genCode').disabled = !!form.code;
-    $('fCat').value = form.cat;
-    $('fUps').checked = form.ups;
-    $('fFeat').checked = form.feat;
-    $('delBtn').hidden = !editing;
-    $('err').textContent = '';
-    setPhoto(form.photo);
-    renderIngs();
-  }
-
-  function setPhoto(src) {
-    $('photoImg').hidden = !src;
-    if (src) $('photoImg').src = src; else $('photoImg').removeAttribute('src');
-    $('photoHint').hidden = !!src;
-  }
-
-  function renderIngs() {
-    $('ings').innerHTML = form.ings.map((g, i) => `
-      <li class="ing">
-        <span>${esc(g.name)}</span>
-        <div class="seg" role="group" aria-label="${esc(g.name)}">
-          <button type="button" data-ing="set" data-v="1" data-i="${i}" aria-pressed="${g.removable}">Cliente pode tirar</button>
-          <button type="button" data-ing="set" data-v="0" data-i="${i}" aria-pressed="${!g.removable}">Cliente não pode tirar</button>
-        </div>
-        <button type="button" class="x" data-ing="del" data-i="${i}" aria-label="Excluir ${esc(g.name)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </li>`).join('');
-  }
-
-  $('ings').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-ing]');
-    if (!b) return;
-    const i = +b.dataset.i;
-    if (b.dataset.ing === 'set') form.ings[i].removable = b.dataset.v === '1';
-    if (b.dataset.ing === 'del') form.ings.splice(i, 1);
-    renderIngs();
-  });
-
-  // aceita um ingrediente ou uma lista (separada por vírgula, ponto e vírgula ou uma por linha)
-  let toastTimer = null;
-  function toast(msg, warn) {
-    const t = $('toast');
-    t.textContent = msg;
-    t.classList.toggle('warn', !!warn);
-    t.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
-  }
-
-  function addIngs(text, quiet) {
-    const have = form.ings.map((g) => g.name.toLowerCase());
-    let added = 0, dup = 0;
-    String(text).split(/[\n\r,;]+/).map((s) => s.trim()).filter(Boolean).forEach((n) => {
-      if (have.includes(n.toLowerCase())) { dup++; return; }
-      have.push(n.toLowerCase());
-      form.ings.push({ name: n, removable: true });
-      added++;
-    });
-    renderIngs();
-    if (quiet) return;
-    if (added) toast(added === 1 ? 'Item adicionado à ficha técnica' : added + ' itens adicionados à ficha técnica');
-    else if (dup) toast('Esse item já está na ficha técnica', true);
-  }
-  function addIng() {
-    const n = $('newIng').value;
-    if (!n.trim()) { toast('Digite um ingrediente para adicionar', true); $('newIng').focus(); return; }
-    addIngs(n);
-    $('newIng').value = '';
-    $('newIng').focus();
-  }
-  $('newIng').addEventListener('paste', (e) => {
-    const t = (e.clipboardData || window.clipboardData).getData('text');
-    if (/[\n\r,;]/.test(t)) { e.preventDefault(); addIngs($('newIng').value + '\n' + t); $('newIng').value = ''; }
-  });
   // preço inteligente: digita só números e os centavos se montam (3290 → 32,90)
   function maskPrice(v) {
-    const d = String(v).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+    const d = digits(v).replace(/^0+/, '').slice(0, 9);
     if (!d) return '';
-    const cents = parseInt(d, 10);
-    return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (parseInt(d, 10) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  // nome do produto sempre em maiúsculas
-  $('fName').addEventListener('input', (e) => {
-    const s = e.target.selectionStart, en = e.target.selectionEnd;
-    e.target.value = e.target.value.toLocaleUpperCase('pt-BR');
-    e.target.setSelectionRange(s, en);
-  });
-
-  // código sequencial: o lojista não digita, só gera
-  $('genCode').addEventListener('click', () => {
-    if (form.code) return;
-    form.code = fmtCode(db.nextCode++);
-    persist();
-    $('fCode').value = form.code;
-    $('genCode').disabled = true;
-    toast('Código ' + form.code + ' gerado');
-  });
-
-  $('addIng').addEventListener('click', addIng);
-  $('newIng').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addIng(); } });
-
-  $('photoInput').addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    shrinkImage(file, 600, (url) => { form.photo = url; setPhoto(url); });
-    e.target.value = '';
-  });
-  // reduz a imagem para caber no armazenamento do navegador
-  function shrinkImage(file, max, done) {
-    const img = new Image();
-    const reader = new FileReader();
-    reader.onload = () => { img.src = reader.result; };
-    img.onload = () => {
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale);
-      c.height = Math.round(img.height * scale);
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      done(c.toDataURL('image/jpeg', 0.85));
-    };
-    reader.readAsDataURL(file);
-  }
-
-  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); renderList(); mode('produtos', 'form'); $('fName').focus(); });
-
-  $('delBtn').addEventListener('click', () => {
-    if (!editing) return;
-    const used = db.combos.find((c) => c.items.some((it) => it.code === form.code));
-    if (used) { toast('Esse produto está no combo ' + used.name + '. Tire ele do combo antes.', true); return; }
-    delete db.prices[form.code];
-    db.products = db.products.filter((p) => p.id !== editing);
-    editing = null; form = blank();
-    persist(); fillForm(); renderList(); mode('produtos', 'list'); toast('Produto excluído');
-  });
-
-  $('pform').addEventListener('submit', (e) => {
-    e.preventDefault();
-    // se ficou ingrediente digitado sem clicar em "Adicionar à ficha técnica", entra na ficha ao salvar
-    if ($('newIng').value.trim()) { addIngs($('newIng').value, true); $('newIng').value = ''; }
-    form.name = $('fName').value.trim().toLocaleUpperCase('pt-BR');
-    form.desc = $('fDesc').value.trim();
-    form.cat = $('fCat').value;
-    form.ups = $('fUps').checked;
-    form.feat = $('fFeat').checked;
-    if (!form.name) { $('err').textContent = 'Dê um nome ao produto.'; $('fName').focus(); return; }
-    if (!form.code) { $('err').textContent = 'Clique em "Gerar código".'; $('genCode').focus(); return; }
-
-    if (editing) {
-      db.products = db.products.map((p) => (p.id === editing ? { ...form, id: editing } : p));
-    } else {
-      editing = db.nextId++;
-      db.products.push({ ...form, id: editing });
-    }
-    form.id = editing;
-    const saved = persist();
-    $('err').textContent = saved ? '' : 'Não consegui salvar no navegador (foto grande demais?).';
-    fillForm();
-    renderList();
-    openModal();
-    if (!priceOf(form.code)) toast('Produto salvo. Falta definir o preço na Tabela de preço.', true);
-  });
-
-  // ---------- pop-up de pré-visualização ----------
-  function current() { return db.products.find((p) => p.id === editing); }
-
-  function renderPhone() {
-    const p = current();
-    if (!p) return;
-    const isLanche = p.cat === 'carne' || p.cat === 'frango';
-    const upSum = UPS.filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
-    $('phone').innerHTML = `
-      <div class="ph-img">
-        ${p.feat ? '<span class="tag">Destaque</span>' : ''}
-        ${p.photo ? `<img src="${p.photo}" alt="">` : burgerSvg(64)}
-      </div>
-      <div class="ph-body">
-        <div>
-          <div class="ph-name">${esc(forClient(p.name))}</div>
-          ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
-          ${priceOf(p.code) ? `<div class="ph-price">${money(priceOf(p.code))}</div>` : '<div class="price-missing">Preço não definido na tabela</div>'}
-        </div>
-        ${p.ings.some((g) => g.removable) ? `
-          <div class="ph-edit">
-            <button type="button" class="ph-toggle" id="phToggle" aria-expanded="${sim.open}" aria-controls="phIngs">
-              <span>Alterar itens do lanche${sim.removed.length ? `<small>${sim.removed.length === 1 ? '1 item retirado' : sim.removed.length + ' itens retirados'}</small>` : ''}</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <ul class="ph-ings" id="phIngs" ${sim.open ? '' : 'hidden'}>
-              ${p.ings.filter((g) => g.removable).map((g) => {
-                const off = sim.removed.includes(g.name);
-                return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span>${g.removable ? `<button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button>` : ''}</li>`;
-              }).join('')}
-            </ul>
-          </div>` : ''}
-        ${isLanche && p.ups ? `
-          <div class="ph-title">Turbine seu lanche</div>
-          <div class="ph-ups">
-            ${UPS.map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${u.label}</span><b>+ ${money(u.price)}</b></label>`).join('')}
-          </div>` : ''}
-        <button type="button" class="btn-primary" id="simBtn">Simular pedido · ${money(priceOf(p.code) + upSum)}</button>
-      </div>`;
-  }
-
-  $('phone').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-sim]');
-    if (b) {
-      const n = b.dataset.sim;
-      sim.removed = sim.removed.includes(n) ? sim.removed.filter((x) => x !== n) : sim.removed.concat([n]);
-      clearCupom(); renderPhone();
-      return;
-    }
-    if (e.target.closest('#phToggle')) { sim.open = !sim.open; renderPhone(); $('phToggle').focus(); return; }
-    if (e.target.closest('#simBtn')) makeCupom();
-  });
-  $('phone').addEventListener('change', (e) => {
-    const id = e.target.dataset && e.target.dataset.up;
-    if (!id) return;
-    sim.ups = e.target.checked ? sim.ups.concat([id]) : sim.ups.filter((x) => x !== id);
-    clearCupom(); renderPhone();
-  });
-
-  function clearCupom() { $('cupom').hidden = true; $('cupomEmpty').hidden = false; }
-
-  function makeCupom() {
-    const p = current();
-    if (!p) return;
-    const ups = UPS.filter((u) => sim.ups.includes(u.id));
-    const total = priceOf(p.code) + ups.reduce((a, u) => a + u.price, 0);
-    const d = new Date();
-    const W = 32;
-    const center = (t) => ' '.repeat(Math.max(0, Math.floor((W - t.length) / 2))) + t;
-    const right = (l, r) => l + ' '.repeat(Math.max(1, W - l.length - r.length)) + r;
-    const L = [
-      center(db.store.toUpperCase()),
-      center('PEDIDO #' + String(db.orderNo).padStart(4, '0') + ' · SIMULAÇÃO'),
-      center(pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())),
-      '-'.repeat(W),
-      right('1x ' + p.name.toUpperCase(), money(priceOf(p.code)))
-    ];
-    ups.forEach((u) => L.push(right('   + ' + u.short, money(u.price))));
-    if (sim.removed.length) {
-      L.push('   OBS:');
-      sim.removed.forEach((n) => L.push('   >> SEM ' + n.toUpperCase()));
-    }
-    L.push('-'.repeat(W), right('TOTAL', money(total)), '', 'Pagamento: combinar no WhatsApp', 'Origem: cardápio digital');
-    // itens retirados em negrito no cupom
-    $('cupom').innerHTML = L.map((l) => (l.startsWith('   >> SEM ') ? '<b>' + esc(l) + '</b>' : esc(l))).join('\n');
-    $('cupom').hidden = false;
-    $('cupomEmpty').hidden = true;
-  }
-
-  let lastFocus = null;
-  function openModal() {
-    sim = { removed: [], ups: [], open: false };
-    clearCupom();
-    renderPhone();
-    lastFocus = document.activeElement;
-    $('modal').hidden = false;
-    $('closeModal').focus();
-  }
-  function closeModal() {
-    $('modal').hidden = true;
-    if (lastFocus) lastFocus.focus();
-  }
-  $('closeModal').addEventListener('click', closeModal);
-  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
-  $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
-
-  // ---------- máscaras ----------
-  const digits = (v) => String(v).replace(/\D/g, '');
+  const priceField = (v) => (v ? maskPrice(num(v).toFixed(2)) : '');
   function maskPhone(v) {
     const d = digits(v).slice(0, 11);
     if (d.length <= 2) return d.length ? '(' + d : '';
@@ -387,64 +46,680 @@
     };
     return calc(12) === +d[12] && calc(13) === +d[13];
   }
+  // reduz a imagem para caber no armazenamento do navegador
+  function shrinkImage(file, max, done) {
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; };
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      done(c.toDataURL('image/jpeg', 0.85));
+    };
+    reader.readAsDataURL(file);
+  }
+  const upperInput = (id) => $(id).addEventListener('input', (e) => {
+    const s = e.target.selectionStart, en = e.target.selectionEnd;
+    e.target.value = upper(e.target.value);
+    e.target.setSelectionRange(s, en);
+  });
   const onMask = (id, fn) => $(id).addEventListener('input', (e) => { e.target.value = fn(e.target.value); });
-  onMask('kPhone', maskPhone); onMask('ePhone', maskPhone); onMask('eCnpj', maskCnpj);
-  onMask('cliSearch', (v) => (/^[\d()\s-]+$/.test(v) ? maskPhone(v) : v));
 
-  // ---------- dados da empresa ----------
-  db.company = db.company || { name: db.store || '', phone: '', cnpj: '', legal: '', street: '', num: '', hood: '', city: '', hours: '', logo: '' };
-  const EMP = { eName: 'name', ePhone: 'phone', eCnpj: 'cnpj', eLegal: 'legal', eStreet: 'street', eNum: 'num', eHood: 'hood', eCity: 'city', eHours: 'hours' };
-  let empLogo = db.company.logo;
-  function renderBrand() {
-    $('storeName').textContent = db.company.name || 'Minha empresa';
-    $('brandLogo').innerHTML = db.company.logo ? `<img src="${db.company.logo}" alt="">` : 'PF';
+  let toastTimer = null;
+  function toast(msg, warn) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('warn', !!warn);
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
   }
-  function fillEmpresa() {
-    Object.keys(EMP).forEach((id) => { $(id).value = db.company[EMP[id]] || ''; });
-    empLogo = db.company.logo;
-    setLogo(empLogo);
-    $('eErr').textContent = '';
+
+  // ---------- dados ----------
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY));
+      if (d && Array.isArray(d.products)) return d;
+    } catch (e) { /* sem storage */ }
+    return { nextId: 1, nextCode: 1, orderNo: 1, products: [] };
   }
-  function setLogo(src) {
-    $('empLogoImg').hidden = !src;
-    if (src) $('empLogoImg').src = src; else $('empLogoImg').removeAttribute('src');
-    $('empLogoHint').hidden = !!src;
-    $('eLogoDel').hidden = !src;
+  // atualiza dados salvos por versões anteriores do portal
+  function migrate(d) {
+    d.nextId = d.nextId || 1;
+    d.nextCode = d.nextCode || 1;
+    d.orderNo = d.orderNo || 1;
+    d.customers = d.customers || [];
+    d.company = d.company || { name: d.store || '', phone: '', cnpj: '', legal: '', street: '', num: '', hood: '', city: '', hours: '', logo: '' };
+    if (!Array.isArray(d.tables)) {
+      const flat = {};
+      Object.keys(d.prices || {}).forEach((k) => { if (/^\d+$/.test(k)) flat[k] = num(d.prices[k]); });
+      d.tables = [{ id: d.nextId++, name: 'Tabela principal', prices: flat }];
+    }
+    delete d.prices;
+    d.products.forEach((p) => {
+      p.type = p.type || 'comum';
+      p.name = upper(p.name);
+      p.ings = p.ings || [];
+      p.steps = p.steps || [];
+      if (!p.code) p.code = fmtCode(d.nextCode++);
+      if (p.price !== undefined) {
+        if (num(p.price) && !d.tables[0].prices[p.code]) d.tables[0].prices[p.code] = num(p.price);
+        delete p.price;
+      }
+    });
+    // combos antigos (lista simples de itens) viram produtos do tipo combo, uma etapa por item
+    (d.combos || []).forEach((c) => {
+      d.products.push({
+        id: c.id || d.nextId++, type: 'combo', code: c.code || fmtCode(d.nextCode++), name: upper(c.name), desc: c.desc || '', cat: 'combo',
+        feat: !!c.feat, ups: false, photo: '', ings: [],
+        steps: (c.items || []).map((it, i) => ({ title: 'Etapa ' + (i + 1), options: [{ code: it.code, promo: !!it.promo, price: it.price || '' }] }))
+      });
+    });
+    delete d.combos;
+    if (!d.tables.some((t) => t.id === d.activeTable)) d.activeTable = d.tables[0].id;
+    return d;
   }
-  $('empLogoInput').addEventListener('change', (e) => {
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch (e) { return false; }
+  }
+
+  let db = migrate(load());
+  persist();
+
+  const tableById = (id) => db.tables.find((t) => t.id === id) || db.tables[0];
+  const priceIn = (tableId, code) => tableById(tableId).prices[code] || 0;
+  const productBy = (code) => db.products.find((p) => p.code === code);
+  const commons = () => db.products.filter((p) => p.type === 'comum');
+  const optPrice = (o, tableId) => (o.promo ? num(o.price) : priceIn(tableId, o.code));
+  // faixa de preço do combo: soma da opção mais barata e da mais cara de cada etapa
+  function comboRange(p, tableId) {
+    let min = 0, max = 0;
+    p.steps.forEach((s) => {
+      const v = s.options.map((o) => optPrice(o, tableId));
+      if (!v.length) return;
+      min += Math.min(...v); max += Math.max(...v);
+    });
+    return { min, max };
+  }
+  const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
+
+  // ---------- navegação ----------
+  const VIEWS = ['produtos', 'precos', 'clientes', 'empresa'];
+  function show(view) {
+    VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
+    document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
+      const on = b.dataset.view === view;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    ['produtos', 'clientes'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
+    if (view === 'precos') renderPrices();
+    if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
+    if (view === 'empresa') fillEmpresa();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.sidenav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  function mode(view, m) { $('view-' + view).dataset.mode = m; window.scrollTo(0, 0); }
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => {
+    const main = b.closest('main');
+    main.dataset.mode = 'list';
+    if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
+    if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
+    window.scrollTo(0, 0);
+  }));
+
+  // ================= PRODUTOS =================
+  let editing = null;
+  let form = blank();
+  let listFilter = 'todos';
+  function blank() {
+    return { type: 'comum', code: '', name: '', desc: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [], steps: [] };
+  }
+
+  function priceSummary(p) {
+    const t = db.activeTable;
+    if (p.type === 'combo') {
+      if (!p.steps.length) return '<b class="price-missing">sem etapas</b>';
+      const missing = p.steps.some((s) => !s.options.length || s.options.some((o) => !optPrice(o, t)));
+      return rangeText(comboRange(p, t)) + (missing ? ' · <b class="price-missing">opção sem preço</b>' : '');
+    }
+    return priceIn(t, p.code) ? money(priceIn(t, p.code)) : '<b class="price-missing">sem preço na tabela</b>';
+  }
+
+  function renderList() {
+    const ul = $('plist');
+    const items = db.products.map((p, i) => ({ p, i })).filter(({ p }) => listFilter === 'todos' || p.type === listFilter);
+    if (!items.length) {
+      ul.innerHTML = `<li class="empty">${db.products.length ? 'Nada nesse filtro.' : 'Nenhum produto ainda. Clique em "+ Novo produto".'}</li>`;
+      return;
+    }
+    const last = db.products.length - 1;
+    ul.innerHTML = items.map(({ p, i }) => `
+      <li class="pitem">
+        <div class="arrows">
+          <button type="button" data-act="up" data-i="${i}" aria-label="Subir ${esc(p.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" data-act="down" data-i="${i}" aria-label="Descer ${esc(p.name)}" ${i === last ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <span class="pos">${i + 1}</span>
+        ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
+        <button type="button" class="pinfo" data-act="edit" data-i="${i}">
+          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}</strong>
+          <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : CAT[p.cat] + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
+        </button>
+        <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+      </li>`).join('');
+  }
+
+  document.querySelector('.filter').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-filter]');
+    if (!b) return;
+    listFilter = b.dataset.filter;
+    document.querySelectorAll('.filter button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    renderList();
+  });
+
+  $('plist').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const i = +b.dataset.i;
+    const arr = db.products;
+    if (b.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+    if (b.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+    if (b.dataset.act === 'star') arr[i].feat = !arr[i].feat;
+    if (b.dataset.act === 'edit') { editing = arr[i].id; form = JSON.parse(JSON.stringify(arr[i])); fillForm(); mode('produtos', 'form'); }
+    persist();
+    renderList();
+  });
+
+  function setType(t) {
+    form.type = t;
+    document.querySelectorAll('.type-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.type === t));
+    $('pform').dataset.type = t;
+    $('nameLabel').textContent = t === 'combo' ? 'Nome do combo' : 'Nome do produto';
+    $('fName').placeholder = t === 'combo' ? 'Ex.: COMBO X-SALADA' : 'Ex.: X-BACON';
+  }
+  document.querySelector('.type-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-type]');
+    if (!b || form.type === b.dataset.type) return;
+    if (editing) { toast('Não dá para mudar o tipo de um produto já salvo. Cadastre um novo.', true); return; }
+    setType(b.dataset.type);
+    if (form.type === 'combo' && !form.steps.length) { form.steps.push({ title: '', options: [] }); renderSteps(); }
+  });
+
+  function fillForm() {
+    $('formTitle').textContent = editing ? (form.type === 'combo' ? 'Editar combo' : 'Editar produto') : 'Cadastrar produto';
+    setType(form.type);
+    document.querySelector('.type-seg').classList.toggle('locked', !!editing);
+    $('fName').value = form.name;
+    $('fDesc').value = form.desc;
+    $('fCode').value = form.code;
+    $('genCode').disabled = !!form.code;
+    $('fCat').value = form.type === 'combo' ? 'carne' : form.cat;
+    $('fUps').checked = form.ups;
+    $('fFeat').checked = form.feat;
+    $('delBtn').hidden = !editing;
+    $('err').textContent = '';
+    $('newIng').value = '';
+    setPhoto(form.photo);
+    renderIngs();
+    renderSteps();
+  }
+
+  function setPhoto(src) {
+    $('photoImg').hidden = !src;
+    if (src) $('photoImg').src = src; else $('photoImg').removeAttribute('src');
+    $('photoHint').hidden = !!src;
+  }
+  $('photoInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    shrinkImage(file, 400, (url) => { empLogo = url; setLogo(url); });
+    shrinkImage(file, 600, (url) => { form.photo = url; setPhoto(url); });
     e.target.value = '';
   });
-  $('eLogoDel').addEventListener('click', () => { empLogo = ''; setLogo(''); });
-  $('empForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const v = {};
-    Object.keys(EMP).forEach((id) => { v[EMP[id]] = $(id).value.trim(); });
-    if (!v.name) { $('eErr').textContent = 'Informe o nome da empresa.'; $('eName').focus(); return; }
-    if (digits(v.phone).length < 10) { $('eErr').textContent = 'Informe o WhatsApp que recebe os pedidos.'; $('ePhone').focus(); return; }
-    if (v.cnpj && !cnpjValido(v.cnpj)) { $('eErr').textContent = 'CNPJ inválido. Confira ou deixe em branco.'; $('eCnpj').focus(); return; }
-    db.company = { ...v, logo: empLogo };
-    db.store = v.name;
-    const ok = persist();
-    $('eErr').textContent = ok ? '' : 'Não consegui salvar no navegador (logo grande demais?).';
-    renderBrand();
-    if (ok) toast('Dados da empresa salvos');
+
+  upperInput('fName');
+
+  // código sequencial: o lojista não digita, só gera
+  $('genCode').addEventListener('click', () => {
+    if (form.code) return;
+    form.code = fmtCode(db.nextCode++);
+    persist();
+    $('fCode').value = form.code;
+    $('genCode').disabled = true;
+    toast('Código ' + form.code + ' gerado');
   });
 
-  // ---------- clientes ----------
-  db.customers = db.customers || [];
+  // ----- ficha técnica (produto comum) -----
+  function renderIngs() {
+    $('ings').innerHTML = form.ings.map((g, i) => `
+      <li class="ing">
+        <span>${esc(g.name)}</span>
+        <div class="seg" role="group" aria-label="${esc(g.name)}">
+          <button type="button" data-ing="set" data-v="1" data-i="${i}" aria-pressed="${g.removable}">Cliente pode tirar</button>
+          <button type="button" data-ing="set" data-v="0" data-i="${i}" aria-pressed="${!g.removable}">Cliente não pode tirar</button>
+        </div>
+        <button type="button" class="x" data-ing="del" data-i="${i}" aria-label="Excluir ${esc(g.name)}">${xSvg}</button>
+      </li>`).join('');
+  }
+  $('ings').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ing]');
+    if (!b) return;
+    const i = +b.dataset.i;
+    if (b.dataset.ing === 'set') form.ings[i].removable = b.dataset.v === '1';
+    if (b.dataset.ing === 'del') form.ings.splice(i, 1);
+    renderIngs();
+  });
+  // aceita um ingrediente ou uma lista (separada por vírgula, ponto e vírgula ou uma por linha)
+  function addIngs(text, quiet) {
+    const have = form.ings.map((g) => g.name.toLowerCase());
+    let added = 0, dup = 0;
+    String(text).split(/[\n\r,;]+/).map((s) => s.trim()).filter(Boolean).forEach((n) => {
+      if (have.includes(n.toLowerCase())) { dup++; return; }
+      have.push(n.toLowerCase());
+      form.ings.push({ name: n, removable: true });
+      added++;
+    });
+    renderIngs();
+    if (quiet) return;
+    if (added) toast(added === 1 ? 'Item adicionado à ficha técnica' : added + ' itens adicionados à ficha técnica');
+    else if (dup) toast('Esse item já está na ficha técnica', true);
+  }
+  function addIng() {
+    const n = $('newIng').value;
+    if (!n.trim()) { toast('Digite um ingrediente para adicionar', true); $('newIng').focus(); return; }
+    addIngs(n);
+    $('newIng').value = '';
+    $('newIng').focus();
+  }
+  $('addIng').addEventListener('click', addIng);
+  $('newIng').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addIng(); } });
+  $('newIng').addEventListener('paste', (e) => {
+    const t = (e.clipboardData || window.clipboardData).getData('text');
+    if (/[\n\r,;]/.test(t)) { e.preventDefault(); addIngs($('newIng').value + '\n' + t); $('newIng').value = ''; }
+  });
+
+  // ----- etapas do combo -----
+  function productOptions() {
+    const list = commons().slice().sort((a, b) => a.code.localeCompare(b.code));
+    if (!list.length) return '<option value="">Cadastre produtos comuns primeiro</option>';
+    return '<option value="">Escolha um produto…</option>' + list.map((p) => `<option value="${p.code}">${p.code} · ${esc(p.name)}</option>`).join('');
+  }
+  function renderSteps() {
+    const t = db.activeTable;
+    $('steps').innerHTML = form.steps.map((s, si) => `
+      <div class="step">
+        <div class="step-head">
+          <span class="step-n">${si + 1}ª etapa</span>
+          <label class="step-title"><span class="sr-only">Nome da ${si + 1}ª etapa</span>
+            <input data-step-title="${si}" value="${esc(s.title)}" placeholder="Ex.: ${['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][si] || 'Escolha'}" autocomplete="off">
+          </label>
+          <button type="button" class="x" data-step="del" data-si="${si}" aria-label="Excluir ${si + 1}ª etapa">${xSvg}</button>
+        </div>
+        <ul class="ings">
+          ${s.options.map((o, oi) => {
+            const p = productBy(o.code);
+            const tab = priceIn(t, o.code);
+            return `<li class="citem">
+              <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${o.code} · tabela ${money(tab)}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
+              <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
+                <button type="button" data-opt="tab" data-pv="tab" data-si="${si}" data-oi="${oi}" aria-pressed="${!o.promo}">Preço da tabela</button>
+                <button type="button" data-opt="promo" data-pv="promo" data-si="${si}" data-oi="${oi}" aria-pressed="${!!o.promo}">Preço promocional</button>
+              </div>
+              ${o.promo ? `<input class="promo" data-promo="${si}-${oi}" inputmode="numeric" placeholder="0,00" value="${priceField(o.price)}" aria-label="Preço promocional de ${esc(p ? p.name : '')}">` : ''}
+              <button type="button" class="x" data-opt="del" data-si="${si}" data-oi="${oi}" aria-label="Tirar opção">${xSvg}</button>
+            </li>`;
+          }).join('')}
+        </ul>
+        <div class="add-ing">
+          <label class="sr-only" for="pick-${si}">Opção para a ${si + 1}ª etapa</label>
+          <select id="pick-${si}" data-pick="${si}">${productOptions()}</select>
+          <button type="button" class="btn-dark" data-step="add" data-si="${si}">Adicionar opção</button>
+        </div>
+      </div>`).join('');
+    renderComboTotal();
+  }
+  function renderComboTotal() {
+    if (form.type !== 'combo') return;
+    const filled = form.steps.filter((s) => s.options.length);
+    if (!filled.length) { $('cTotal').innerHTML = '<span class="muted">Adicione as opções de cada etapa para ver o preço.</span>'; return; }
+    const r = comboRange(form, db.activeTable);
+    $('cTotal').innerHTML = `<span>Preço do combo (${esc(tableById(db.activeTable).name)})</span><strong>${rangeText(r)}</strong><span class="muted">Depende das opções que o cliente escolher.</span>`;
+  }
+  $('addStep').addEventListener('click', () => {
+    form.steps.push({ title: '', options: [] });
+    renderSteps();
+    const inp = document.querySelector(`[data-step-title="${form.steps.length - 1}"]`);
+    if (inp) inp.focus();
+  });
+  $('steps').addEventListener('input', (e) => {
+    const d = e.target.dataset;
+    if (d.stepTitle !== undefined) form.steps[+d.stepTitle].title = e.target.value;
+    if (d.promo !== undefined) {
+      const [si, oi] = d.promo.split('-').map(Number);
+      e.target.value = maskPrice(e.target.value);
+      form.steps[si].options[oi].price = e.target.value;
+      renderComboTotal();
+    }
+  });
+  $('steps').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-step], button[data-opt]');
+    if (!b) return;
+    const si = +b.dataset.si, oi = +b.dataset.oi;
+    const s = form.steps[si];
+    if (b.dataset.step === 'del') form.steps.splice(si, 1);
+    if (b.dataset.step === 'add') {
+      const code = document.querySelector(`[data-pick="${si}"]`).value;
+      if (!code) { toast(commons().length ? 'Escolha um produto para adicionar' : 'Cadastre produtos comuns antes de montar o combo', true); return; }
+      if (s.options.some((o) => o.code === code)) { toast('Esse produto já é opção nessa etapa', true); return; }
+      s.options.push({ code, promo: false, price: '' });
+      toast(productBy(code).name + ' adicionado à ' + (si + 1) + 'ª etapa');
+    }
+    if (b.dataset.opt === 'tab') s.options[oi].promo = false;
+    if (b.dataset.opt === 'promo') {
+      const o = s.options[oi];
+      o.promo = true;
+      if (!o.price && priceIn(db.activeTable, o.code)) o.price = priceField(priceIn(db.activeTable, o.code));
+    }
+    if (b.dataset.opt === 'del') s.options.splice(oi, 1);
+    renderSteps();
+    if (b.dataset.opt === 'promo') { const inp = document.querySelector(`[data-promo="${si}-${oi}"]`); if (inp) inp.focus(); }
+  });
+
+  // ----- salvar / excluir -----
+  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); mode('produtos', 'form'); $('fName').focus(); });
+
+  $('delBtn').addEventListener('click', () => {
+    if (!editing) return;
+    if (form.type === 'comum') {
+      const used = db.products.find((p) => p.type === 'combo' && p.steps.some((s) => s.options.some((o) => o.code === form.code)));
+      if (used) { toast('Esse produto é opção no combo ' + used.name + '. Tire ele do combo antes.', true); return; }
+      db.tables.forEach((t) => delete t.prices[form.code]);
+    }
+    db.products = db.products.filter((p) => p.id !== editing);
+    editing = null; form = blank();
+    persist(); fillForm(); renderList(); mode('produtos', 'list');
+    toast('Excluído');
+  });
+
+  $('pform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (form.type === 'comum' && $('newIng').value.trim()) { addIngs($('newIng').value, true); $('newIng').value = ''; }
+    form.name = upper($('fName').value.trim());
+    form.desc = $('fDesc').value.trim();
+    form.feat = $('fFeat').checked;
+    const err = (m, el) => { $('err').textContent = m; if (el) el.focus(); };
+    if (!form.name) return err(form.type === 'combo' ? 'Dê um nome ao combo.' : 'Dê um nome ao produto.', $('fName'));
+    if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
+    if (form.type === 'comum') {
+      form.cat = $('fCat').value;
+      form.ups = $('fUps').checked;
+      form.steps = [];
+    } else {
+      form.cat = 'combo';
+      form.ups = false;
+      form.ings = [];
+      form.steps.forEach((s, i) => { s.title = s.title.trim() || ['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][i] || 'Etapa ' + (i + 1); });
+      if (!form.steps.length) return err('Adicione pelo menos uma etapa ao combo.', $('addStep'));
+      const empty = form.steps.findIndex((s) => !s.options.length);
+      if (empty >= 0) return err('A ' + (empty + 1) + 'ª etapa está sem opções.');
+      const promoZero = form.steps.some((s) => s.options.some((o) => o.promo && !num(o.price)));
+      if (promoZero) return err('Tem preço promocional em branco. Preencha ou volte para o preço da tabela.');
+    }
+    if (editing) {
+      db.products = db.products.map((p) => (p.id === editing ? { ...form, id: editing } : p));
+    } else {
+      editing = db.nextId++;
+      db.products.push({ ...form, id: editing });
+    }
+    form.id = editing;
+    const saved = persist();
+    fillForm();
+    $('err').textContent = saved ? '' : 'Não consegui salvar no navegador (foto grande demais?).';
+    renderList();
+    openModal();
+    if (form.type === 'comum' && !priceIn(db.activeTable, form.code)) toast('Salvo. Falta o preço na tabela "' + tableById(db.activeTable).name + '".', true);
+  });
+
+  // ================= PRÉ-VISUALIZAÇÃO =================
+  let sim = {};
+  function current() { return db.products.find((p) => p.id === editing); }
+
+  function renderPhone() {
+    const p = current();
+    if (!p) return;
+    const t = sim.table;
+    let body = '', total = 0, priceLine = '';
+    if (p.type === 'combo') {
+      priceLine = `<div class="ph-price">${rangeText(comboRange(p, t))}</div>`;
+      body = p.steps.map((s, si) => `
+        <fieldset class="ph-step">
+          <legend>${si + 1}. ${esc(s.title)}</legend>
+          ${s.options.map((o, oi) => {
+            const op = productBy(o.code);
+            const v = optPrice(o, t);
+            return `<label class="ph-up"><input type="radio" name="st${si}" data-choice="${si}" value="${oi}" ${sim.choice[si] === oi ? 'checked' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
+          }).join('')}
+        </fieldset>`).join('');
+      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t) : 0), 0);
+    } else {
+      const base = priceIn(t, p.code);
+      priceLine = base ? `<div class="ph-price">${money(base)}</div>` : '<div class="price-missing">Preço não definido nessa tabela</div>';
+      const isLanche = p.cat === 'carne' || p.cat === 'frango';
+      const rem = p.ings.filter((g) => g.removable);
+      body = (rem.length ? `
+          <div class="ph-edit">
+            <button type="button" class="ph-toggle" id="phToggle" aria-expanded="${sim.open}" aria-controls="phIngs">
+              <span>Alterar itens do lanche${sim.removed.length ? `<small>${sim.removed.length === 1 ? '1 item retirado' : sim.removed.length + ' itens retirados'}</small>` : ''}</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <ul class="ph-ings" id="phIngs" ${sim.open ? '' : 'hidden'}>
+              ${rem.map((g) => {
+                const off = sim.removed.includes(g.name);
+                return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span><button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button></li>`;
+              }).join('')}
+            </ul>
+          </div>` : '') + (isLanche && p.ups ? `
+          <div class="ph-title">Turbine seu lanche</div>
+          <div class="ph-ups">
+            ${UPS.map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${u.label}</span><b>+ ${money(u.price)}</b></label>`).join('')}
+          </div>` : '');
+      total = base + UPS.filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
+    }
+    $('phone').innerHTML = `
+      <div class="ph-img">
+        ${p.feat ? '<span class="tag">Destaque</span>' : ''}
+        ${p.photo ? `<img src="${p.photo}" alt="">` : burgerSvg(64)}
+      </div>
+      <div class="ph-body">
+        <div>
+          <div class="ph-name">${esc(forClient(p.name))}</div>
+          ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
+          ${priceLine}
+        </div>
+        ${body}
+        <button type="button" class="btn-primary" id="simBtn">Simular pedido · ${money(total)}</button>
+      </div>`;
+  }
+
+  $('phone').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sim]');
+    if (b) {
+      const n = b.dataset.sim;
+      sim.removed = sim.removed.includes(n) ? sim.removed.filter((x) => x !== n) : sim.removed.concat([n]);
+      clearCupom(); renderPhone();
+      return;
+    }
+    if (e.target.closest('#phToggle')) { sim.open = !sim.open; renderPhone(); $('phToggle').focus(); return; }
+    if (e.target.closest('#simBtn')) makeCupom();
+  });
+  $('phone').addEventListener('change', (e) => {
+    const d = e.target.dataset || {};
+    if (d.up) sim.ups = e.target.checked ? sim.ups.concat([d.up]) : sim.ups.filter((x) => x !== d.up);
+    if (d.choice !== undefined) sim.choice[+d.choice] = +e.target.value;
+    clearCupom(); renderPhone();
+  });
+  $('simTable').addEventListener('change', (e) => { sim.table = +e.target.value; clearCupom(); renderPhone(); });
+
+  function clearCupom() { $('cupom').hidden = true; $('cupomEmpty').hidden = false; }
+
+  function makeCupom() {
+    const p = current();
+    if (!p) return;
+    const t = sim.table;
+    const W = 32;
+    const center = (s) => ' '.repeat(Math.max(0, Math.floor((W - s.length) / 2))) + s;
+    const right = (l, r) => l + ' '.repeat(Math.max(1, W - l.length - r.length)) + r;
+    const d = new Date();
+    const L = [
+      center(upper(db.company.name || 'MINHA EMPRESA')),
+      center('PEDIDO #' + String(db.orderNo).padStart(4, '0') + ' · SIMULAÇÃO'),
+      center(pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())),
+      center(upper(tableById(t).name)),
+      '-'.repeat(W)
+    ];
+    let total = 0;
+    if (p.type === 'combo') {
+      const miss = p.steps.findIndex((s, si) => sim.choice[si] === undefined);
+      if (miss >= 0) { toast('Escolha uma opção na etapa ' + (miss + 1) + ': ' + p.steps[miss].title, true); return; }
+      total = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t), 0);
+      L.push(right('1x ' + p.name, money(total)));
+      p.steps.forEach((s, si) => { const op = productBy(s.options[sim.choice[si]].code); L.push('   > ' + (op ? op.name : '?')); });
+    } else {
+      const base = priceIn(t, p.code);
+      const ups = UPS.filter((u) => sim.ups.includes(u.id));
+      total = base + ups.reduce((a, u) => a + u.price, 0);
+      L.push(right('1x ' + p.name, money(base)));
+      ups.forEach((u) => L.push(right('   + ' + u.short, money(u.price))));
+      if (sim.removed.length) {
+        L.push('   OBS:');
+        sim.removed.forEach((n) => L.push('   >> SEM ' + upper(n)));
+      }
+    }
+    L.push('-'.repeat(W), right('TOTAL', money(total)), '', 'Pagamento: combinar no WhatsApp', 'Origem: cardápio digital');
+    // itens retirados em negrito no cupom
+    $('cupom').innerHTML = L.map((l) => (l.startsWith('   >> SEM ') ? '<b>' + esc(l) + '</b>' : esc(l))).join('\n');
+    $('cupom').hidden = false;
+    $('cupomEmpty').hidden = true;
+  }
+
+  let lastFocus = null;
+  function openModal() {
+    sim = { removed: [], ups: [], open: false, choice: {}, table: db.activeTable };
+    $('simTable').innerHTML = db.tables.map((t) => `<option value="${t.id}" ${t.id === sim.table ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+    $('simTableBox').hidden = db.tables.length < 2;
+    clearCupom();
+    renderPhone();
+    lastFocus = document.activeElement;
+    $('modal').hidden = false;
+    $('closeModal').focus();
+  }
+  function closeModal() {
+    $('modal').hidden = true;
+    if (lastFocus) lastFocus.focus();
+  }
+  $('closeModal').addEventListener('click', closeModal);
+  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+  $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  // ================= TABELAS DE PREÇO =================
+  let tableFormMode = null; // 'new' | 'rename'
+  function renderPrices() {
+    $('tableSel').innerHTML = db.tables.map((t) => `<option value="${t.id}" ${t.id === db.activeTable ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+    $('delTable').disabled = db.tables.length < 2;
+    const tbl = tableById(db.activeTable);
+    const q = $('priceSearch').value.trim().toLowerCase();
+    const all = commons();
+    const rows = all.filter((p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q)).sort((a, b) => a.code.localeCompare(b.code));
+    if (!all.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
+    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
+    $('priceRows').innerHTML = rows.map((p) => {
+      const v = tbl.prices[p.code] || 0;
+      return `<tr>
+        <td class="code">${p.code}</td>
+        <td>${esc(p.name)}</td>
+        <td>${CAT[p.cat]}</td>
+        <td class="num"><input data-code="${p.code}" inputmode="numeric" placeholder="0,00" value="${priceField(v)}" class="${v ? '' : 'missing'}" aria-label="Preço de ${esc(p.name)} na tabela ${esc(tbl.name)}"></td>
+      </tr>`;
+    }).join('');
+  }
+  $('tableSel').addEventListener('change', (e) => { db.activeTable = +e.target.value; persist(); closeTableForm(); renderPrices(); });
+  $('priceSearch').addEventListener('input', renderPrices);
+  $('priceRows').addEventListener('input', (e) => {
+    const code = e.target.dataset.code;
+    if (!code) return;
+    e.target.value = maskPrice(e.target.value);
+    const v = num(e.target.value);
+    const tbl = tableById(db.activeTable);
+    if (v) tbl.prices[code] = v; else delete tbl.prices[code];
+    e.target.classList.toggle('missing', !v);
+    persist();
+  });
+  $('priceRows').addEventListener('change', (e) => {
+    const code = e.target.dataset.code;
+    if (!code) return;
+    const name = tableById(db.activeTable).name;
+    toast(num(e.target.value) ? 'Preço do código ' + code + ' salvo em "' + name + '"' : 'Código ' + code + ' ficou sem preço em "' + name + '"', !num(e.target.value));
+  });
+  function openTableForm(m) {
+    tableFormMode = m;
+    $('newTableBox').hidden = false;
+    $('ntLabel').textContent = m === 'new' ? 'Nome da nova tabela' : 'Novo nome da tabela';
+    $('ntFromBox').hidden = m !== 'new';
+    $('newTableOk').textContent = m === 'new' ? 'Criar tabela' : 'Salvar nome';
+    $('newTableName').value = m === 'rename' ? tableById(db.activeTable).name : '';
+    $('newTableFrom').innerHTML = '<option value="">Começar vazia</option>' + db.tables.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    $('newTableName').focus();
+  }
+  function closeTableForm() { tableFormMode = null; $('newTableBox').hidden = true; }
+  $('newTable').addEventListener('click', () => openTableForm('new'));
+  $('renTable').addEventListener('click', () => openTableForm('rename'));
+  $('newTableCancel').addEventListener('click', closeTableForm);
+  $('newTableName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('newTableOk').click(); } });
+  $('newTableOk').addEventListener('click', () => {
+    const name = $('newTableName').value.trim();
+    if (!name) { toast('Dê um nome para a tabela', true); $('newTableName').focus(); return; }
+    if (db.tables.some((t) => t.name.toLowerCase() === name.toLowerCase() && !(tableFormMode === 'rename' && t.id === db.activeTable))) { toast('Já existe uma tabela com esse nome', true); return; }
+    if (tableFormMode === 'new') {
+      const from = $('newTableFrom').value;
+      const t = { id: db.nextId++, name, prices: from ? { ...tableById(+from).prices } : {} };
+      db.tables.push(t);
+      db.activeTable = t.id;
+      toast('Tabela "' + name + '" criada');
+    } else {
+      tableById(db.activeTable).name = name;
+      toast('Tabela renomeada');
+    }
+    persist(); closeTableForm(); renderPrices();
+  });
+  $('delTable').addEventListener('click', () => {
+    if (db.tables.length < 2) { toast('A empresa precisa ter pelo menos uma tabela', true); return; }
+    const t = tableById(db.activeTable);
+    if (!window.confirm('Excluir a tabela "' + t.name + '" e todos os preços dela?')) return;
+    db.tables = db.tables.filter((x) => x.id !== t.id);
+    db.activeTable = db.tables[0].id;
+    persist(); renderPrices();
+    toast('Tabela "' + t.name + '" excluída');
+  });
+
+  // ================= CLIENTES =================
   let kEditing = null;
   const KF = { kPhone: 'phone', kName: 'name', kStreet: 'street', kNum: 'num', kHood: 'hood', kComp: 'comp', kRef: 'ref', kNote: 'note' };
+  onMask('kPhone', maskPhone);
+  onMask('cliSearch', (v) => (/^[\d()\s-]+$/.test(v) ? maskPhone(v) : v));
   function renderClientes() {
     const q = $('cliSearch').value.trim();
     const qd = digits(q), ql = q.toLowerCase();
-    const list = db.customers.filter((k) => !q || (qd && digits(k.phone).includes(qd)) || k.name.toLowerCase().includes(ql));
+    const list = db.customers.filter((k) => !q || (qd && digits(k.phone).includes(qd)) || (k.name || '').toLowerCase().includes(ql));
     if (!db.customers.length && qd.length < 10) { $('cliList').innerHTML = '<li class="empty">Nenhum cliente cadastrado ainda. Digite o telefone na busca ou clique em "+ Novo cliente".</li>'; return; }
     if (!list.length) { $('cliList').innerHTML = `<li class="empty">Nenhum cliente com esse telefone.${qd.length >= 10 ? '<br><button type="button" class="btn-ghost" id="cliFromSearch" style="margin-top:10px">Cadastrar este telefone</button>' : ''}</li>`; return; }
     $('cliList').innerHTML = list.map((k) => `
-      <li class="pitem${k.id === kEditing ? ' editing' : ''}">
+      <li class="pitem">
         <button type="button" class="pinfo" data-kid="${k.id}">
           <strong>${esc(k.name || 'Sem nome')}</strong>
           <span>${esc(k.phone)}${k.street ? ' · ' + esc(k.street) + (k.num ? ', ' + esc(k.num) : '') : ''}${k.hood ? ' · ' + esc(k.hood) : ''}</span>
@@ -463,9 +738,9 @@
     const b = e.target.closest('button[data-kid]');
     if (!b) return;
     const k = db.customers.find((x) => x.id === +b.dataset.kid);
-    kEditing = k.id; fillCliente(k); renderClientes(); mode('clientes', 'form');
+    kEditing = k.id; fillCliente(k); mode('clientes', 'form');
   });
-  $('newCli').addEventListener('click', () => { kEditing = null; fillCliente(null); renderClientes(); mode('clientes', 'form'); $('kPhone').focus(); });
+  $('newCli').addEventListener('click', () => { kEditing = null; fillCliente(null); mode('clientes', 'form'); $('kPhone').focus(); });
   $('kDel').addEventListener('click', () => {
     if (!kEditing) return;
     db.customers = db.customers.filter((k) => k.id !== kEditing);
@@ -484,193 +759,49 @@
     toast('Cliente salvo');
   });
 
-  // ---------- navegação ----------
-  function mode(view, m) {
-    $('view-' + view).dataset.mode = m;
-    window.scrollTo(0, 0);
+  // ================= DADOS DA EMPRESA =================
+  const EMP = { eName: 'name', ePhone: 'phone', eCnpj: 'cnpj', eLegal: 'legal', eStreet: 'street', eNum: 'num', eHood: 'hood', eCity: 'city', eHours: 'hours' };
+  let empLogo = db.company.logo;
+  onMask('ePhone', maskPhone);
+  onMask('eCnpj', maskCnpj);
+  function renderBrand() {
+    $('storeName').textContent = db.company.name || 'Minha empresa';
+    $('brandLogo').innerHTML = db.company.logo ? `<img src="${db.company.logo}" alt="">` : 'PF';
   }
-  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => {
-    const main = b.closest('main');
-    main.dataset.mode = 'list';
-    if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
-    if (main.id === 'view-combos') { cEditing = null; cForm = blankCombo(); renderCombos(); }
-    if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
-    window.scrollTo(0, 0);
-  }));
-  function show(view) {
-    ['produtos', 'precos', 'combos', 'clientes', 'empresa'].forEach((v) => { $('view-' + v).hidden = v !== view; });
-    document.querySelectorAll('.topnav [data-view]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.view === view);
-      if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    });
-    ['produtos', 'combos', 'clientes'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
-    if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
-    if (view === 'precos') renderPrices();
-    if (view === 'combos') { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); }
-    if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
-    if (view === 'empresa') fillEmpresa();
+  function setLogo(src) {
+    $('empLogoImg').hidden = !src;
+    if (src) $('empLogoImg').src = src; else $('empLogoImg').removeAttribute('src');
+    $('empLogoHint').hidden = !!src;
+    $('eLogoDel').hidden = !src;
   }
-  document.querySelectorAll('.topnav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
-
-  // ---------- tabela de preço ----------
-  function renderPrices() {
-    const q = $('priceSearch').value.trim().toLowerCase();
-    const rows = db.products.filter((p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q));
-    if (!db.products.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
-    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
-    rows.sort((a, b) => a.code.localeCompare(b.code));
-    $('priceRows').innerHTML = rows.map((p) => {
-      const v = priceOf(p.code);
-      return `<tr>
-        <td class="code">${p.code}</td>
-        <td>${esc(p.name)}</td>
-        <td>${CAT[p.cat]}</td>
-        <td class="num"><input data-code="${p.code}" inputmode="numeric" placeholder="0,00" value="${v ? maskPrice(v.toFixed(2)) : ''}" class="${v ? '' : 'missing'}" aria-label="Preço de ${esc(p.name)}"></td>
-      </tr>`;
-    }).join('');
+  function fillEmpresa() {
+    Object.keys(EMP).forEach((id) => { $(id).value = db.company[EMP[id]] || ''; });
+    empLogo = db.company.logo;
+    setLogo(empLogo);
+    $('eErr').textContent = '';
   }
-  $('priceSearch').addEventListener('input', renderPrices);
-  $('priceRows').addEventListener('input', (e) => {
-    const code = e.target.dataset.code;
-    if (!code) return;
-    e.target.value = maskPrice(e.target.value);
-    const v = num(e.target.value);
-    if (v) db.prices[code] = v; else delete db.prices[code];
-    e.target.classList.toggle('missing', !v);
-    persist();
+  $('empLogoInput').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    shrinkImage(file, 400, (url) => { empLogo = url; setLogo(url); });
+    e.target.value = '';
   });
-  $('priceRows').addEventListener('change', (e) => {
-    if (e.target.dataset.code) toast(num(e.target.value) ? 'Preço do código ' + e.target.dataset.code + ' salvo' : 'Produto ' + e.target.dataset.code + ' ficou sem preço', !num(e.target.value));
-  });
-
-  // ---------- combos ----------
-  let cEditing = null;
-  let cForm = blankCombo();
-  function blankCombo() { return { code: '', name: '', desc: '', feat: false, items: [] }; }
-  const productBy = (code) => db.products.find((p) => p.code === code);
-  const itemPrice = (it) => (it.promo ? num(it.price) : priceOf(it.code));
-  const comboTotal = (c) => c.items.reduce((a, it) => a + itemPrice(it), 0);
-  const comboTable = (c) => c.items.reduce((a, it) => a + priceOf(it.code), 0);
-
-  function renderCombos() {
-    const ul = $('clist');
-    if (!db.combos.length) { ul.innerHTML = '<li class="empty">Nenhum combo ainda. Clique em "+ Novo combo".</li>'; return; }
-    ul.innerHTML = db.combos.map((c, i) => `
-      <li class="pitem${c.id === cEditing ? ' editing' : ''}">
-        <button type="button" class="pinfo" data-ci="${i}">
-          <strong>${esc(c.name)}</strong>
-          <span>Cód. ${c.code} · ${c.items.length} itens · ${money(comboTotal(c))}</span>
-        </button>
-      </li>`).join('');
-  }
-  $('clist').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-ci]');
-    if (!b) return;
-    const c = db.combos[+b.dataset.ci];
-    cEditing = c.id; cForm = JSON.parse(JSON.stringify(c));
-    renderCombos(); renderComboForm(); mode('combos', 'form');
-  });
-
-  function renderComboForm() {
-    $('comboFormTitle').textContent = cEditing ? 'Editar combo' : 'Montar combo';
-    $('cName').value = cForm.name;
-    $('cDesc').value = cForm.desc;
-    $('cCode').value = cForm.code;
-    $('genComboCode').disabled = !!cForm.code;
-    $('cFeat').checked = cForm.feat;
-    $('cDel').hidden = !cEditing;
-    $('cErr').textContent = '';
-    $('cPick').innerHTML = db.products.length
-      ? db.products.slice().sort((a, b) => a.code.localeCompare(b.code)).map((p) => `<option value="${p.code}">${p.code} · ${esc(p.name)} (${priceText(p.code)})</option>`).join('')
-      : '<option value="">Cadastre produtos primeiro</option>';
-    renderComboItems();
-  }
-
-  function renderComboItems() {
-    $('citems').innerHTML = cForm.items.map((it, i) => {
-      const p = productBy(it.code);
-      const tab = priceOf(it.code);
-      return `<li class="citem">
-        <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${it.code} · tabela ${money(tab)}</small>` : `<small class="bad">Cód. ${it.code} · sem preço na tabela</small>`}</span>
-        <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
-          <button type="button" data-cit="tab" data-pv="tab" data-i="${i}" aria-pressed="${!it.promo}">Preço da tabela</button>
-          <button type="button" data-cit="promo" data-pv="promo" data-i="${i}" aria-pressed="${!!it.promo}">Preço promocional</button>
-        </div>
-        ${it.promo ? `<input class="promo" data-ci-price="${i}" inputmode="numeric" placeholder="0,00" value="${it.price ? maskPrice(num(it.price).toFixed(2)) : ''}" aria-label="Preço promocional">` : ''}
-        <button type="button" class="x" data-cit="del" data-i="${i}" aria-label="Tirar do combo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </li>`;
-    }).join('');
-    renderComboTotal();
-  }
-  function renderComboTotal() {
-    if (!cForm.items.length) { $('cTotal').innerHTML = '<span class="muted">Adicione os produtos que formam o combo.</span>'; return; }
-    const total = comboTotal(cForm), tab = comboTable(cForm);
-    $('cTotal').innerHTML = `<span>Total do combo</span><strong>${money(total)}</strong>${tab > total ? `<span class="save">Economia de ${money(tab - total)} sobre a tabela (${money(tab)})</span>` : ''}`;
-  }
-
-  $('cAdd').addEventListener('click', () => {
-    const code = $('cPick').value;
-    if (!code) { toast('Cadastre produtos antes de montar o combo', true); return; }
-    cForm.items.push({ code, promo: false, price: '' });
-    renderComboItems();
-    toast(productBy(code).name + ' adicionado ao combo');
-  });
-  $('citems').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-cit]');
-    if (!b) return;
-    const it = cForm.items[+b.dataset.i];
-    if (b.dataset.cit === 'tab') it.promo = false;
-    if (b.dataset.cit === 'promo') { it.promo = true; if (!it.price && priceOf(it.code)) it.price = maskPrice(priceOf(it.code).toFixed(2)); }
-    if (b.dataset.cit === 'del') cForm.items.splice(+b.dataset.i, 1);
-    renderComboItems();
-    if (b.dataset.cit === 'promo') { const inp = document.querySelector(`[data-ci-price="${b.dataset.i}"]`); if (inp) inp.focus(); }
-  });
-  $('citems').addEventListener('input', (e) => {
-    const i = e.target.dataset.ciPrice;
-    if (i === undefined) return;
-    e.target.value = maskPrice(e.target.value);
-    cForm.items[+i].price = e.target.value;
-    renderComboTotal();
-  });
-  $('cName').addEventListener('input', (e) => {
-    const s = e.target.selectionStart, en = e.target.selectionEnd;
-    e.target.value = e.target.value.toLocaleUpperCase('pt-BR');
-    e.target.setSelectionRange(s, en);
-  });
-  $('genComboCode').addEventListener('click', () => {
-    if (cForm.code) return;
-    cForm.code = fmtCode(db.nextCode++);
-    persist();
-    $('cCode').value = cForm.code;
-    $('genComboCode').disabled = true;
-    toast('Código ' + cForm.code + ' gerado');
-  });
-  $('newCombo').addEventListener('click', () => { cEditing = null; cForm = blankCombo(); renderCombos(); renderComboForm(); mode('combos', 'form'); $('cName').focus(); });
-  $('cDel').addEventListener('click', () => {
-    if (!cEditing) return;
-    db.combos = db.combos.filter((c) => c.id !== cEditing);
-    cEditing = null; cForm = blankCombo();
-    persist(); renderCombos(); renderComboForm(); mode('combos', 'list');
-    toast('Combo excluído');
-  });
-  $('cform').addEventListener('submit', (e) => {
+  $('eLogoDel').addEventListener('click', () => { empLogo = ''; setLogo(''); });
+  $('empForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    cForm.name = $('cName').value.trim().toLocaleUpperCase('pt-BR');
-    cForm.desc = $('cDesc').value.trim();
-    cForm.feat = $('cFeat').checked;
-    const err = (m, el) => { $('cErr').textContent = m; if (el) el.focus(); };
-    if (!cForm.name) return err('Dê um nome ao combo.', $('cName'));
-    if (!cForm.code) return err('Clique em "Gerar código".', $('genComboCode'));
-    if (cForm.items.length < 2) return err('Um combo precisa de pelo menos 2 itens.', $('cPick'));
-    const semPreco = cForm.items.find((it) => !itemPrice(it));
-    if (semPreco) return err((productBy(semPreco.code) || {}).name + ' está sem preço. Use a tabela ou um preço promocional.');
-    if (cEditing) db.combos = db.combos.map((c) => (c.id === cEditing ? { ...cForm, id: cEditing } : c));
-    else { cEditing = db.nextId++; db.combos.push({ ...cForm, id: cEditing }); }
-    cForm.id = cEditing;
-    persist(); renderCombos(); renderComboForm();
-    toast('Combo salvo · ' + money(comboTotal(cForm)));
+    const v = {};
+    Object.keys(EMP).forEach((id) => { v[EMP[id]] = $(id).value.trim(); });
+    if (!v.name) { $('eErr').textContent = 'Informe o nome da empresa.'; $('eName').focus(); return; }
+    if (digits(v.phone).length < 10) { $('eErr').textContent = 'Informe o WhatsApp que recebe os pedidos.'; $('ePhone').focus(); return; }
+    if (v.cnpj && !cnpjValido(v.cnpj)) { $('eErr').textContent = 'CNPJ inválido. Confira ou deixe em branco.'; $('eCnpj').focus(); return; }
+    db.company = { ...v, logo: empLogo };
+    const ok = persist();
+    $('eErr').textContent = ok ? '' : 'Não consegui salvar no navegador (logo grande demais?).';
+    renderBrand();
+    if (ok) toast('Dados da empresa salvos');
   });
 
+  // ---------- início ----------
   renderBrand();
   fillForm();
   renderList();

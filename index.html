@@ -9,23 +9,25 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
+<div class="shell">
+  <aside class="side">
     <div class="brand">
       <div class="logo" id="brandLogo" aria-hidden="true">PF</div>
       <div>
         <span class="brand-sub">Portal do lojista</span>
-        <span class="brand-name" id="storeName">Minha Lanchonete</span>
+        <span class="brand-name" id="storeName">Minha empresa</span>
       </div>
     </div>
-    <nav class="topnav" aria-label="Menu do portal">
-      <button type="button" data-view="produtos" class="active">Produtos</button>
-      <button type="button" data-view="precos">Tabela de preço</button>
-      <button type="button" data-view="combos">Combos</button>
-      <button type="button" data-view="clientes">Clientes</button>
-      <button type="button" data-view="empresa">Dados da empresa</button>
+    <nav class="sidenav" aria-label="Menu do portal">
+      <button type="button" data-view="produtos" class="active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
+      <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
+      <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
+      <button type="button" data-view="empresa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da empresa</button>
     </nav>
-  </header>
+  </aside>
 
+  <div class="content">
+  <!-- PRODUTOS -->
   <main class="wrap" id="view-produtos" data-mode="list">
     <section class="card list-card" aria-labelledby="listTitle">
       <div class="row-between">
@@ -33,6 +35,11 @@
         <button type="button" class="btn-ghost" id="newBtn">+ Novo produto</button>
       </div>
       <p class="muted">Clique num produto para abrir o cadastro. As setas definem a ordem em que aparecem para o cliente; a estrela coloca em destaque.</p>
+      <div class="seg filter" role="group" aria-label="Mostrar">
+        <button type="button" data-filter="todos" aria-pressed="true">Todos</button>
+        <button type="button" data-filter="comum" aria-pressed="false">Produtos comuns</button>
+        <button type="button" data-filter="combo" aria-pressed="false">Combos</button>
+      </div>
       <ul class="plist" id="plist"></ul>
     </section>
 
@@ -40,6 +47,14 @@
       <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
       <h2 id="formTitle">Cadastrar produto</h2>
       <form id="pform" novalidate>
+        <div class="type-pick">
+          <span class="label" id="typeLabel">Tipo de produto</span>
+          <div class="seg type-seg" role="group" aria-labelledby="typeLabel">
+            <button type="button" data-type="comum" aria-pressed="true">Produto comum</button>
+            <button type="button" data-type="combo" aria-pressed="false">Combo</button>
+          </div>
+        </div>
+
         <div class="form-top">
           <label class="photo" id="photoBox">
             <input type="file" accept="image/*" id="photoInput">
@@ -47,8 +62,8 @@
             <span id="photoHint">Adicionar foto</span>
           </label>
           <div class="fields">
-            <label>Nome do produto
-              <input id="fName" placeholder="Ex.: X-Bacon" autocomplete="off">
+            <label><span id="nameLabel">Nome do produto</span>
+              <input id="fName" placeholder="Ex.: X-BACON" autocomplete="off">
             </label>
             <label>Descrição curta
               <input id="fDesc" placeholder="O que o cliente lê no cardápio" autocomplete="off">
@@ -60,9 +75,9 @@
                   <input id="fCode" readonly placeholder="—" aria-describedby="codeHelp">
                   <button type="button" class="btn-dark" id="genCode">Gerar código</button>
                 </div>
-                <small id="codeHelp">Sequencial, gerado pelo sistema. O preço fica na Tabela de preço.</small>
+                <small id="codeHelp">Sequencial, gerado pelo sistema.</small>
               </div>
-              <label>Categoria
+              <label class="only-comum">Categoria
                 <select id="fCat">
                   <option value="carne">Hambúrguer de carne</option>
                   <option value="frango">Hambúrguer de frango</option>
@@ -75,7 +90,7 @@
           </div>
         </div>
 
-        <fieldset class="ficha">
+        <fieldset class="ficha only-comum">
           <legend>Ficha técnica</legend>
           <p class="muted">Tudo que vai no produto. Pode colar a lista inteira, uma por linha ou separada por vírgula. Depois marque o que o cliente pode ou não pode tirar; o que ele tirar vai como observação no pedido.</p>
           <ul class="ings" id="ings"></ul>
@@ -86,9 +101,17 @@
           </div>
         </fieldset>
 
+        <fieldset class="ficha only-combo">
+          <legend>Etapas do combo</legend>
+          <p class="muted">Cada etapa é uma escolha do cliente, na ordem. Ex.: 1ª Lanche, 2ª Batata (tamanhos), 3ª Bebida (suco ou refrigerante). Cada opção usa o preço da tabela ou um preço promocional.</p>
+          <div id="steps" class="steps"></div>
+          <button type="button" class="btn-ghost add-step" id="addStep">+ Adicionar etapa</button>
+          <div class="combo-total" id="cTotal"></div>
+        </fieldset>
+
         <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="fUps" checked><span><strong>Oferecer upgrade</strong><small>Carne dupla e virar combo</small></span></label>
-          <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Produto em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
+          <label class="toggle only-comum"><input type="checkbox" id="fUps" checked><span><strong>Oferecer upgrade</strong><small>Carne dupla e virar combo</small></span></label>
+          <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
         </div>
 
         <div class="actions">
@@ -100,80 +123,43 @@
     </section>
   </main>
 
+  <!-- TABELAS DE PREÇO -->
   <main class="wrap" id="view-precos" hidden>
     <section class="card wide-card" aria-labelledby="precosTitle">
-      <div class="row-between wrap-row">
-        <div>
-          <h2 id="precosTitle">Tabela de preço</h2>
-          <p class="muted">Preço de delivery de cada produto, definido pelo código. Digite só os números; salva sozinho.</p>
-        </div>
+      <div>
+        <h2 id="precosTitle">Tabelas de preço</h2>
+        <p class="muted">Cada loja ou região pode ter a sua tabela. O preço é por código do produto. Digite só os números; salva sozinho.</p>
+      </div>
+      <div class="table-bar">
+        <label class="tsel">Tabela
+          <select id="tableSel"></select>
+        </label>
+        <button type="button" class="btn-ghost" id="newTable">+ Nova tabela</button>
+        <button type="button" class="btn-ghost" id="renTable">Renomear</button>
+        <button type="button" class="btn-ghost danger" id="delTable">Excluir tabela</button>
         <label class="search"><span class="sr-only">Buscar produto</span><input id="priceSearch" placeholder="Buscar por código ou nome" autocomplete="off"></label>
+      </div>
+      <div class="new-table" id="newTableBox" hidden>
+        <label><span id="ntLabel">Nome da nova tabela</span>
+          <input id="newTableName" placeholder="Ex.: Loja Centro" autocomplete="off">
+        </label>
+        <label id="ntFromBox">Começar com os preços de
+          <select id="newTableFrom"></select>
+        </label>
+        <button type="button" class="btn-dark" id="newTableOk">Criar tabela</button>
+        <button type="button" class="btn-ghost" id="newTableCancel">Cancelar</button>
       </div>
       <div class="table-box">
         <table class="ptable">
-          <thead><tr><th scope="col">Código</th><th scope="col">Produto</th><th scope="col">Categoria</th><th scope="col" class="num">Preço delivery (R$)</th></tr></thead>
+          <thead><tr><th scope="col">Código</th><th scope="col">Produto</th><th scope="col">Categoria</th><th scope="col" class="num">Preço (R$)</th></tr></thead>
           <tbody id="priceRows"></tbody>
         </table>
       </div>
+      <p class="muted">Combos não entram na tabela: o preço deles vem das opções escolhidas em cada etapa.</p>
     </section>
   </main>
 
-  <main class="wrap" id="view-combos" data-mode="list" hidden>
-    <section class="card list-card" aria-labelledby="comboListTitle">
-      <div class="row-between">
-        <h2 id="comboListTitle">Combos</h2>
-        <button type="button" class="btn-ghost" id="newCombo">+ Novo combo</button>
-      </div>
-      <p class="muted">Clique num combo para editar. Cada item usa o preço da tabela ou um preço promocional.</p>
-      <ul class="plist" id="clist"></ul>
-    </section>
-
-    <section class="card form-card" aria-labelledby="comboFormTitle">
-      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
-      <h2 id="comboFormTitle">Montar combo</h2>
-      <form id="cform" novalidate>
-        <div class="fields">
-          <div class="two">
-            <label>Nome do combo
-              <input id="cName" placeholder="Ex.: COMBO X-SALADA" autocomplete="off">
-            </label>
-            <div class="code-field">
-              <label for="cCode">Código</label>
-              <div class="code-row">
-                <input id="cCode" readonly placeholder="—">
-                <button type="button" class="btn-dark" id="genComboCode">Gerar código</button>
-              </div>
-            </div>
-          </div>
-          <label>Descrição curta
-            <input id="cDesc" placeholder="O que o cliente lê no cardápio" autocomplete="off">
-          </label>
-        </div>
-
-        <fieldset class="ficha">
-          <legend>Itens do combo</legend>
-          <div class="add-ing">
-            <label for="cPick" class="sr-only">Produto</label>
-            <select id="cPick"></select>
-            <button type="button" class="btn-dark" id="cAdd">Adicionar ao combo</button>
-          </div>
-          <ul class="ings" id="citems"></ul>
-          <div class="combo-total" id="cTotal"></div>
-        </fieldset>
-
-        <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="cFeat"><span><strong>Combo em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
-        </div>
-
-        <div class="actions">
-          <span class="error" id="cErr" role="alert"></span>
-          <button type="button" class="btn-danger" id="cDel" hidden>Excluir</button>
-          <button type="submit" class="btn-primary">Salvar combo</button>
-        </div>
-      </form>
-    </section>
-  </main>
-
+  <!-- CLIENTES -->
   <main class="wrap" id="view-clientes" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="cliListTitle">
       <div class="row-between">
@@ -227,10 +213,13 @@
     </section>
   </main>
 
+  <!-- DADOS DA EMPRESA -->
   <main class="wrap" id="view-empresa" hidden>
     <section class="card wide-card" aria-labelledby="empTitle">
-      <h2 id="empTitle">Dados da empresa</h2>
-      <p class="muted">Esses dados aparecem para o cliente no cardápio. O logo vai no topo da página do cliente.</p>
+      <div>
+        <h2 id="empTitle">Dados da empresa</h2>
+        <p class="muted">Esses dados aparecem para o cliente no cardápio. O logo vai no topo da página do cliente.</p>
+      </div>
       <form id="empForm" novalidate>
         <div class="form-top">
           <label class="photo logo-box">
@@ -284,19 +273,24 @@
       </form>
     </section>
   </main>
+  </div>
+</div>
 
   <div class="overlay" id="modal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
       <div class="row-between top">
         <div>
-          <span class="ok">Produto salvo</span>
+          <span class="ok">Salvo</span>
           <h2 id="mTitle">Assim o cliente vai ver</h2>
-          <p class="muted">Faça uma simulação: tire ingredientes como o cliente faria e gere o cupom que chega na loja.</p>
+          <p class="muted">Faça uma simulação como o cliente faria e gere o cupom que chega na loja.</p>
         </div>
         <button type="button" class="icon-btn" id="closeModal" aria-label="Fechar">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
+      <label class="tsel" id="simTableBox">Simular com a tabela
+        <select id="simTable"></select>
+      </label>
       <div class="modal-body">
         <div class="phone" id="phone"></div>
         <div class="cupom-col">

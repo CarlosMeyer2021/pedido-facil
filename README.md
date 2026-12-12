@@ -4,18 +4,15 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 
 ## O que já tem
 
-**Portal do lojista** (`index.html`)
+**Portal do lojista** (`index.html`), com menu lateral à esquerda:
 
-- Cadastro de produto: nome (sempre em maiúsculas), descrição, categoria, foto e código sequencial gerado pelo botão "Gerar código"
-- Tabela de preço: o preço fica separado do produto, ligado pelo código
-- Combos: monta o combo com os produtos cadastrados; cada item usa o preço da tabela ou um preço promocional
-- Clientes: ficha com telefone, nome e endereço; busca pelo telefone
-- Dados da empresa: nome, WhatsApp que recebe os pedidos, CNPJ (opcional, com validação), endereço, horário e logo
-- Cada item do menu abre a lista; o cadastro abre pelo botão Novo ou clicando no item
-- Ficha técnica: ingredientes do produto, marcando o que o cliente pode tirar
-- Opção de upgrade (carne dupla, virar combo) e produto em destaque
-- Ordem dos produtos com setas e destaque com estrela
-- Ao salvar, abre um pop-up mostrando o produto como o cliente vê; dá para simular o pedido e gerar o cupom que chega na loja, com as observações (ex.: "SEM MAIONESE")
+- **Produtos**: lista dos cadastrados (filtro por produtos comuns ou combos, ordem com setas, destaque com estrela). O cadastro abre pelo botão "+ Novo produto" ou clicando no item.
+  - Tipo **Produto comum**: nome (sempre em maiúsculas), descrição, código sequencial ("Gerar código"), categoria, foto, ficha técnica (o que o cliente pode ou não pode tirar), upgrade e destaque.
+  - Tipo **Combo**: nome, código, foto e etapas (ex.: 1ª lanche, 2ª batata, 3ª bebida). Cada etapa tem as opções que o cliente escolhe; cada opção usa o preço da tabela ou um preço promocional.
+  - Ao salvar, abre um pop-up com a visão do cliente e a simulação do cupom que chega na loja (itens retirados em negrito).
+- **Tabelas de preço**: uma ou mais tabelas (por loja ou região); o preço é por código do produto.
+- **Clientes**: ficha com telefone, nome e endereço; busca pelo telefone.
+- **Dados da empresa**: nome, WhatsApp que recebe os pedidos, CNPJ (opcional, com validação), endereço, horário e logo.
 
 Por enquanto os dados ficam no navegador (localStorage). O Supabase entra depois.
 
