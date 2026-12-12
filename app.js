@@ -26,7 +26,7 @@
   let db = load();
   let editing = null;
   let form = blank();
-  let sim = { removed: [], ups: [] };
+  let sim = { removed: [], ups: [], open: false };
 
   function blank() {
     return { name: '', desc: '', price: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [] };
@@ -235,14 +235,19 @@
           ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
           <div class="ph-price">${money(num(p.price))}</div>
         </div>
-        ${p.ings.length ? `
-          <div class="ph-title">Alterar itens do pedido</div>
-          <ul class="ph-ings">
-            ${p.ings.map((g) => {
-              const off = sim.removed.includes(g.name);
-              return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span>${g.removable ? `<button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button>` : ''}</li>`;
-            }).join('')}
-          </ul>` : ''}
+        ${p.ings.some((g) => g.removable) ? `
+          <div class="ph-edit">
+            <button type="button" class="ph-toggle" id="phToggle" aria-expanded="${sim.open}" aria-controls="phIngs">
+              <span>Alterar itens do lanche${sim.removed.length ? `<small>${sim.removed.length === 1 ? '1 item retirado' : sim.removed.length + ' itens retirados'}</small>` : ''}</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <ul class="ph-ings" id="phIngs" ${sim.open ? '' : 'hidden'}>
+              ${p.ings.map((g) => {
+                const off = sim.removed.includes(g.name);
+                return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span>${g.removable ? `<button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button>` : ''}</li>`;
+              }).join('')}
+            </ul>
+          </div>` : ''}
         ${isLanche && p.ups ? `
           <div class="ph-title">Turbine seu lanche</div>
           <div class="ph-ups">
@@ -260,6 +265,7 @@
       clearCupom(); renderPhone();
       return;
     }
+    if (e.target.closest('#phToggle')) { sim.open = !sim.open; renderPhone(); $('phToggle').focus(); return; }
     if (e.target.closest('#simBtn')) makeCupom();
   });
   $('phone').addEventListener('change', (e) => {
@@ -300,7 +306,7 @@
 
   let lastFocus = null;
   function openModal() {
-    sim = { removed: [], ups: [] };
+    sim = { removed: [], ups: [], open: false };
     clearCupom();
     renderPhone();
     lastFocus = document.activeElement;

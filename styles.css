@@ -126,3 +126,11 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px); padding: 14px 20px; border-radius: 14px; background: var(--ok); color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgba(28,25,23,.25); display: flex; align-items: center; gap: 10px; }
 .toast.warn { background: var(--bad); }
 .toast[hidden] { display: none; }
+.ph-edit { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ph-toggle { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: none; background: var(--soft); cursor: pointer; font-size: 14px; font-weight: 700; text-align: left; }
+.ph-toggle span { display: flex; flex-direction: column; }
+.ph-toggle small { font-size: 12px; font-weight: 600; color: var(--bad); }
+.ph-toggle svg { transition: transform .15s; flex-shrink: 0; }
+.ph-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ph-edit .ph-ings { border: none; border-top: 1px solid var(--line); border-radius: 0; }
+.ph-ings[hidden] { display: none; }
