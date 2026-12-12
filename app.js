@@ -312,7 +312,8 @@
       sim.removed.forEach((n) => L.push('   >> SEM ' + n.toUpperCase()));
     }
     L.push('-'.repeat(W), right('TOTAL', money(total)), '', 'Pagamento: combinar no WhatsApp', 'Origem: cardápio digital');
-    $('cupom').textContent = L.join('\n');
+    // itens retirados em negrito no cupom
+    $('cupom').innerHTML = L.map((l) => (l.startsWith('   >> SEM ') ? '<b>' + esc(l) + '</b>' : esc(l))).join('\n');
     $('cupom').hidden = false;
     $('cupomEmpty').hidden = true;
   }

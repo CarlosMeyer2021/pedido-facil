@@ -110,7 +110,7 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .ph-ing { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--soft); font-size: 14px; }
 .ph-ing:last-child { border-bottom: none; }
 .ph-ing.off { background: #FEF2F2; }
-.ph-ing.off span { text-decoration: line-through; }
+.ph-ing.off span { text-decoration: line-through; font-weight: 700; }
 .ph-ing button { width: 36px; height: 36px; border-radius: 999px; cursor: pointer; font-size: 18px; font-weight: 700; line-height: 1; background: var(--brand-soft); color: var(--brand); border: 1.5px solid var(--brand-line); }
 .ph-ing.off button { background: #fff; color: var(--ok); border-color: #86EFAC; }
 .ph-ups { display: flex; flex-direction: column; gap: 6px; }
@@ -141,3 +141,4 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 .ing { flex-wrap: wrap; }
 .ing > span { flex: 1 1 140px; min-width: 0; }
 .ing .x { flex: none; }
+.cupom b { font-weight: 800; }
