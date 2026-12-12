@@ -73,7 +73,7 @@
     $('formTitle').textContent = editing ? 'Editar produto' : 'Cadastrar produto';
     $('fName').value = form.name;
     $('fDesc').value = form.desc;
-    $('fPrice').value = form.price;
+    $('fPrice').value = form.price ? maskPrice(num(form.price).toFixed(2)) : '';
     $('fCat').value = form.cat;
     $('fUps').checked = form.ups;
     $('fFeat').checked = form.feat;
@@ -128,6 +128,19 @@
     const t = (e.clipboardData || window.clipboardData).getData('text');
     if (/[\n\r,;]/.test(t)) { e.preventDefault(); addIngs($('newIng').value + '\n' + t); $('newIng').value = ''; }
   });
+  // preço inteligente: digita só números e os centavos se montam (3290 → 32,90)
+  function maskPrice(v) {
+    const d = String(v).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+    if (!d) return '';
+    const cents = parseInt(d, 10);
+    return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  $('fPrice').addEventListener('input', (e) => {
+    e.target.value = maskPrice(e.target.value);
+    const end = e.target.value.length;
+    e.target.setSelectionRange(end, end);
+  });
+
   $('addIng').addEventListener('click', addIng);
   $('newIng').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addIng(); } });
 
