@@ -121,6 +121,7 @@
       });
     });
     delete d.combos;
+    d.tables.forEach((t) => { t.prices = t.prices || {}; t.delivery = t.delivery || {}; });
     if (!d.tables.some((t) => t.id === d.activeTable)) d.activeTable = d.tables[0].id;
     // dados da empresa (versão anterior) viram a primeira loja
     if (d.company) {
@@ -139,15 +140,21 @@
   persist();
 
   const tableById = (id) => db.tables.find((t) => t.id === id) || db.tables[0];
-  const priceIn = (tableId, code) => tableById(tableId).prices[code] || 0;
+  // preço loja ou delivery; delivery em branco usa o preço da loja
+  const CANAL = { loja: 'Loja', delivery: 'Delivery' };
+  const priceIn = (tableId, code, canal) => {
+    const t = tableById(tableId);
+    if (canal === 'delivery' && t.delivery[code]) return t.delivery[code];
+    return t.prices[code] || 0;
+  };
   const productBy = (code) => db.products.find((p) => p.code === code);
   const commons = () => db.products.filter((p) => p.type === 'comum');
-  const optPrice = (o, tableId) => (o.promo ? num(o.price) : priceIn(tableId, o.code));
+  const optPrice = (o, tableId, canal) => (o.promo ? num(o.price) : priceIn(tableId, o.code, canal));
   // faixa de preço do combo: soma da opção mais barata e da mais cara de cada etapa
-  function comboRange(p, tableId) {
+  function comboRange(p, tableId, canal) {
     let min = 0, max = 0;
     p.steps.forEach((s) => {
-      const v = s.options.map((o) => optPrice(o, tableId));
+      const v = s.options.map((o) => optPrice(o, tableId, canal));
       if (!v.length) return;
       min += Math.min(...v); max += Math.max(...v);
     });
@@ -195,9 +202,11 @@
     if (p.type === 'combo') {
       if (!p.steps.length) return '<b class="price-missing">sem etapas</b>';
       const missing = p.steps.some((s) => !s.options.length || s.options.some((o) => !optPrice(o, t)));
-      return rangeText(comboRange(p, t)) + (missing ? ' · <b class="price-missing">opção sem preço</b>' : '');
+      const rl = comboRange(p, t, 'loja'), rd = comboRange(p, t, 'delivery');
+      return 'Loja ' + rangeText(rl) + ' · Delivery ' + rangeText(rd) + (missing ? ' · <b class="price-missing">opção sem preço</b>' : '');
     }
-    return priceIn(t, p.code) ? money(priceIn(t, p.code)) : '<b class="price-missing">sem preço na tabela</b>';
+    if (!priceIn(t, p.code)) return '<b class="price-missing">sem preço na tabela</b>';
+    return 'Loja ' + money(priceIn(t, p.code, 'loja')) + ' · Delivery ' + money(priceIn(t, p.code, 'delivery'));
   }
 
   function renderList() {
@@ -372,9 +381,9 @@
         <ul class="ings">
           ${s.options.map((o, oi) => {
             const p = productBy(o.code);
-            const tab = priceIn(t, o.code);
+            const tab = priceIn(t, o.code, 'loja');
             return `<li class="citem">
-              <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${o.code} · tabela ${money(tab)}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
+              <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${o.code} · tabela: loja ${money(tab)} · delivery ${money(priceIn(t, o.code, 'delivery'))}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
               <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
                 <button type="button" data-opt="tab" data-pv="tab" data-si="${si}" data-oi="${oi}" aria-pressed="${!o.promo}">Preço da tabela</button>
                 <button type="button" data-opt="promo" data-pv="promo" data-si="${si}" data-oi="${oi}" aria-pressed="${!!o.promo}">Preço promocional</button>
@@ -396,8 +405,8 @@
     if (form.type !== 'combo') return;
     const filled = form.steps.filter((s) => s.options.length);
     if (!filled.length) { $('cTotal').innerHTML = '<span class="muted">Adicione as opções de cada etapa para ver o preço.</span>'; return; }
-    const r = comboRange(form, db.activeTable);
-    $('cTotal').innerHTML = `<span>Preço do combo (${esc(tableById(db.activeTable).name)})</span><strong>${rangeText(r)}</strong><span class="muted">Depende das opções que o cliente escolher.</span>`;
+    const rl = comboRange(form, db.activeTable, 'loja'), rd = comboRange(form, db.activeTable, 'delivery');
+    $('cTotal').innerHTML = `<span>Preço do combo (${esc(tableById(db.activeTable).name)})</span><strong>Loja ${rangeText(rl)}</strong><strong>Delivery ${rangeText(rd)}</strong><span class="muted">Depende das opções que o cliente escolher.</span>`;
   }
   $('addStep').addEventListener('click', () => {
     form.steps.push({ title: '', options: [] });
@@ -447,7 +456,7 @@
     if (form.type === 'comum') {
       const used = db.products.find((p) => p.type === 'combo' && p.steps.some((s) => s.options.some((o) => o.code === form.code)));
       if (used) { toast('Esse produto é opção no combo ' + used.name + '. Tire ele do combo antes.', true); return; }
-      db.tables.forEach((t) => delete t.prices[form.code]);
+      db.tables.forEach((t) => { delete t.prices[form.code]; delete t.delivery[form.code]; });
     }
     db.products = db.products.filter((p) => p.id !== editing);
     editing = null; form = blank();
@@ -504,19 +513,19 @@
     const t = sim.table;
     let body = '', total = 0, priceLine = '';
     if (p.type === 'combo') {
-      priceLine = `<div class="ph-price">${rangeText(comboRange(p, t))}</div>`;
+      priceLine = `<div class="ph-price">${rangeText(comboRange(p, t, sim.canal))}</div>`;
       body = p.steps.map((s, si) => `
         <fieldset class="ph-step">
           <legend>${si + 1}. ${esc(s.title)}</legend>
           ${s.options.map((o, oi) => {
             const op = productBy(o.code);
-            const v = optPrice(o, t);
+            const v = optPrice(o, t, sim.canal);
             return `<label class="ph-up"><input type="radio" name="st${si}" data-choice="${si}" value="${oi}" ${sim.choice[si] === oi ? 'checked' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
           }).join('')}
         </fieldset>`).join('');
-      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t) : 0), 0);
+      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t, sim.canal) : 0), 0);
     } else {
-      const base = priceIn(t, p.code);
+      const base = priceIn(t, p.code, sim.canal);
       priceLine = base ? `<div class="ph-price">${money(base)}</div>` : '<div class="price-missing">Preço não definido nessa tabela</div>';
       const isLanche = p.cat === 'carne' || p.cat === 'frango';
       const rem = p.ings.filter((g) => g.removable);
@@ -545,6 +554,9 @@
         ${p.photo ? `<img src="${p.photo}" alt="">` : burgerSvg(64)}
       </div>
       <div class="ph-body">
+        <div class="seg ph-tab" role="group" aria-label="Tipo do pedido">
+          ${Object.keys(CANAL).map((c) => `<button type="button" data-canal="${c}" aria-pressed="${sim.canal === c}">${CANAL[c]}</button>`).join('')}
+        </div>
         <div>
           <div class="ph-name">${esc(forClient(p.name))}</div>
           ${p.desc ? `<div class="ph-desc">${esc(p.desc)}</div>` : ''}
@@ -563,6 +575,8 @@
       clearCupom(); renderPhone();
       return;
     }
+    const cb = e.target.closest('button[data-canal]');
+    if (cb) { sim.canal = cb.dataset.canal; sim.choice = {}; clearCupom(); renderPhone(); return; }
     if (e.target.closest('#phToggle')) { sim.open = !sim.open; renderPhone(); $('phToggle').focus(); return; }
     if (e.target.closest('#simBtn')) makeCupom();
   });
@@ -594,18 +608,18 @@
       ...(sim.store && sim.store.code ? [center('LOJA ' + upper(sim.store.code))] : []),
       center('PEDIDO #' + String(db.orderNo).padStart(4, '0') + ' · SIMULAÇÃO'),
       center(pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())),
-      center(upper(tableById(t).name)),
+      center(upper(tableById(t).name) + ' · ' + upper(CANAL[sim.canal])),
       '-'.repeat(W)
     ];
     let total = 0;
     if (p.type === 'combo') {
       const miss = p.steps.findIndex((s, si) => sim.choice[si] === undefined);
       if (miss >= 0) { toast('Escolha uma opção na etapa ' + (miss + 1) + ': ' + p.steps[miss].title, true); return; }
-      total = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t), 0);
+      total = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t, sim.canal), 0);
       L.push(right('1x ' + p.name, money(total)));
       p.steps.forEach((s, si) => { const op = productBy(s.options[sim.choice[si]].code); L.push('   > ' + (op ? op.name : '?')); });
     } else {
-      const base = priceIn(t, p.code);
+      const base = priceIn(t, p.code, sim.canal);
       const ups = UPS.filter((u) => sim.ups.includes(u.id));
       total = base + ups.reduce((a, u) => a + u.price, 0);
       L.push(right('1x ' + p.name, money(base)));
@@ -624,7 +638,7 @@
 
   let lastFocus = null;
   function openModal() {
-    sim = { removed: [], ups: [], open: false, choice: {}, table: db.activeTable, store: null };
+    sim = { removed: [], ups: [], open: false, choice: {}, table: db.activeTable, store: null, canal: 'delivery' };
     // com lojas cadastradas, simula por loja (cada uma usa a sua tabela); sem lojas, por tabela
     if (db.stores.length) {
       sim.store = db.stores.find((s) => s.table === db.activeTable) || db.stores[0];
@@ -660,15 +674,17 @@
     const q = $('priceSearch').value.trim().toLowerCase();
     const all = commons();
     const rows = all.filter((p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q)).sort((a, b) => a.code.localeCompare(b.code));
-    if (!all.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
-    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="4" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
+    if (!all.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
+    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
     $('priceRows').innerHTML = rows.map((p) => {
       const v = tbl.prices[p.code] || 0;
+      const dv = tbl.delivery[p.code] || 0;
       return `<tr>
         <td class="code">${p.code}</td>
         <td>${esc(p.name)}</td>
         <td>${CAT[p.cat]}</td>
-        <td class="num"><input data-code="${p.code}" inputmode="numeric" placeholder="0,00" value="${priceField(v)}" class="${v ? '' : 'missing'}" aria-label="Preço de ${esc(p.name)} na tabela ${esc(tbl.name)}"></td>
+        <td class="num"><input data-code="${p.code}" data-canal="loja" inputmode="numeric" placeholder="0,00" value="${priceField(v)}" class="${v ? '' : 'missing'}" aria-label="Preço loja de ${esc(p.name)} na tabela ${esc(tbl.name)}"></td>
+        <td class="num"><input data-code="${p.code}" data-canal="delivery" inputmode="numeric" placeholder="${v ? priceField(v) : '0,00'}" value="${priceField(dv)}" aria-label="Preço delivery de ${esc(p.name)} na tabela ${esc(tbl.name)}. Em branco usa o preço loja"></td>
       </tr>`;
     }).join('');
   }
@@ -680,15 +696,22 @@
     e.target.value = maskPrice(e.target.value);
     const v = num(e.target.value);
     const tbl = tableById(db.activeTable);
-    if (v) tbl.prices[code] = v; else delete tbl.prices[code];
-    e.target.classList.toggle('missing', !v);
+    const map = e.target.dataset.canal === 'delivery' ? tbl.delivery : tbl.prices;
+    if (v) map[code] = v; else delete map[code];
+    if (e.target.dataset.canal === 'loja') {
+      e.target.classList.toggle('missing', !v);
+      const d = e.target.closest('tr').querySelector('[data-canal="delivery"]');
+      if (d) d.placeholder = v ? priceField(v) : '0,00';
+    }
     persist();
   });
   $('priceRows').addEventListener('change', (e) => {
     const code = e.target.dataset.code;
     if (!code) return;
     const name = tableById(db.activeTable).name;
-    toast(num(e.target.value) ? 'Preço do código ' + code + ' salvo em "' + name + '"' : 'Código ' + code + ' ficou sem preço em "' + name + '"', !num(e.target.value));
+    const canal = e.target.dataset.canal;
+    if (canal === 'delivery') toast(num(e.target.value) ? 'Preço delivery do código ' + code + ' salvo em "' + name + '"' : 'Delivery do código ' + code + ' vai usar o preço loja');
+    else toast(num(e.target.value) ? 'Preço loja do código ' + code + ' salvo em "' + name + '"' : 'Código ' + code + ' ficou sem preço em "' + name + '"', !num(e.target.value));
   });
   function openTableForm(m) {
     tableFormMode = m;
@@ -711,7 +734,7 @@
     if (db.tables.some((t) => t.name.toLowerCase() === name.toLowerCase() && !(tableFormMode === 'rename' && t.id === db.activeTable))) { toast('Já existe uma tabela com esse nome', true); return; }
     if (tableFormMode === 'new') {
       const from = $('newTableFrom').value;
-      const t = { id: db.nextId++, name, prices: from ? { ...tableById(+from).prices } : {} };
+      const t = { id: db.nextId++, name, prices: from ? { ...tableById(+from).prices } : {}, delivery: from ? { ...tableById(+from).delivery } : {} };
       db.tables.push(t);
       db.activeTable = t.id;
       toast('Tabela "' + name + '" criada');

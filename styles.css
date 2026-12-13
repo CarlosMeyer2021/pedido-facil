@@ -262,3 +262,6 @@ body { background: var(--soft); }
 #view-contas .seg.filter { flex-wrap: wrap; border-radius: 16px; }
 #view-contas .seg.filter button { flex: 1 0 auto; }
 @media (max-width: 520px) { .kpi strong { font-size: 22px; } }
+.ptable { min-width: 640px; }
+.ptable input::placeholder { color: #94A3B8; }
+.combo-total strong + strong { margin-top: -2px; }
