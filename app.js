@@ -243,7 +243,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos'];
+  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -1260,12 +1260,10 @@
   // ================= PLANILHA (exportar / importar produtos) =================
   // colunas iguais aos campos do cadastro; na ficha técnica, * no fim = cliente não pode tirar
   const COLS = ['codigo', 'nome', 'descricao', 'grupo', 'categoria', 'preco_loja', 'preco_delivery', 'ficha_tecnica', 'ativo', 'destaque', 'vende_loja', 'vende_delivery'];
-  const csvCell = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const priceCsv = (v) => (v ? v.toFixed(2).replace('.', ',') : '');
-  function downloadCsv(name, rows) {
-    const text = '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
+  const priceCell = (v) => (v ? Math.round(v * 100) / 100 : '');
+  function downloadBlob(name, blob) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(blob);
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1275,20 +1273,20 @@
     return [COLS].concat(commons().map((p) => {
       const c = db.categories.find((x) => x.id === p.cat);
       const g = c ? db.groups.find((x) => x.id === c.group) : null;
-      return [p.code, p.name, p.desc, g ? g.name : '', c ? c.name : '', priceCsv(t.prices[p.code] || 0), priceCsv(t.delivery[p.code] || 0),
+      return [p.code, p.name, p.desc, g ? g.name : '', c ? c.name : '', priceCell(t.prices[p.code] || 0), priceCell(t.delivery[p.code] || 0),
         p.ings.map((i) => i.name + (i.removable ? '' : '*')).join(' | '), p.active ? 'sim' : 'nao', p.feat ? 'sim' : 'nao', p.sellLoja !== false ? 'sim' : 'nao', p.sellDelivery !== false ? 'sim' : 'nao'];
     }));
   }
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   $('expBtn').addEventListener('click', () => {
-    if (!commons().length) { toast('Ainda não há produtos para exportar', true); return; }
-    downloadCsv('produtos-' + today() + '.csv', exportRows());
+    if (!commons().length) { toast('Ainda não há produtos comuns para exportar', true); return; }
+    downloadBlob('produtos-' + today() + '.xlsx', Xlsx.write(exportRows(), 'Produtos'));
     toast('Planilha exportada com ' + commons().length + ' produtos (preços da tabela "' + tableById(db.activeTable).name + '")');
   });
   $('tplBtn').addEventListener('click', () => {
-    downloadCsv('modelo-produtos.csv', [COLS,
-      ['', 'X-SALADA', 'Hambúrguer com salada', 'Lanches', 'Hambúrguer de carne', '20,90', '22,90', 'Pão* | Hambúrguer* | Queijo | Alface | Tomate | Maionese', 'sim', 'nao', 'sim', 'sim'],
-      ['', 'SUCO DE LARANJA', '500 ml', 'Bebidas', 'Sucos', '9,90', '', '', 'sim', 'nao', 'sim', 'nao']]);
+    downloadBlob('modelo-produtos.xlsx', Xlsx.write([COLS,
+      ['', 'X-SALADA', 'Hambúrguer com salada', 'Lanches', 'Hambúrguer de carne', 20.9, 22.9, 'Pão* | Hambúrguer* | Queijo | Alface | Tomate | Maionese', 'sim', 'nao', 'sim', 'sim'],
+      ['', 'SUCO DE LARANJA', '500 ml', 'Bebidas', 'Sucos', 9.9, '', '', 'sim', 'nao', 'sim', 'nao']], 'Produtos'));
     toast('Modelo baixado. Deixe o código em branco para produtos novos.');
   });
 
@@ -1370,15 +1368,19 @@
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (!/\.csv$/i.test(file.name)) { showImport({ error: 'Envie o arquivo em CSV. No Excel: Arquivo > Salvar como > CSV (separado por vírgulas ou ponto e vírgula).' }, file.name); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rows = parseCsv(String(reader.result));
+    const isX = /\.xlsx$/i.test(file.name), isC = /\.csv$/i.test(file.name);
+    if (!isX && !isC) { showImport({ error: 'Envie a planilha em .xlsx (Excel) ou .csv. Arquivos .xls antigos: abra no Excel e salve como .xlsx.' }, file.name); return; }
+    const done = (rows) => {
       if (rows.length < 2) { showImport({ error: 'A planilha está vazia.' }, file.name); return; }
       pending = analyze(rows);
       showImport(pending, file.name);
     };
-    reader.readAsText(file, 'utf-8');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try { done(isX ? await Xlsx.read(reader.result) : parseCsv(String(reader.result))); }
+      catch (err) { showImport({ error: 'Não consegui ler a planilha: ' + err.message + '.' }, file.name); }
+    };
+    if (isX) reader.readAsArrayBuffer(file); else reader.readAsText(file, 'utf-8');
   });
   function findOrCreateCat(groupName, catName2) {
     let c = db.categories.find((x) => x.name.toLowerCase() === catName2.toLowerCase());
@@ -1412,7 +1414,6 @@
     if (!persist()) { toast('Não consegui salvar no navegador', true); return; }
     pending = null;
     $('impBox').hidden = true;
-    renderList();
     toast('Importação concluída: ' + n + (n === 1 ? ' novo' : ' novos') + ', ' + u + (u === 1 ? ' atualizado' : ' atualizados'));
   });
 

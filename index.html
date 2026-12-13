@@ -26,6 +26,7 @@
       <button type="button" data-view="produtos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
       <button type="button" data-view="sugestoes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>Sugestões</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
+      <button type="button" data-view="planilha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Planilha</button>
     </nav>
   </aside>
 
@@ -38,13 +39,6 @@
         <button type="button" class="btn-ghost" id="newBtn">+ Novo produto</button>
       </div>
       <p class="muted">Clique num produto para abrir o cadastro. As setas definem a ordem em que aparecem para o cliente; a estrela coloca em destaque.</p>
-      <div class="sheet-bar">
-        <button type="button" class="btn-ghost" id="expBtn">Exportar planilha</button>
-        <label class="btn-ghost file-btn">Importar planilha<input type="file" id="impInput" accept=".csv,text/csv"></label>
-        <button type="button" class="btn-ghost" id="tplBtn">Baixar modelo</button>
-        <span class="muted">Planilha em CSV, abre no Excel e no Google Planilhas. Vale para produtos comuns; combos são montados no portal.</span>
-      </div>
-      <div class="import-box" id="impBox" hidden></div>
       <div class="seg filter" role="group" aria-label="Mostrar">
         <button type="button" data-filter="todos" aria-pressed="true">Todos</button>
         <button type="button" data-filter="comum" aria-pressed="false">Produtos comuns</button>
@@ -252,6 +246,38 @@
     </section>
   </main>
 
+  <!-- PLANILHA -->
+  <main class="wrap" id="view-planilha" hidden>
+    <section class="card wide-card" aria-labelledby="sheetTitle">
+      <div>
+        <h2 id="sheetTitle">Importar e exportar planilha</h2>
+        <p class="muted">Suba todos os seus produtos de uma vez a partir de uma planilha do Excel (.xlsx) ou CSV. Vale para produtos comuns; combos são montados em Produtos.</p>
+      </div>
+      <div class="sheet-steps">
+        <div class="sheet-step">
+          <span class="step-n">1</span>
+          <div><strong>Baixe o modelo</strong><p class="muted">Já vem com as colunas certas e dois exemplos.</p></div>
+          <button type="button" class="btn-ghost" id="tplBtn">Baixar modelo</button>
+        </div>
+        <div class="sheet-step">
+          <span class="step-n">2</span>
+          <div><strong>Preencha no Excel ou Google Planilhas</strong><p class="muted">Código em branco cria produto novo. Na ficha técnica, separe os itens com | e coloque * no que o cliente não pode tirar (ex.: Pão* | Queijo | Alface).</p></div>
+        </div>
+        <div class="sheet-step">
+          <span class="step-n">3</span>
+          <div><strong>Importe</strong><p class="muted">Antes de gravar, aparece um resumo com o que entra e o que tem erro.</p></div>
+          <label class="btn-primary file-btn">Importar planilha<input type="file" id="impInput" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
+        </div>
+      </div>
+      <div class="import-box" id="impBox" hidden></div>
+      <div class="sheet-step">
+        <span class="step-n alt">↓</span>
+        <div><strong>Exportar os produtos cadastrados</strong><p class="muted">Baixa uma planilha .xlsx com todos os produtos comuns, no mesmo formato da importação. Os preços saem da tabela selecionada em Tabelas de preço.</p></div>
+        <button type="button" class="btn-ghost" id="expBtn">Exportar planilha</button>
+      </div>
+    </section>
+  </main>
+
   <!-- TABELAS DE PREÇO -->
   <main class="wrap" id="view-precos" hidden>
     <section class="card wide-card" aria-labelledby="precosTitle">
@@ -452,6 +478,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="xlsx.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
