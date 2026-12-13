@@ -238,3 +238,27 @@ h2 { margin: 0; font-family: var(--head); font-size: 22px; }
 body { background: var(--soft); }
 .card { background: #fff; }
 .fields label .help { font-size: 12px; font-weight: 400; color: var(--muted); }
+/* administração */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; background: var(--brand-soft); }
+.kpi span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.kpi strong { font-family: var(--head); font-size: 26px; color: var(--ink); }
+.kpi small { font-size: 12px; color: var(--muted); }
+.kpi.bad { background: #FEF2F2; border-color: #FCA5A5; }
+.kpi.bad strong { color: var(--bad); }
+.linkish { border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--brand); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.st-ativo { background: #DCFCE7; color: #166534; }
+.st-teste { background: var(--brand-soft); color: var(--brand); }
+.st-atrasado { background: #FEF3C7; color: #92400E; }
+.st-bloqueado { background: #FEE2E2; color: var(--bad); }
+.st-cancelado { background: var(--soft); color: var(--muted); }
+#view-contas .seg.filter { max-width: 600px; flex: 1 1 420px; }
+#view-contas .table-bar .search { margin-left: 0; flex: 1 1 260px; }
+#view-contas .table-bar .search input { width: 100%; }
+.add-ing .lj-code { flex: 0 1 110px; }
+.add-ing .lj-price { flex: 0 1 130px; text-align: right; }
+.list-card { min-width: 0; }
+#view-contas .seg.filter { flex-wrap: wrap; border-radius: 16px; }
+#view-contas .seg.filter button { flex: 1 0 auto; }
+@media (max-width: 520px) { .kpi strong { font-size: 22px; } }
