@@ -1,7 +1,8 @@
 // Pedido Fácil — portal do lojista (versão sem banco: dados no navegador via localStorage)
 (function () {
   const KEY = 'pedidoFacil.v1';
-  const CAT = { carne: 'Hambúrguer de carne', frango: 'Hambúrguer de frango', acomp: 'Acompanhamentos', bebida: 'Bebidas', doce: 'Sobremesas', combo: 'Combos' };
+  // categorias padrão, usadas só na primeira vez; depois o lojista cadastra as dele
+  const DEFAULT_CATS = [['carne', 'Hambúrguer de carne'], ['frango', 'Hambúrguer de frango'], ['acomp', 'Acompanhamentos'], ['bebida', 'Bebidas'], ['doce', 'Sobremesas']];
   const UPS = [{ id: 'dupla', label: 'Carne dupla', short: 'CARNE DUPLA', price: 9 }, { id: 'combo', label: 'Virar combo: batata + refri', short: 'COMBO BATATA+REFRI', price: 15.9 }];
 
   // ---------- utilidades ----------
@@ -95,6 +96,12 @@
     d.orderNo = d.orderNo || 1;
     d.customers = d.customers || [];
     d.stores = d.stores || [];
+    if (!Array.isArray(d.categories)) {
+      // categorias que vinham fixas no código viram categorias cadastradas
+      const map = {};
+      d.categories = DEFAULT_CATS.map(([slug, name]) => { const id = d.nextId++; map[slug] = id; return { id, name }; });
+      d.products.forEach((p) => { if (map[p.cat]) p.cat = map[p.cat]; });
+    }
     if (!Array.isArray(d.tables)) {
       const flat = {};
       Object.keys(d.prices || {}).forEach((k) => { if (/^\d+$/.test(k)) flat[k] = num(d.prices[k]); });
@@ -139,6 +146,7 @@
   let db = migrate(load());
   persist();
 
+  const catName = (id) => (id === 'combo' ? 'Combos' : (db.categories.find((c) => c.id === id) || {}).name || 'Sem categoria');
   const tableById = (id) => db.tables.find((t) => t.id === id) || db.tables[0];
   // preço loja ou delivery; delivery em branco usa o preço da loja
   const CANAL = { loja: 'Loja', delivery: 'Delivery' };
@@ -163,7 +171,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['produtos', 'precos', 'clientes', 'lojas'];
+  const VIEWS = ['lojas', 'clientes', 'categorias', 'produtos', 'precos'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -174,6 +182,7 @@
     ['produtos', 'clientes', 'lojas'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
     if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (view === 'precos') renderPrices();
+    if (view === 'categorias') renderCats();
     if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     window.scrollTo(0, 0);
@@ -194,7 +203,7 @@
   let form = blank();
   let listFilter = 'todos';
   function blank() {
-    return { type: 'comum', code: '', name: '', desc: '', cat: 'carne', feat: false, ups: true, photo: '', ings: [], steps: [] };
+    return { type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, ups: true, photo: '', ings: [], steps: [] };
   }
 
   function priceSummary(p) {
@@ -227,7 +236,7 @@
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
           <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}</strong>
-          <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : CAT[p.cat] + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
+          <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
         </button>
         <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
       </li>`).join('');
@@ -277,7 +286,9 @@
     $('fDesc').value = form.desc;
     $('fCode').value = form.code;
     $('genCode').disabled = !!form.code;
-    $('fCat').value = form.type === 'combo' ? 'carne' : form.cat;
+    $('fCat').innerHTML = db.categories.length
+      ? db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')
+      : '<option value="">Cadastre uma categoria primeiro</option>';
     $('fUps').checked = form.ups;
     $('fFeat').checked = form.feat;
     $('delBtn').hidden = !editing;
@@ -474,7 +485,8 @@
     if (!form.name) return err(form.type === 'combo' ? 'Dê um nome ao combo.' : 'Dê um nome ao produto.', $('fName'));
     if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
     if (form.type === 'comum') {
-      form.cat = $('fCat').value;
+      form.cat = +$('fCat').value || null;
+      if (!form.cat) return err('Escolha a categoria. Se não tiver nenhuma, cadastre em Categorias.', $('fCat'));
       form.ups = $('fUps').checked;
       form.steps = [];
     } else {
@@ -527,7 +539,7 @@
     } else {
       const base = priceIn(t, p.code, sim.canal);
       priceLine = base ? `<div class="ph-price">${money(base)}</div>` : '<div class="price-missing">Preço não definido nessa tabela</div>';
-      const isLanche = p.cat === 'carne' || p.cat === 'frango';
+      const isLanche = true;
       const rem = p.ings.filter((g) => g.removable);
       body = (rem.length ? `
           <div class="ph-edit">
@@ -665,6 +677,70 @@
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
   $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
+  // ================= CATEGORIAS =================
+  let catEditing = null;
+  function renderCats() {
+    const ul = $('catList');
+    if (!db.categories.length) { ul.innerHTML = '<li class="empty">Nenhuma categoria. Adicione a primeira acima.</li>'; return; }
+    const last = db.categories.length - 1;
+    ul.innerHTML = db.categories.map((c, i) => {
+      const n = db.products.filter((p) => p.cat === c.id).length;
+      return `<li class="pitem">
+        <div class="arrows">
+          <button type="button" data-cat="up" data-i="${i}" aria-label="Subir ${esc(c.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" data-cat="down" data-i="${i}" aria-label="Descer ${esc(c.name)}" ${i === last ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <span class="pos">${i + 1}</span>
+        ${catEditing === c.id
+          ? `<div class="cat-edit"><label class="sr-only" for="catName">Nome da categoria</label><input id="catName" value="${esc(c.name)}" autocomplete="off"><button type="button" class="btn-dark" data-cat="save" data-i="${i}">Salvar</button><button type="button" class="btn-ghost" data-cat="cancel">Cancelar</button></div>`
+          : `<button type="button" class="pinfo" data-cat="edit" data-i="${i}"><strong>${esc(c.name)}</strong><span>${n === 1 ? '1 produto' : n + ' produtos'}</span></button>`}
+        <button type="button" class="x" data-cat="del" data-i="${i}" aria-label="Excluir ${esc(c.name)}">${xSvg}</button>
+      </li>`;
+    }).join('');
+    if (catEditing) { const inp = $('catName'); inp.focus(); inp.select(); }
+  }
+  const catExists = (name, exceptId) => db.categories.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== exceptId);
+  function addCat() {
+    const name = $('newCat').value.trim();
+    if (!name) { toast('Digite o nome da categoria', true); $('newCat').focus(); return; }
+    if (catExists(name)) { toast('Já existe a categoria ' + name, true); return; }
+    db.categories.push({ id: db.nextId++, name });
+    persist(); $('newCat').value = ''; renderCats(); $('newCat').focus();
+    toast('Categoria ' + name + ' adicionada');
+  }
+  $('addCat').addEventListener('click', addCat);
+  $('newCat').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
+  function saveCat(i) {
+    const name = $('catName').value.trim();
+    if (!name) { toast('O nome não pode ficar vazio', true); return; }
+    if (catExists(name, db.categories[i].id)) { toast('Já existe a categoria ' + name, true); return; }
+    db.categories[i].name = name;
+    catEditing = null; persist(); renderCats(); toast('Categoria renomeada');
+  }
+  $('catList').addEventListener('keydown', (e) => {
+    if (e.target.id !== 'catName') return;
+    if (e.key === 'Enter') { e.preventDefault(); saveCat(db.categories.findIndex((c) => c.id === catEditing)); }
+    if (e.key === 'Escape') { catEditing = null; renderCats(); }
+  });
+  $('catList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-cat]');
+    if (!b) return;
+    const i = +b.dataset.i, arr = db.categories, a = b.dataset.cat;
+    if (a === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+    if (a === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+    if (a === 'edit') catEditing = arr[i].id;
+    if (a === 'cancel') catEditing = null;
+    if (a === 'save') return saveCat(i);
+    if (a === 'del') {
+      const n = db.products.filter((p) => p.cat === arr[i].id).length;
+      if (n) { toast('A categoria ' + arr[i].name + ' tem ' + (n === 1 ? '1 produto' : n + ' produtos') + '. Mude os produtos de categoria antes.', true); return; }
+      const name = arr[i].name;
+      arr.splice(i, 1);
+      toast('Categoria ' + name + ' excluída');
+    }
+    persist(); renderCats();
+  });
+
   // ================= TABELAS DE PREÇO =================
   let tableFormMode = null; // 'new' | 'rename'
   function renderPrices() {
@@ -682,7 +758,7 @@
       return `<tr>
         <td class="code">${p.code}</td>
         <td>${esc(p.name)}</td>
-        <td>${CAT[p.cat]}</td>
+        <td>${esc(catName(p.cat))}</td>
         <td class="num"><input data-code="${p.code}" data-canal="loja" inputmode="numeric" placeholder="0,00" value="${priceField(v)}" class="${v ? '' : 'missing'}" aria-label="Preço loja de ${esc(p.name)} na tabela ${esc(tbl.name)}"></td>
         <td class="num"><input data-code="${p.code}" data-canal="delivery" inputmode="numeric" placeholder="${v ? priceField(v) : '0,00'}" value="${priceField(dv)}" aria-label="Preço delivery de ${esc(p.name)} na tabela ${esc(tbl.name)}. Em branco usa o preço loja"></td>
       </tr>`;
@@ -891,6 +967,6 @@
 
   // ---------- início ----------
   renderBrand();
-  fillForm();
-  renderList();
+  // o portal abre no primeiro item do menu
+  show('lojas');
 })();

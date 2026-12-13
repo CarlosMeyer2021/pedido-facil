@@ -19,10 +19,11 @@
       </div>
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
-      <button type="button" data-view="produtos" class="active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
-      <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
-      <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
+      <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
+      <button type="button" data-view="categorias"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categorias</button>
+      <button type="button" data-view="produtos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
+      <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
     </nav>
   </aside>
 
@@ -78,13 +79,7 @@
                 <small id="codeHelp">Sequencial, gerado pelo sistema.</small>
               </div>
               <label class="only-comum">Categoria
-                <select id="fCat">
-                  <option value="carne">Hambúrguer de carne</option>
-                  <option value="frango">Hambúrguer de frango</option>
-                  <option value="acomp">Acompanhamentos</option>
-                  <option value="bebida">Bebidas</option>
-                  <option value="doce">Sobremesas</option>
-                </select>
+                <select id="fCat"></select>
               </label>
             </div>
           </div>
@@ -110,7 +105,7 @@
         </fieldset>
 
         <div class="toggles">
-          <label class="toggle only-comum"><input type="checkbox" id="fUps" checked><span><strong>Oferecer upgrade</strong><small>Carne dupla e virar combo</small></span></label>
+          <label class="toggle only-comum"><input type="checkbox" id="fUps" checked><span><strong>Oferecer sugestão</strong><small>Sugere carne dupla e virar combo ao cliente</small></span></label>
           <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
         </div>
 
@@ -120,6 +115,23 @@
           <button type="submit" class="btn-primary">Salvar e ver como fica</button>
         </div>
       </form>
+    </section>
+  </main>
+
+  <!-- CATEGORIAS -->
+  <main class="wrap" id="view-categorias" hidden>
+    <section class="card wide-card" aria-labelledby="catTitle">
+      <div>
+        <h2 id="catTitle">Categorias</h2>
+        <p class="muted">As categorias organizam o cardápio do cliente, na ordem desta lista. Use as setas para ordenar e clique no nome para renomear.</p>
+      </div>
+      <div class="add-ing">
+        <label for="newCat" class="sr-only">Nova categoria</label>
+        <input id="newCat" placeholder="Nova categoria (ex.: Porções)" autocomplete="off">
+        <button type="button" class="btn-dark" id="addCat">Adicionar categoria</button>
+      </div>
+      <ul class="plist" id="catList"></ul>
+      <p class="muted">Combos ficam numa categoria própria, "Combos", que aparece sozinha quando existe algum combo.</p>
     </section>
   </main>
 
