@@ -21,6 +21,7 @@
     <nav class="sidenav" aria-label="Menu do portal">
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
+      <button type="button" data-view="grupos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Grupos</button>
       <button type="button" data-view="categorias"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categorias</button>
       <button type="button" data-view="produtos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
@@ -104,6 +105,7 @@
 
         <div class="toggles">
           <label class="toggle only-comum"><input type="checkbox" id="fUps" checked><span><strong>Oferecer sugestão</strong><small>Sugere carne dupla e virar combo ao cliente</small></span></label>
+          <label class="toggle"><input type="checkbox" id="fActive" checked><span><strong>Ativo</strong><small>Desativado, some do cardápio do cliente</small></span></label>
           <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
         </div>
 
@@ -116,20 +118,78 @@
     </section>
   </main>
 
+  <!-- GRUPOS -->
+  <main class="wrap" id="view-grupos" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="grpListTitle">
+      <div class="row-between">
+        <h2 id="grpListTitle">Grupos</h2>
+        <button type="button" class="btn-ghost" id="newGrp">+ Novo grupo</button>
+      </div>
+      <p class="muted">O grupo é o que o cliente vê primeiro no cardápio, com foto (ex.: Lanches, Bebidas). As setas definem a ordem. Clique num grupo para editar.</p>
+      <ul class="plist" id="grpList"></ul>
+    </section>
+
+    <section class="card form-card" aria-labelledby="grpFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="grpFormTitle">Cadastrar grupo</h2>
+      <form id="grpForm" novalidate>
+        <div class="form-top">
+          <label class="photo">
+            <input type="file" accept="image/*" id="gPhotoInput">
+            <img id="gPhotoImg" alt="" hidden>
+            <span id="gPhotoHint">Adicionar foto do grupo</span>
+          </label>
+          <div class="fields">
+            <label>Nome do grupo
+              <input id="gName" placeholder="Ex.: Lanches" autocomplete="off">
+            </label>
+            <label>Descrição
+              <input id="gDesc" placeholder="Ex.: Hambúrgueres artesanais de carne e frango" autocomplete="off">
+            </label>
+            <label class="toggle"><input type="checkbox" id="gActive" checked><span><strong>Ativo</strong><small>Desativado, o grupo e tudo dentro dele somem do cardápio do cliente</small></span></label>
+          </div>
+        </div>
+        <div class="actions">
+          <span class="error" id="gErr" role="alert"></span>
+          <button type="button" class="btn-ghost" id="gPhotoDel" hidden>Remover foto</button>
+          <button type="button" class="btn-danger" id="gDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar grupo</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
   <!-- CATEGORIAS -->
-  <main class="wrap" id="view-categorias" hidden>
-    <section class="card wide-card" aria-labelledby="catTitle">
-      <div>
-        <h2 id="catTitle">Categorias</h2>
-        <p class="muted">As categorias organizam o cardápio do cliente, na ordem desta lista. Use as setas para ordenar e clique no nome para renomear.</p>
+  <main class="wrap" id="view-categorias" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="catListTitle">
+      <div class="row-between">
+        <h2 id="catListTitle">Categorias</h2>
+        <button type="button" class="btn-ghost" id="newCat">+ Nova categoria</button>
       </div>
-      <div class="add-ing">
-        <label for="newCat" class="sr-only">Nova categoria</label>
-        <input id="newCat" placeholder="Nova categoria (ex.: Porções)" autocomplete="off">
-        <button type="button" class="btn-dark" id="addCat">Adicionar categoria</button>
-      </div>
+      <p class="muted">Cada categoria fica dentro de um grupo (ex.: grupo Lanches → Hambúrguer de carne, Hambúrguer de frango). As setas definem a ordem. Clique numa categoria para editar.</p>
       <ul class="plist" id="catList"></ul>
       <p class="muted">Combos ficam numa categoria própria, "Combos", que aparece sozinha quando existe algum combo.</p>
+    </section>
+
+    <section class="card form-card" aria-labelledby="catFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="catFormTitle">Cadastrar categoria</h2>
+      <form id="catForm" class="fields" novalidate>
+        <div class="two">
+          <label>Grupo
+            <select id="tGroup"></select>
+          </label>
+          <label class="grow">Nome da categoria
+            <input id="tName" placeholder="Ex.: Hambúrguer de carne" autocomplete="off">
+          </label>
+        </div>
+        <label class="toggle"><input type="checkbox" id="tActive" checked><span><strong>Ativa</strong><small>Desativada, a categoria e os produtos dela somem do cardápio do cliente</small></span></label>
+        <div class="actions">
+          <span class="error" id="tErr" role="alert"></span>
+          <button type="button" class="btn-danger" id="tDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar categoria</button>
+        </div>
+      </form>
     </section>
   </main>
 

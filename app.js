@@ -102,6 +102,19 @@
       d.categories = DEFAULT_CATS.map(([slug, name]) => { const id = d.nextId++; map[slug] = id; return { id, name }; });
       d.products.forEach((p) => { if (map[p.cat]) p.cat = map[p.cat]; });
     }
+    if (!Array.isArray(d.groups)) {
+      // categorias que já existiam ganham um grupo: hambúrgueres vão para "Lanches", as outras viram grupo com o mesmo nome
+      d.groups = [];
+      const byName = {};
+      d.categories.forEach((c) => {
+        const gname = /hamb|lanche|burg/i.test(c.name) ? 'Lanches' : c.name;
+        if (!byName[gname]) { byName[gname] = { id: d.nextId++, name: gname, desc: '', photo: '', active: true }; d.groups.push(byName[gname]); }
+        c.group = byName[gname].id;
+      });
+    }
+    d.categories.forEach((c) => { if (c.active === undefined) c.active = true; });
+    d.products.forEach((p) => { if (p.active === undefined) p.active = true; });
+    d.stores.forEach((s) => { if (s.active === undefined) s.active = true; });
     if (!Array.isArray(d.tables)) {
       const flat = {};
       Object.keys(d.prices || {}).forEach((k) => { if (/^\d+$/.test(k)) flat[k] = num(d.prices[k]); });
@@ -146,6 +159,22 @@
   let db = migrate(load());
   persist();
 
+  const groupOf = (catId) => { const c = db.categories.find((x) => x.id === catId); return c ? db.groups.find((g) => g.id === c.group) : null; };
+  // motivo de o produto não aparecer no cardápio (vazio = aparece)
+  function hiddenReason(p) {
+    if (!p.active) return 'Inativo';
+    if (p.type === 'combo') {
+      // o combo só some se alguma etapa ficar sem nenhuma opção ativa
+      const empty = p.steps.find((s) => !s.options.some((o) => { const op = productBy(o.code); return op && !hiddenReason(op); }));
+      return empty ? 'Oculto: etapa "' + empty.title + '" sem opção ativa' : '';
+    }
+    const c = db.categories.find((x) => x.id === p.cat);
+    if (c && !c.active) return 'Oculto: categoria inativa';
+    const g = groupOf(p.cat);
+    if (g && !g.active) return 'Oculto: grupo inativo';
+    return '';
+  }
+  const switchBtn = (attrs, on, label) => `<button type="button" class="switch" role="switch" aria-checked="${on}" ${attrs} aria-label="${on ? 'Desativar' : 'Ativar'} ${esc(label)}"><span class="knob"></span><span class="sw-text">${on ? 'Ativo' : 'Inativo'}</span></button>`;
   const catName = (id) => (id === 'combo' ? 'Combos' : (db.categories.find((c) => c.id === id) || {}).name || 'Sem categoria');
   const tableById = (id) => db.tables.find((t) => t.id === id) || db.tables[0];
   // preço loja ou delivery; delivery em branco usa o preço da loja
@@ -171,7 +200,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['lojas', 'clientes', 'categorias', 'produtos', 'precos'];
+  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'precos'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -179,10 +208,11 @@
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    ['produtos', 'clientes', 'lojas'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    ['produtos', 'clientes', 'lojas', 'grupos', 'categorias'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
     if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (view === 'precos') renderPrices();
-    if (view === 'categorias') renderCats();
+    if (view === 'categorias') { tEditing = null; renderCats(); }
+    if (view === 'grupos') { gEditing = null; renderGroups(); }
     if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     window.scrollTo(0, 0);
@@ -195,6 +225,8 @@
     if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
     if (main.id === 'view-lojas') { lEditing = null; renderLojas(); }
+    if (main.id === 'view-grupos') { gEditing = null; renderGroups(); }
+    if (main.id === 'view-categorias') { tEditing = null; renderCats(); }
     window.scrollTo(0, 0);
   }));
 
@@ -203,7 +235,7 @@
   let form = blank();
   let listFilter = 'todos';
   function blank() {
-    return { type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, ups: true, photo: '', ings: [], steps: [] };
+    return { active: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, ups: true, photo: '', ings: [], steps: [] };
   }
 
   function priceSummary(p) {
@@ -235,9 +267,10 @@
         <span class="pos">${i + 1}</span>
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
-          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}</strong>
+          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}</strong>
           <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
         </button>
+        ${switchBtn(`data-act="active" data-i="${i}"`, p.active, p.name)}
         <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
       </li>`).join('');
   }
@@ -258,6 +291,7 @@
     if (b.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
     if (b.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
     if (b.dataset.act === 'star') arr[i].feat = !arr[i].feat;
+    if (b.dataset.act === 'active') { arr[i].active = !arr[i].active; toast(arr[i].name + (arr[i].active ? ' ativado: aparece no cardápio' : ' desativado: some do cardápio'), !arr[i].active); }
     if (b.dataset.act === 'edit') { editing = arr[i].id; form = JSON.parse(JSON.stringify(arr[i])); fillForm(); mode('produtos', 'form'); }
     persist();
     renderList();
@@ -287,10 +321,11 @@
     $('fCode').value = form.code;
     $('genCode').disabled = !!form.code;
     $('fCat').innerHTML = db.categories.length
-      ? db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')
+      ? db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc((groupOf(c.id) || {}).name ? groupOf(c.id).name + ' › ' : '')}${esc(c.name)}${c.active ? '' : ' (inativa)'}</option>`).join('')
       : '<option value="">Cadastre uma categoria primeiro</option>';
     $('fUps').checked = form.ups;
     $('fFeat').checked = form.feat;
+    $('fActive').checked = form.active !== false;
     $('delBtn').hidden = !editing;
     $('err').textContent = '';
     $('newIng').value = '';
@@ -393,8 +428,9 @@
           ${s.options.map((o, oi) => {
             const p = productBy(o.code);
             const tab = priceIn(t, o.code, 'loja');
+            const hid = p ? hiddenReason(p) : 'removido';
             return `<li class="citem">
-              <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}</strong>${tab ? `<small>Cód. ${o.code} · tabela: loja ${money(tab)} · delivery ${money(priceIn(t, o.code, 'delivery'))}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
+              <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}${hid ? ` <span class="badge off">${hid === 'removido' ? 'Removido' : 'Não aparece: ' + hid.replace('Oculto: ', '').toLowerCase()}</span>` : ''}</strong>${tab ? `<small>Cód. ${o.code} · tabela: loja ${money(tab)} · delivery ${money(priceIn(t, o.code, 'delivery'))}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
               <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
                 <button type="button" data-opt="tab" data-pv="tab" data-si="${si}" data-oi="${oi}" aria-pressed="${!o.promo}">Preço da tabela</button>
                 <button type="button" data-opt="promo" data-pv="promo" data-si="${si}" data-oi="${oi}" aria-pressed="${!!o.promo}">Preço promocional</button>
@@ -481,6 +517,7 @@
     form.name = upper($('fName').value.trim());
     form.desc = $('fDesc').value.trim();
     form.feat = $('fFeat').checked;
+    form.active = $('fActive').checked;
     const err = (m, el) => { $('err').textContent = m; if (el) el.focus(); };
     if (!form.name) return err(form.type === 'combo' ? 'Dê um nome ao combo.' : 'Dê um nome ao produto.', $('fName'));
     if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
@@ -531,6 +568,7 @@
           <legend>${si + 1}. ${esc(s.title)}</legend>
           ${s.options.map((o, oi) => {
             const op = productBy(o.code);
+            if (!op || hiddenReason(op)) return '';
             const v = optPrice(o, t, sim.canal);
             return `<label class="ph-up"><input type="radio" name="st${si}" data-choice="${si}" value="${oi}" ${sim.choice[si] === oi ? 'checked' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
           }).join('')}
@@ -561,6 +599,7 @@
       total = base + UPS.filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     }
     $('phone').innerHTML = `
+      ${hiddenReason(p) ? `<div class="ph-hidden">${hiddenReason(p)} — o cliente não vê este produto</div>` : ''}
       <div class="ph-img">
         ${p.feat ? '<span class="tag">Destaque</span>' : ''}
         ${p.photo ? `<img src="${p.photo}" alt="">` : burgerSvg(64)}
@@ -677,68 +716,145 @@
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
   $('modal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
-  // ================= CATEGORIAS =================
-  let catEditing = null;
-  function renderCats() {
-    const ul = $('catList');
-    if (!db.categories.length) { ul.innerHTML = '<li class="empty">Nenhuma categoria. Adicione a primeira acima.</li>'; return; }
-    const last = db.categories.length - 1;
-    ul.innerHTML = db.categories.map((c, i) => {
-      const n = db.products.filter((p) => p.cat === c.id).length;
+  // ================= GRUPOS =================
+  let gEditing = null;
+  let gPhoto = '';
+  function renderGroups() {
+    const ul = $('grpList');
+    if (!db.groups.length) { ul.innerHTML = '<li class="empty">Nenhum grupo. Clique em "+ Novo grupo".</li>'; return; }
+    const last = db.groups.length - 1;
+    ul.innerHTML = db.groups.map((x, i) => {
+      const cats = db.categories.filter((c) => c.group === x.id);
       return `<li class="pitem">
         <div class="arrows">
-          <button type="button" data-cat="up" data-i="${i}" aria-label="Subir ${esc(c.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-          <button type="button" data-cat="down" data-i="${i}" aria-label="Descer ${esc(c.name)}" ${i === last ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button type="button" data-grp="up" data-i="${i}" aria-label="Subir ${esc(x.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" data-grp="down" data-i="${i}" aria-label="Descer ${esc(x.name)}" ${i === last ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         </div>
         <span class="pos">${i + 1}</span>
-        ${catEditing === c.id
-          ? `<div class="cat-edit"><label class="sr-only" for="catName">Nome da categoria</label><input id="catName" value="${esc(c.name)}" autocomplete="off"><button type="button" class="btn-dark" data-cat="save" data-i="${i}">Salvar</button><button type="button" class="btn-ghost" data-cat="cancel">Cancelar</button></div>`
-          : `<button type="button" class="pinfo" data-cat="edit" data-i="${i}"><strong>${esc(c.name)}</strong><span>${n === 1 ? '1 produto' : n + ' produtos'}</span></button>`}
-        <button type="button" class="x" data-cat="del" data-i="${i}" aria-label="Excluir ${esc(c.name)}">${xSvg}</button>
+        ${x.photo ? `<img class="thumb" src="${x.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
+        <button type="button" class="pinfo" data-grp="edit" data-i="${i}">
+          <strong>${esc(x.name)}${x.active ? '' : ' <span class="badge off">Inativo</span>'}</strong>
+          <span>${cats.length ? cats.map((c) => esc(c.name)).join(', ') : 'Nenhuma categoria'}</span>
+        </button>
+        ${switchBtn(`data-grp="active" data-i="${i}"`, x.active, x.name)}
       </li>`;
     }).join('');
-    if (catEditing) { const inp = $('catName'); inp.focus(); inp.select(); }
   }
-  const catExists = (name, exceptId) => db.categories.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== exceptId);
-  function addCat() {
-    const name = $('newCat').value.trim();
-    if (!name) { toast('Digite o nome da categoria', true); $('newCat').focus(); return; }
-    if (catExists(name)) { toast('Já existe a categoria ' + name, true); return; }
-    db.categories.push({ id: db.nextId++, name });
-    persist(); $('newCat').value = ''; renderCats(); $('newCat').focus();
-    toast('Categoria ' + name + ' adicionada');
-  }
-  $('addCat').addEventListener('click', addCat);
-  $('newCat').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
-  function saveCat(i) {
-    const name = $('catName').value.trim();
-    if (!name) { toast('O nome não pode ficar vazio', true); return; }
-    if (catExists(name, db.categories[i].id)) { toast('Já existe a categoria ' + name, true); return; }
-    db.categories[i].name = name;
-    catEditing = null; persist(); renderCats(); toast('Categoria renomeada');
-  }
-  $('catList').addEventListener('keydown', (e) => {
-    if (e.target.id !== 'catName') return;
-    if (e.key === 'Enter') { e.preventDefault(); saveCat(db.categories.findIndex((c) => c.id === catEditing)); }
-    if (e.key === 'Escape') { catEditing = null; renderCats(); }
+  $('grpList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-grp]');
+    if (!b) return;
+    const i = +b.dataset.i, arr = db.groups, a = b.dataset.grp;
+    if (a === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+    if (a === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+    if (a === 'active') { arr[i].active = !arr[i].active; toast('Grupo ' + arr[i].name + (arr[i].active ? ' ativado' : ' desativado: some do cardápio com tudo dentro dele'), !arr[i].active); }
+    if (a === 'edit') { gEditing = arr[i].id; fillGroup(arr[i]); mode('grupos', 'form'); return; }
+    persist(); renderGroups();
   });
+  function setGPhoto(src) {
+    gPhoto = src || '';
+    $('gPhotoImg').hidden = !src;
+    if (src) $('gPhotoImg').src = src; else $('gPhotoImg').removeAttribute('src');
+    $('gPhotoHint').hidden = !!src;
+    $('gPhotoDel').hidden = !src;
+  }
+  function fillGroup(g) {
+    $('gName').value = g ? g.name : '';
+    $('gDesc').value = g ? g.desc || '' : '';
+    $('gActive').checked = g ? g.active : true;
+    setGPhoto(g ? g.photo : '');
+    $('grpFormTitle').textContent = gEditing ? 'Editar grupo' : 'Cadastrar grupo';
+    $('gDel').hidden = !gEditing;
+    $('gErr').textContent = '';
+  }
+  $('newGrp').addEventListener('click', () => { gEditing = null; fillGroup(null); mode('grupos', 'form'); $('gName').focus(); });
+  $('gPhotoInput').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    shrinkImage(file, 600, setGPhoto);
+    e.target.value = '';
+  });
+  $('gPhotoDel').addEventListener('click', () => setGPhoto(''));
+  $('gDel').addEventListener('click', () => {
+    if (!gEditing) return;
+    const n = db.categories.filter((c) => c.group === gEditing).length;
+    if (n) { toast('Esse grupo tem ' + (n === 1 ? '1 categoria' : n + ' categorias') + '. Mude as categorias de grupo antes, ou só desative o grupo.', true); return; }
+    db.groups = db.groups.filter((g) => g.id !== gEditing);
+    gEditing = null; persist(); renderGroups(); mode('grupos', 'list'); toast('Grupo excluído');
+  });
+  $('grpForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = { name: $('gName').value.trim(), desc: $('gDesc').value.trim(), active: $('gActive').checked, photo: gPhoto };
+    if (!v.name) { $('gErr').textContent = 'Informe o nome do grupo.'; $('gName').focus(); return; }
+    if (db.groups.some((g) => g.name.toLowerCase() === v.name.toLowerCase() && g.id !== gEditing)) { $('gErr').textContent = 'Já existe um grupo com esse nome.'; return; }
+    if (gEditing) db.groups = db.groups.map((g) => (g.id === gEditing ? { ...g, ...v } : g));
+    else { gEditing = db.nextId++; db.groups.push({ ...v, id: gEditing }); }
+    if (!persist()) { $('gErr').textContent = 'Não consegui salvar no navegador (foto grande demais?).'; return; }
+    fillGroup(db.groups.find((g) => g.id === gEditing)); renderGroups();
+    toast('Grupo ' + v.name + ' salvo');
+  });
+
+  // ================= CATEGORIAS =================
+  let tEditing = null;
+  function renderCats() {
+    const ul = $('catList');
+    if (!db.categories.length) { ul.innerHTML = '<li class="empty">Nenhuma categoria. Clique em "+ Nova categoria".</li>'; return; }
+    const last = db.categories.length - 1;
+    ul.innerHTML = db.categories.map((x, i) => {
+      const n = db.products.filter((p) => p.cat === x.id).length;
+      const g = db.groups.find((y) => y.id === x.group);
+      return `<li class="pitem">
+        <div class="arrows">
+          <button type="button" data-cat="up" data-i="${i}" aria-label="Subir ${esc(x.name)}" ${i === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" data-cat="down" data-i="${i}" aria-label="Descer ${esc(x.name)}" ${i === last ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <span class="pos">${i + 1}</span>
+        <button type="button" class="pinfo" data-cat="edit" data-i="${i}">
+          <strong>${esc(x.name)}${x.active ? '' : ' <span class="badge off">Inativa</span>'}${x.active && g && !g.active ? ' <span class="badge off">Oculta: grupo inativo</span>' : ''}</strong>
+          <span>Grupo ${esc(g ? g.name : 'sem grupo')} · ${n === 1 ? '1 produto' : n + ' produtos'}</span>
+        </button>
+        ${switchBtn(`data-cat="active" data-i="${i}"`, x.active, x.name)}
+      </li>`;
+    }).join('');
+  }
   $('catList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-cat]');
     if (!b) return;
     const i = +b.dataset.i, arr = db.categories, a = b.dataset.cat;
     if (a === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
     if (a === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
-    if (a === 'edit') catEditing = arr[i].id;
-    if (a === 'cancel') catEditing = null;
-    if (a === 'save') return saveCat(i);
-    if (a === 'del') {
-      const n = db.products.filter((p) => p.cat === arr[i].id).length;
-      if (n) { toast('A categoria ' + arr[i].name + ' tem ' + (n === 1 ? '1 produto' : n + ' produtos') + '. Mude os produtos de categoria antes.', true); return; }
-      const name = arr[i].name;
-      arr.splice(i, 1);
-      toast('Categoria ' + name + ' excluída');
-    }
+    if (a === 'active') { arr[i].active = !arr[i].active; toast('Categoria ' + arr[i].name + (arr[i].active ? ' ativada' : ' desativada: some do cardápio com os produtos dela'), !arr[i].active); }
+    if (a === 'edit') { tEditing = arr[i].id; fillCat(arr[i]); mode('categorias', 'form'); return; }
     persist(); renderCats();
+  });
+  function fillCat(c) {
+    $('tGroup').innerHTML = db.groups.length
+      ? db.groups.map((g) => `<option value="${g.id}" ${c && c.group === g.id ? 'selected' : ''}>${esc(g.name)}${g.active ? '' : ' (inativo)'}</option>`).join('')
+      : '<option value="">Cadastre um grupo primeiro</option>';
+    $('tName').value = c ? c.name : '';
+    $('tActive').checked = c ? c.active : true;
+    $('catFormTitle').textContent = tEditing ? 'Editar categoria' : 'Cadastrar categoria';
+    $('tDel').hidden = !tEditing;
+    $('tErr').textContent = '';
+  }
+  $('newCat').addEventListener('click', () => { tEditing = null; fillCat(null); mode('categorias', 'form'); $('tName').focus(); });
+  $('tDel').addEventListener('click', () => {
+    if (!tEditing) return;
+    const n = db.products.filter((p) => p.cat === tEditing).length;
+    if (n) { toast('Essa categoria tem ' + (n === 1 ? '1 produto' : n + ' produtos') + '. Mude os produtos de categoria antes, ou só desative a categoria.', true); return; }
+    db.categories = db.categories.filter((c) => c.id !== tEditing);
+    tEditing = null; persist(); renderCats(); mode('categorias', 'list'); toast('Categoria excluída');
+  });
+  $('catForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = { name: $('tName').value.trim(), group: +$('tGroup').value || null, active: $('tActive').checked };
+    const err = (m, el) => { $('tErr').textContent = m; if (el) el.focus(); };
+    if (!v.group) return err('Escolha o grupo. Se não tiver nenhum, cadastre em Grupos.', $('tGroup'));
+    if (!v.name) return err('Informe o nome da categoria.', $('tName'));
+    if (db.categories.some((c) => c.name.toLowerCase() === v.name.toLowerCase() && c.id !== tEditing)) return err('Já existe uma categoria com esse nome.', $('tName'));
+    if (tEditing) db.categories = db.categories.map((c) => (c.id === tEditing ? { ...c, ...v } : c));
+    else { tEditing = db.nextId++; db.categories.push({ ...v, id: tEditing }); }
+    persist(); fillCat(db.categories.find((c) => c.id === tEditing)); renderCats();
+    toast('Categoria ' + v.name + ' salva');
   });
 
   // ================= TABELAS DE PREÇO =================
