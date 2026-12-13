@@ -544,7 +544,7 @@
       form.steps = [];
     } else {
       form.cat = 'combo';
-      form.sugs = [];
+      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => +x.value);
       form.ings = [];
       form.steps.forEach((s, i) => { s.title = s.title.trim() || ['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][i] || 'Etapa ' + (i + 1); });
       if (!form.steps.length) return err('Adicione pelo menos uma etapa ao combo.', $('addStep'));
@@ -572,6 +572,12 @@
   let sim = {};
   function current() { return db.products.find((p) => p.id === editing); }
 
+  const sugsHtml = (p) => (sugsOf(p).length ? `
+          <div class="ph-title">Que tal adicionar?</div>
+          <div class="ph-ups">
+            ${sugsOf(p).map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${esc(u.name)}</span><b>+ ${money(u.price)}</b></label>`).join('')}
+          </div>` : '');
+
   function renderPhone() {
     const p = current();
     if (!p) return;
@@ -588,8 +594,9 @@
             const v = optPrice(o, t, sim.canal);
             return `<label class="ph-up"><input type="radio" name="st${si}" data-choice="${si}" value="${oi}" ${sim.choice[si] === oi ? 'checked' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
           }).join('')}
-        </fieldset>`).join('');
-      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t, sim.canal) : 0), 0);
+        </fieldset>`).join('') + sugsHtml(p);
+      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t, sim.canal) : 0), 0)
+        + sugsOf(p).filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     } else {
       const base = priceIn(t, p.code, sim.canal);
       priceLine = base ? `<div class="ph-price">${money(base)}</div>` : '<div class="price-missing">Preço não definido nessa tabela</div>';
@@ -607,11 +614,7 @@
                 return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span><button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button></li>`;
               }).join('')}
             </ul>
-          </div>` : '') + (sugsOf(p).length ? `
-          <div class="ph-title">Que tal adicionar?</div>
-          <div class="ph-ups">
-            ${sugsOf(p).map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${esc(u.name)}</span><b>+ ${money(u.price)}</b></label>`).join('')}
-          </div>` : '');
+          </div>` : '') + sugsHtml(p);
       total = base + sugsOf(p).filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     }
     $('phone').innerHTML = `
@@ -682,9 +685,12 @@
     if (p.type === 'combo') {
       const miss = p.steps.findIndex((s, si) => sim.choice[si] === undefined);
       if (miss >= 0) { toast('Escolha uma opção na etapa ' + (miss + 1) + ': ' + p.steps[miss].title, true); return; }
-      total = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t, sim.canal), 0);
-      L.push(right('1x ' + p.name, money(total)));
+      const base = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t, sim.canal), 0);
+      const ups = sugsOf(p).filter((u) => sim.ups.includes(u.id));
+      total = base + ups.reduce((a, u) => a + u.price, 0);
+      L.push(right('1x ' + p.name, money(base)));
       p.steps.forEach((s, si) => { const op = productBy(s.options[sim.choice[si]].code); L.push('   > ' + (op ? op.name : '?')); });
+      ups.forEach((u) => L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))));
     } else {
       const base = priceIn(t, p.code, sim.canal);
       const ups = sugsOf(p).filter((u) => sim.ups.includes(u.id));
