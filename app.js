@@ -118,6 +118,7 @@
       const ids = d.suggestions.map((s) => s.id);
       d.products.forEach((p) => { p.sugs = p.type === 'comum' && p.ups !== false ? ids.slice() : []; delete p.ups; });
     }
+    (d.suggestions || []).forEach((s) => { s.items = s.items || []; });
     d.products.forEach((p) => {
       p.sugs = p.sugs || [];
       (p.steps || []).forEach((s) => { if (s.min === undefined) s.min = 1; if (s.max === undefined) s.max = 1; });
@@ -186,10 +187,12 @@
   }
   const switchBtn = (attrs, on, label) => `<button type="button" class="switch" role="switch" aria-checked="${on}" ${attrs} aria-label="${on ? 'Desativar' : 'Ativar'} ${esc(label)}"><span class="knob"></span><span class="sw-text">${on ? 'Ativo' : 'Inativo'}</span></button>`;
   // sugestões ativas que o produto oferece
-  const sugsOf = (p) => (p.sugs || []).map((id) => db.suggestions.find((s) => s.id === id)).filter((s) => s && s.active);
+  const sugHidden = (s) => !s.active || (s.items || []).some((code) => { const x = productBy(code); return !x || hiddenReason(x); });
+  const sugsOf = (p) => (p.sugs || []).map((id) => db.suggestions.find((s) => s.id === id)).filter((s) => s && !sugHidden(s));
+  const sugItemsText = (s) => (s.items || []).map((code) => (productBy(code) || {}).name).filter(Boolean);
   function renderSugPicks() {
     $('fSugs').innerHTML = db.suggestions.length
-      ? db.suggestions.map((s) => `<label class="sug-pick${s.active ? '' : ' off'}"><input type="checkbox" value="${s.id}" ${(form.sugs || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.name)}</span><b>+ ${money(s.price)}</b>${s.active ? '' : '<small>inativa</small>'}</label>`).join('')
+      ? db.suggestions.map((s) => `<label class="sug-pick${s.active ? '' : ' off'}"><input type="checkbox" value="${s.id}" ${(form.sugs || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.name)}<small class="sub">${esc(sugItemsText(s).join(' + '))}</small></span><b>+ ${money(s.price)}</b>${sugHidden(s) ? '<small>' + (s.active ? 'item indisponível' : 'inativa') + '</small>' : ''}</label>`).join('')
       : '<p class="muted">Nenhuma sugestão cadastrada. Cadastre em Sugestões, no menu.</p>';
   }
   const catName = (id) => (id === 'combo' ? 'Combos' : (db.categories.find((c) => c.id === id) || {}).name || 'Sem categoria');
@@ -543,6 +546,8 @@
     if (form.type === 'comum') {
       const used = db.products.find((p) => p.type === 'combo' && p.steps.some((s) => s.options.some((o) => o.code === form.code)));
       if (used) { toast('Esse produto é opção no combo ' + used.name + '. Tire ele do combo antes.', true); return; }
+      const inSug = db.suggestions.find((s) => (s.items || []).includes(form.code));
+      if (inSug) { toast('Esse produto está na sugestão ' + inSug.name + '. Tire ele da sugestão antes.', true); return; }
       db.tables.forEach((t) => { delete t.prices[form.code]; delete t.delivery[form.code]; });
     }
     db.products = db.products.filter((p) => p.id !== editing);
@@ -605,7 +610,7 @@
   const sugsHtml = (p) => (sugsOf(p).length ? `
           <div class="ph-title">Que tal adicionar?</div>
           <div class="ph-ups">
-            ${sugsOf(p).map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${esc(u.name)}</span><b>+ ${money(u.price)}</b></label>`).join('')}
+            ${sugsOf(p).map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${esc(u.name)}${sugItemsText(u).length ? `<small class="sub">${esc(sugItemsText(u).map(forClient).join(' + '))}</small>` : ''}</span><b>+ ${money(u.price)}</b></label>`).join('')}
           </div>` : '');
 
   function renderPhone() {
@@ -729,13 +734,13 @@
       total = base + ups.reduce((a, u) => a + u.price, 0);
       L.push(right('1x ' + p.name, money(base)));
       p.steps.forEach((s, si) => (sim.choice[si] || []).forEach((oi) => { const op = productBy(s.options[oi].code); L.push('   > ' + (op ? op.name : '?')); }));
-      ups.forEach((u) => L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))));
+      ups.forEach((u) => { L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))); sugItemsText(u).forEach((n) => L.push('     > ' + n)); });
     } else {
       const base = priceIn(t, p.code, sim.canal);
       const ups = sugsOf(p).filter((u) => sim.ups.includes(u.id));
       total = base + ups.reduce((a, u) => a + u.price, 0);
       L.push(right('1x ' + p.name, money(base)));
-      ups.forEach((u) => L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))));
+      ups.forEach((u) => { L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))); sugItemsText(u).forEach((n) => L.push('     > ' + n)); });
       if (sim.removed.length) {
         L.push('   OBS:');
         sim.removed.forEach((n) => L.push('   >> SEM ' + upper(n)));
@@ -929,7 +934,7 @@
       return `<li class="pitem">
         <button type="button" class="pinfo" data-sug="edit" data-i="${i}">
           <strong>${esc(x.name)}${x.active ? '' : ' <span class="badge off">Inativa</span>'}</strong>
-          <span>+ ${money(x.price)} · oferecida em ${n === 1 ? '1 produto' : n + ' produtos'}</span>
+          <span>${esc(sugItemsText(x).join(' + ') || 'sem itens')} · ${money(x.price)}<br>Oferecida em ${n === 1 ? '1 produto' : n + ' produtos'}${x.active && sugHidden(x) ? ' · <b class="price-missing">item indisponível</b>' : ''}</span>
         </button>
         ${switchBtn(`data-sug="active" data-i="${i}"`, x.active, x.name)}
       </li>`;
@@ -942,7 +947,41 @@
     if (b.dataset.sug === 'active') { x.active = !x.active; persist(); renderSugs(); toast('Sugestão ' + x.name + (x.active ? ' ativada' : ' desativada: some de todos os produtos'), !x.active); return; }
     sEditing = x.id; fillSug(x); mode('sugestoes', 'form');
   });
+  let sItems = [];
+  function renderSugItems() {
+    const t = db.activeTable;
+    $('sItems').innerHTML = sItems.map((code, i) => {
+      const x = productBy(code);
+      const hid = x ? hiddenReason(x) : 'Removido';
+      return `<li class="citem">
+        <span class="cname"><strong>${esc(x ? x.name : 'Produto removido')}${x && x.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hid ? ` <span class="badge off">${esc(hid)}</span>` : ''}</strong><small>Cód. ${code}${x && x.type === 'comum' ? ' · tabela: loja ' + money(priceIn(t, code, 'loja')) : ''}</small></span>
+        <button type="button" class="x" data-si-del="${i}" aria-label="Tirar ${esc(x ? x.name : code)}">${xSvg}</button>
+      </li>`;
+    }).join('');
+    const opts = db.products.filter((x) => !sItems.includes(x.code)).sort((a, b) => a.code.localeCompare(b.code));
+    $('sPick').innerHTML = opts.length ? '<option value="">Escolha um produto cadastrado…</option>' + opts.map((x) => `<option value="${x.code}">${x.code} · ${esc(x.name)}${x.type === 'combo' ? ' (combo)' : ''}</option>`).join('') : '<option value="">Nenhum produto disponível</option>';
+    renderSugRef();
+  }
+  // referência: quanto os itens custariam separados (combos entram pelo menor preço)
+  function renderSugRef() {
+    const t = db.activeTable;
+    const ref = sItems.reduce((a, code) => { const x = productBy(code); return a + (!x ? 0 : x.type === 'combo' ? comboRange(x, t, 'loja').min : priceIn(t, code, 'loja')); }, 0);
+    const v = num($('sPrice').value);
+    $('sRef').innerHTML = sItems.length ? `Separados, na tabela: ${money(ref)}${v && ref > v ? ` · <b class="save-txt">cliente economiza ${money(ref - v)}</b>` : ''}` : '';
+  }
+  $('sAdd').addEventListener('click', () => {
+    const code = $('sPick').value;
+    if (!code) { toast('Escolha um produto para adicionar', true); return; }
+    sItems.push(code); renderSugItems(); toast(productBy(code).name + ' adicionado à sugestão');
+  });
+  $('sItems').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-si-del]');
+    if (b) { sItems.splice(+b.dataset.siDel, 1); renderSugItems(); }
+  });
+  $('sPrice').addEventListener('input', renderSugRef);
   function fillSug(s) {
+    sItems = s ? (s.items || []).slice() : [];
+    renderSugItems();
     $('sName').value = s ? s.name : '';
     $('sPrice').value = s && s.price ? maskPrice(s.price.toFixed(2)) : '';
     $('sActive').checked = s ? s.active : true;
@@ -962,9 +1001,10 @@
   });
   $('sugForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = { name: $('sName').value.trim(), price: num($('sPrice').value), active: $('sActive').checked };
+    const v = { name: $('sName').value.trim(), price: num($('sPrice').value), active: $('sActive').checked, items: sItems.slice() };
     const err = (m, el) => { $('sErr').textContent = m; if (el) el.focus(); };
     if (!v.name) return err('Informe o nome da sugestão.', $('sName'));
+    if (!v.items.length) return err('Adicione pelo menos um item à sugestão.', $('sPick'));
     if (!v.price) return err('Informe o preço.', $('sPrice'));
     if (db.suggestions.some((s) => s.name.toLowerCase() === v.name.toLowerCase() && s.id !== sEditing)) return err('Já existe uma sugestão com esse nome.', $('sName'));
     if (sEditing) db.suggestions = db.suggestions.map((s) => (s.id === sEditing ? { ...s, ...v } : s));

@@ -106,7 +106,7 @@
 
         <fieldset class="ficha">
           <legend>Oferecer sugestão</legend>
-          <p class="muted">Marque as sugestões que o cliente vê ao escolher este produto ou combo. Elas são cadastradas em Sugestões, no menu.</p>
+          <p class="muted">Marque as sugestões que o cliente vê ao escolher este produto ou combo. Elas são montadas em Sugestões, no menu, com os itens e o preço.</p>
           <div class="sug-picks" id="fSugs"></div>
         </fieldset>
 
@@ -206,7 +206,7 @@
         <h2 id="sugListTitle">Sugestões</h2>
         <button type="button" class="btn-ghost" id="newSug">+ Nova sugestão</button>
       </div>
-      <p class="muted">Sugestões são os extras oferecidos ao cliente quando ele escolhe um produto (ex.: carne dupla, bacon extra, virar combo). Em cada produto você marca quais sugestões ele oferece.</p>
+      <p class="muted">Uma sugestão é um pacote com itens do seu cardápio e um preço próprio (ex.: "Batata + bebida" por R$ 12,90). Em cada produto ou combo você marca quais sugestões ele oferece.</p>
       <ul class="plist" id="sugList"></ul>
     </section>
 
@@ -214,13 +214,24 @@
       <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
       <h2 id="sugFormTitle">Cadastrar sugestão</h2>
       <form id="sugForm" class="fields" novalidate>
+        <label>Nome da sugestão (o que o cliente vê)
+          <input id="sName" placeholder="Ex.: Mais batata e bebida" autocomplete="off">
+        </label>
+        <fieldset class="ficha" style="margin-top: 0">
+          <legend>Itens da sugestão</legend>
+          <p class="muted">Escolha os produtos cadastrados que entram nesta sugestão. Pode ser produto avulso ou combo.</p>
+          <ul class="ings" id="sItems"></ul>
+          <div class="add-ing">
+            <label for="sPick" class="sr-only">Produto</label>
+            <select id="sPick"></select>
+            <button type="button" class="btn-dark" id="sAdd">Adicionar item</button>
+          </div>
+        </fieldset>
         <div class="two">
-          <label class="grow">Nome da sugestão (o que o cliente vê)
-            <input id="sName" placeholder="Ex.: Bacon extra" autocomplete="off">
-          </label>
-          <label class="short">Preço (R$)
+          <label class="short">Preço da sugestão (R$)
             <input id="sPrice" inputmode="numeric" placeholder="0,00" autocomplete="off">
           </label>
+          <span class="sug-ref" id="sRef"></span>
         </div>
         <label class="toggle"><input type="checkbox" id="sActive" checked><span><strong>Ativa</strong><small>Desativada, some de todos os produtos para o cliente</small></span></label>
         <div class="actions">

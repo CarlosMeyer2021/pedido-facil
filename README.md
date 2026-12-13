@@ -8,7 +8,7 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 
 - **Grupos**: o que o cliente vê primeiro no cardápio (nome, descrição, foto, ordem, ativo).
 - **Categorias**: ficam dentro de um grupo (nome, grupo, ordem, ativa). Categoria ou grupo inativo esconde os produtos deles.
-- **Sugestões**: extras oferecidos ao cliente (nome, preço, ativa). Em cada produto ou combo o lojista marca quais sugestões ele oferece.
+- **Sugestões**: pacotes oferecidos ao cliente, com nome, itens do cardápio (produto avulso ou combo) e preço próprio (ex.: "Batata + bebida" por R$ 12,90). Em cada produto ou combo o lojista marca quais sugestões ele oferece. Se algum item estiver indisponível, a sugestão some.
 - **Combos**: uma opção desativada some só da etapa; o combo só some se alguma etapa ficar sem nenhuma opção ativa.
 
 - **Produtos**: lista dos cadastrados (filtro por produtos comuns ou combos, ordem com setas, destaque com estrela). O cadastro abre pelo botão "+ Novo produto" ou clicando no item.

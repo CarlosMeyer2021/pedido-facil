@@ -297,3 +297,8 @@ body { background: var(--soft); }
 .rule-text { color: var(--brand); font-weight: 700; }
 .ph-rule { display: block; font-size: 12px; font-weight: 600; color: var(--brand); margin-top: 2px; }
 .ph-up.full { opacity: .5; cursor: default; }
+.sub { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.sug-ref { align-self: flex-end; flex: 3 1 220px; font-size: 13px; color: var(--muted); padding-bottom: 12px; }
+.save-txt { color: var(--ok); }
+.ph-up span { display: flex; flex-direction: column; }
+.fields label.toggle { flex: none; flex-direction: row; align-items: center; font-weight: 400; font-size: 14px; }
