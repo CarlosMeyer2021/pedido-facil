@@ -282,3 +282,12 @@ body { background: var(--soft); }
   .pitem .thumb, .pitem .pos { display: none; }
   .pitem .pinfo { flex: 1 1 160px; }
 }
+.sug-picks { display: flex; flex-direction: column; gap: 6px; }
+.sug-pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.sug-pick:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.sug-pick input { width: 18px; height: 18px; accent-color: var(--brand); }
+.sug-pick span { flex: 1; }
+.sug-pick b { color: var(--brand); }
+.sug-pick small { color: var(--bad); font-weight: 600; }
+.sug-pick.off span { color: var(--muted); }
+.ph-body > .seg { flex: none; max-width: none; }

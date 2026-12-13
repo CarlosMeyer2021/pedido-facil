@@ -3,7 +3,8 @@
   const KEY = 'pedidoFacil.v1';
   // categorias padrão, usadas só na primeira vez; depois o lojista cadastra as dele
   const DEFAULT_CATS = [['carne', 'Hambúrguer de carne'], ['frango', 'Hambúrguer de frango'], ['acomp', 'Acompanhamentos'], ['bebida', 'Bebidas'], ['doce', 'Sobremesas']];
-  const UPS = [{ id: 'dupla', label: 'Carne dupla', short: 'CARNE DUPLA', price: 9 }, { id: 'combo', label: 'Virar combo: batata + refri', short: 'COMBO BATATA+REFRI', price: 15.9 }];
+  // sugestões que vinham fixas; viram as duas primeiras sugestões cadastradas
+  const DEFAULT_SUGS = [['Carne dupla', 9], ['Virar combo: batata + refri', 15.9]];
 
   // ---------- utilidades ----------
   const $ = (id) => document.getElementById(id);
@@ -112,6 +113,12 @@
         c.group = byName[gname].id;
       });
     }
+    if (!Array.isArray(d.suggestions)) {
+      d.suggestions = DEFAULT_SUGS.map(([name, price]) => ({ id: d.nextId++, name, price, active: true }));
+      const ids = d.suggestions.map((s) => s.id);
+      d.products.forEach((p) => { p.sugs = p.type === 'comum' && p.ups !== false ? ids.slice() : []; delete p.ups; });
+    }
+    d.products.forEach((p) => { p.sugs = p.sugs || []; });
     d.categories.forEach((c) => { if (c.active === undefined) c.active = true; });
     d.products.forEach((p) => { if (p.active === undefined) p.active = true; });
     d.stores.forEach((s) => { if (s.active === undefined) s.active = true; });
@@ -136,7 +143,7 @@
     (d.combos || []).forEach((c) => {
       d.products.push({
         id: c.id || d.nextId++, type: 'combo', code: c.code || fmtCode(d.nextCode++), name: upper(c.name), desc: c.desc || '', cat: 'combo',
-        feat: !!c.feat, ups: false, photo: '', ings: [],
+        feat: !!c.feat, sugs: [], photo: '', ings: [],
         steps: (c.items || []).map((it, i) => ({ title: 'Etapa ' + (i + 1), options: [{ code: it.code, promo: !!it.promo, price: it.price || '' }] }))
       });
     });
@@ -175,6 +182,13 @@
     return '';
   }
   const switchBtn = (attrs, on, label) => `<button type="button" class="switch" role="switch" aria-checked="${on}" ${attrs} aria-label="${on ? 'Desativar' : 'Ativar'} ${esc(label)}"><span class="knob"></span><span class="sw-text">${on ? 'Ativo' : 'Inativo'}</span></button>`;
+  // sugestões ativas que o produto oferece
+  const sugsOf = (p) => (p.sugs || []).map((id) => db.suggestions.find((s) => s.id === id)).filter((s) => s && s.active);
+  function renderSugPicks() {
+    $('fSugs').innerHTML = db.suggestions.length
+      ? db.suggestions.map((s) => `<label class="sug-pick${s.active ? '' : ' off'}"><input type="checkbox" value="${s.id}" ${(form.sugs || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.name)}</span><b>+ ${money(s.price)}</b>${s.active ? '' : '<small>inativa</small>'}</label>`).join('')
+      : '<p class="muted">Nenhuma sugestão cadastrada. Cadastre em Sugestões, no menu.</p>';
+  }
   const catName = (id) => (id === 'combo' ? 'Combos' : (db.categories.find((c) => c.id === id) || {}).name || 'Sem categoria');
   const tableById = (id) => db.tables.find((t) => t.id === id) || db.tables[0];
   // preço loja ou delivery; delivery em branco usa o preço da loja
@@ -200,7 +214,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'precos'];
+  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -208,11 +222,12 @@
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    ['produtos', 'clientes', 'lojas', 'grupos', 'categorias'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    ['produtos', 'clientes', 'lojas', 'grupos', 'categorias', 'sugestoes'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
     if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (view === 'precos') renderPrices();
     if (view === 'categorias') { tEditing = null; renderCats(); }
     if (view === 'grupos') { gEditing = null; renderGroups(); }
+    if (view === 'sugestoes') { sEditing = null; renderSugs(); }
     if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     window.scrollTo(0, 0);
@@ -226,6 +241,7 @@
     if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
     if (main.id === 'view-lojas') { lEditing = null; renderLojas(); }
     if (main.id === 'view-grupos') { gEditing = null; renderGroups(); }
+    if (main.id === 'view-sugestoes') { sEditing = null; renderSugs(); }
     if (main.id === 'view-categorias') { tEditing = null; renderCats(); }
     window.scrollTo(0, 0);
   }));
@@ -235,7 +251,7 @@
   let form = blank();
   let listFilter = 'todos';
   function blank() {
-    return { active: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, ups: true, photo: '', ings: [], steps: [] };
+    return { active: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, sugs: [], photo: '', ings: [], steps: [] };
   }
 
   function priceSummary(p) {
@@ -323,7 +339,7 @@
     $('fCat').innerHTML = db.categories.length
       ? db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc((groupOf(c.id) || {}).name ? groupOf(c.id).name + ' › ' : '')}${esc(c.name)}${c.active ? '' : ' (inativa)'}</option>`).join('')
       : '<option value="">Cadastre uma categoria primeiro</option>';
-    $('fUps').checked = form.ups;
+    renderSugPicks();
     $('fFeat').checked = form.feat;
     $('fActive').checked = form.active !== false;
     $('delBtn').hidden = !editing;
@@ -524,11 +540,11 @@
     if (form.type === 'comum') {
       form.cat = +$('fCat').value || null;
       if (!form.cat) return err('Escolha a categoria. Se não tiver nenhuma, cadastre em Categorias.', $('fCat'));
-      form.ups = $('fUps').checked;
+      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => +x.value);
       form.steps = [];
     } else {
       form.cat = 'combo';
-      form.ups = false;
+      form.sugs = [];
       form.ings = [];
       form.steps.forEach((s, i) => { s.title = s.title.trim() || ['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][i] || 'Etapa ' + (i + 1); });
       if (!form.steps.length) return err('Adicione pelo menos uma etapa ao combo.', $('addStep'));
@@ -591,12 +607,12 @@
                 return `<li class="ph-ing${off ? ' off' : ''}"><span>${esc(g.name)}</span><button type="button" data-sim="${esc(g.name)}" aria-label="${off ? 'Voltar' : 'Tirar'} ${esc(g.name)}">${off ? '+' : '−'}</button></li>`;
               }).join('')}
             </ul>
-          </div>` : '') + (isLanche && p.ups ? `
-          <div class="ph-title">Turbine seu lanche</div>
+          </div>` : '') + (sugsOf(p).length ? `
+          <div class="ph-title">Que tal adicionar?</div>
           <div class="ph-ups">
-            ${UPS.map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${u.label}</span><b>+ ${money(u.price)}</b></label>`).join('')}
+            ${sugsOf(p).map((u) => `<label class="ph-up"><input type="checkbox" data-up="${u.id}" ${sim.ups.includes(u.id) ? 'checked' : ''}><span>${esc(u.name)}</span><b>+ ${money(u.price)}</b></label>`).join('')}
           </div>` : '');
-      total = base + UPS.filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
+      total = base + sugsOf(p).filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     }
     $('phone').innerHTML = `
       ${hiddenReason(p) ? `<div class="ph-hidden">${hiddenReason(p)} — o cliente não vê este produto</div>` : ''}
@@ -633,7 +649,7 @@
   });
   $('phone').addEventListener('change', (e) => {
     const d = e.target.dataset || {};
-    if (d.up) sim.ups = e.target.checked ? sim.ups.concat([d.up]) : sim.ups.filter((x) => x !== d.up);
+    if (d.up) sim.ups = e.target.checked ? sim.ups.concat([+d.up]) : sim.ups.filter((x) => x !== +d.up);
     if (d.choice !== undefined) sim.choice[+d.choice] = +e.target.value;
     clearCupom(); renderPhone();
   });
@@ -671,10 +687,10 @@
       p.steps.forEach((s, si) => { const op = productBy(s.options[sim.choice[si]].code); L.push('   > ' + (op ? op.name : '?')); });
     } else {
       const base = priceIn(t, p.code, sim.canal);
-      const ups = UPS.filter((u) => sim.ups.includes(u.id));
+      const ups = sugsOf(p).filter((u) => sim.ups.includes(u.id));
       total = base + ups.reduce((a, u) => a + u.price, 0);
       L.push(right('1x ' + p.name, money(base)));
-      ups.forEach((u) => L.push(right('   + ' + u.short, money(u.price))));
+      ups.forEach((u) => L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))));
       if (sim.removed.length) {
         L.push('   OBS:');
         sim.removed.forEach((n) => L.push('   >> SEM ' + upper(n)));
@@ -855,6 +871,61 @@
     else { tEditing = db.nextId++; db.categories.push({ ...v, id: tEditing }); }
     persist(); fillCat(db.categories.find((c) => c.id === tEditing)); renderCats();
     toast('Categoria ' + v.name + ' salva');
+  });
+
+  // ================= SUGESTÕES =================
+  let sEditing = null;
+  onMask('sPrice', maskPrice);
+  function renderSugs() {
+    const ul = $('sugList');
+    if (!db.suggestions.length) { ul.innerHTML = '<li class="empty">Nenhuma sugestão. Clique em "+ Nova sugestão".</li>'; return; }
+    ul.innerHTML = db.suggestions.map((x, i) => {
+      const n = db.products.filter((p) => (p.sugs || []).includes(x.id)).length;
+      return `<li class="pitem">
+        <button type="button" class="pinfo" data-sug="edit" data-i="${i}">
+          <strong>${esc(x.name)}${x.active ? '' : ' <span class="badge off">Inativa</span>'}</strong>
+          <span>+ ${money(x.price)} · oferecida em ${n === 1 ? '1 produto' : n + ' produtos'}</span>
+        </button>
+        ${switchBtn(`data-sug="active" data-i="${i}"`, x.active, x.name)}
+      </li>`;
+    }).join('');
+  }
+  $('sugList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sug]');
+    if (!b) return;
+    const x = db.suggestions[+b.dataset.i];
+    if (b.dataset.sug === 'active') { x.active = !x.active; persist(); renderSugs(); toast('Sugestão ' + x.name + (x.active ? ' ativada' : ' desativada: some de todos os produtos'), !x.active); return; }
+    sEditing = x.id; fillSug(x); mode('sugestoes', 'form');
+  });
+  function fillSug(s) {
+    $('sName').value = s ? s.name : '';
+    $('sPrice').value = s && s.price ? maskPrice(s.price.toFixed(2)) : '';
+    $('sActive').checked = s ? s.active : true;
+    $('sugFormTitle').textContent = sEditing ? 'Editar sugestão' : 'Cadastrar sugestão';
+    $('sDel').hidden = !sEditing;
+    $('sErr').textContent = '';
+  }
+  $('newSug').addEventListener('click', () => { sEditing = null; fillSug(null); mode('sugestoes', 'form'); $('sName').focus(); });
+  $('sDel').addEventListener('click', () => {
+    if (!sEditing) return;
+    const s = db.suggestions.find((x) => x.id === sEditing);
+    const n = db.products.filter((p) => (p.sugs || []).includes(sEditing)).length;
+    if (!window.confirm('Excluir a sugestão ' + s.name + '?' + (n ? ' Ela sai de ' + (n === 1 ? '1 produto' : n + ' produtos') + '.' : ''))) return;
+    db.products.forEach((p) => { p.sugs = (p.sugs || []).filter((id) => id !== sEditing); });
+    db.suggestions = db.suggestions.filter((x) => x.id !== sEditing);
+    sEditing = null; persist(); renderSugs(); mode('sugestoes', 'list'); toast('Sugestão excluída');
+  });
+  $('sugForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = { name: $('sName').value.trim(), price: num($('sPrice').value), active: $('sActive').checked };
+    const err = (m, el) => { $('sErr').textContent = m; if (el) el.focus(); };
+    if (!v.name) return err('Informe o nome da sugestão.', $('sName'));
+    if (!v.price) return err('Informe o preço.', $('sPrice'));
+    if (db.suggestions.some((s) => s.name.toLowerCase() === v.name.toLowerCase() && s.id !== sEditing)) return err('Já existe uma sugestão com esse nome.', $('sName'));
+    if (sEditing) db.suggestions = db.suggestions.map((s) => (s.id === sEditing ? { ...s, ...v } : s));
+    else { sEditing = db.nextId++; db.suggestions.push({ ...v, id: sEditing }); }
+    persist(); fillSug(db.suggestions.find((s) => s.id === sEditing)); renderSugs();
+    toast('Sugestão ' + v.name + ' salva');
   });
 
   // ================= TABELAS DE PREÇO =================

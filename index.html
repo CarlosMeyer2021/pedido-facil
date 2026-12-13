@@ -24,6 +24,7 @@
       <button type="button" data-view="grupos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Grupos</button>
       <button type="button" data-view="categorias"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categorias</button>
       <button type="button" data-view="produtos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
+      <button type="button" data-view="sugestoes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>Sugestões</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
     </nav>
   </aside>
@@ -103,8 +104,13 @@
           <div class="combo-total" id="cTotal"></div>
         </fieldset>
 
+        <fieldset class="ficha only-comum">
+          <legend>Oferecer sugestão</legend>
+          <p class="muted">Marque as sugestões que o cliente vê ao escolher este produto. Elas são cadastradas em Sugestões, no menu.</p>
+          <div class="sug-picks" id="fSugs"></div>
+        </fieldset>
+
         <div class="toggles">
-          <label class="toggle only-comum"><input type="checkbox" id="fUps" checked><span><strong>Oferecer sugestão</strong><small>Sugere carne dupla e virar combo ao cliente</small></span></label>
           <label class="toggle"><input type="checkbox" id="fActive" checked><span><strong>Ativo</strong><small>Desativado, some do cardápio do cliente</small></span></label>
           <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
         </div>
@@ -188,6 +194,39 @@
           <span class="error" id="tErr" role="alert"></span>
           <button type="button" class="btn-danger" id="tDel" hidden>Excluir</button>
           <button type="submit" class="btn-primary">Salvar categoria</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- SUGESTÕES -->
+  <main class="wrap" id="view-sugestoes" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="sugListTitle">
+      <div class="row-between">
+        <h2 id="sugListTitle">Sugestões</h2>
+        <button type="button" class="btn-ghost" id="newSug">+ Nova sugestão</button>
+      </div>
+      <p class="muted">Sugestões são os extras oferecidos ao cliente quando ele escolhe um produto (ex.: carne dupla, bacon extra, virar combo). Em cada produto você marca quais sugestões ele oferece.</p>
+      <ul class="plist" id="sugList"></ul>
+    </section>
+
+    <section class="card form-card" aria-labelledby="sugFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="sugFormTitle">Cadastrar sugestão</h2>
+      <form id="sugForm" class="fields" novalidate>
+        <div class="two">
+          <label class="grow">Nome da sugestão (o que o cliente vê)
+            <input id="sName" placeholder="Ex.: Bacon extra" autocomplete="off">
+          </label>
+          <label class="short">Preço (R$)
+            <input id="sPrice" inputmode="numeric" placeholder="0,00" autocomplete="off">
+          </label>
+        </div>
+        <label class="toggle"><input type="checkbox" id="sActive" checked><span><strong>Ativa</strong><small>Desativada, some de todos os produtos para o cliente</small></span></label>
+        <div class="actions">
+          <span class="error" id="sErr" role="alert"></span>
+          <button type="button" class="btn-danger" id="sDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar sugestão</button>
         </div>
       </form>
     </section>

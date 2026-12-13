@@ -4,14 +4,15 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 
 ## O que já tem
 
-**Portal do lojista** (`index.html`), com menu lateral à esquerda, nesta ordem: Dados da loja, Clientes, Grupos, Categorias, Produtos, Tabelas de preço. Grupos, categorias e produtos têm chave de ativo/inativo: desativado some do cardápio do cliente.
+**Portal do lojista** (`index.html`), com menu lateral à esquerda, nesta ordem: Dados da loja, Clientes, Grupos, Categorias, Produtos, Sugestões, Tabelas de preço. Grupos, categorias e produtos têm chave de ativo/inativo: desativado some do cardápio do cliente.
 
 - **Grupos**: o que o cliente vê primeiro no cardápio (nome, descrição, foto, ordem, ativo).
 - **Categorias**: ficam dentro de um grupo (nome, grupo, ordem, ativa). Categoria ou grupo inativo esconde os produtos deles.
+- **Sugestões**: extras oferecidos ao cliente (nome, preço, ativa). Em cada produto o lojista marca quais sugestões ele oferece.
 - **Combos**: uma opção desativada some só da etapa; o combo só some se alguma etapa ficar sem nenhuma opção ativa.
 
 - **Produtos**: lista dos cadastrados (filtro por produtos comuns ou combos, ordem com setas, destaque com estrela). O cadastro abre pelo botão "+ Novo produto" ou clicando no item.
-  - Tipo **Produto comum**: nome (sempre em maiúsculas), descrição, código sequencial ("Gerar código"), categoria, foto, ficha técnica (o que o cliente pode ou não pode tirar), sugestão (carne dupla, virar combo) e destaque.
+  - Tipo **Produto comum**: nome (sempre em maiúsculas), descrição, código sequencial ("Gerar código"), categoria, foto, ficha técnica (o que o cliente pode ou não pode tirar), sugestões que o produto oferece (escolhidas entre as cadastradas), ativo e destaque.
   - Tipo **Combo**: nome, código, foto e etapas (ex.: 1ª lanche, 2ª batata, 3ª bebida). Cada etapa tem as opções que o cliente escolhe; cada opção usa o preço da tabela ou um preço promocional.
   - Ao salvar, abre um pop-up com a visão do cliente e a simulação do cupom que chega na loja (itens retirados em negrito).
 - **Tabelas de preço**: uma ou mais tabelas (por loja ou região); cada produto tem preço loja e preço delivery (delivery em branco usa o preço loja).
