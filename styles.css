@@ -302,3 +302,13 @@ body { background: var(--soft); }
 .save-txt { color: var(--ok); }
 .ph-up span { display: flex; flex-direction: column; }
 .fields label.toggle { flex: none; flex-direction: row; align-items: center; font-weight: 400; font-size: 14px; }
+.sheet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sheet-bar .muted { flex: 1 1 260px; }
+.file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
+.import-box { border: 1px solid var(--brand-line); background: var(--brand-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.import-box[hidden] { display: none; }
+.import-box p { margin: 0; }
+.imp-errors { margin: 0; padding-left: 18px; color: var(--bad); font-size: 13px; max-height: 160px; overflow-y: auto; }
+.row-gap { display: flex; flex-wrap: wrap; gap: 8px; }

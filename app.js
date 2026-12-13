@@ -1238,6 +1238,163 @@
   });
 
   // ---------- início ----------
+  // ================= PLANILHA (exportar / importar produtos) =================
+  // colunas iguais aos campos do cadastro; na ficha técnica, * no fim = cliente não pode tirar
+  const COLS = ['codigo', 'nome', 'descricao', 'grupo', 'categoria', 'preco_loja', 'preco_delivery', 'ficha_tecnica', 'ativo', 'destaque'];
+  const csvCell = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const priceCsv = (v) => (v ? v.toFixed(2).replace('.', ',') : '');
+  function downloadCsv(name, rows) {
+    const text = '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function exportRows() {
+    const t = tableById(db.activeTable);
+    return [COLS].concat(commons().map((p) => {
+      const c = db.categories.find((x) => x.id === p.cat);
+      const g = c ? db.groups.find((x) => x.id === c.group) : null;
+      return [p.code, p.name, p.desc, g ? g.name : '', c ? c.name : '', priceCsv(t.prices[p.code] || 0), priceCsv(t.delivery[p.code] || 0),
+        p.ings.map((i) => i.name + (i.removable ? '' : '*')).join(' | '), p.active ? 'sim' : 'nao', p.feat ? 'sim' : 'nao'];
+    }));
+  }
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  $('expBtn').addEventListener('click', () => {
+    if (!commons().length) { toast('Ainda não há produtos para exportar', true); return; }
+    downloadCsv('produtos-' + today() + '.csv', exportRows());
+    toast('Planilha exportada com ' + commons().length + ' produtos (preços da tabela "' + tableById(db.activeTable).name + '")');
+  });
+  $('tplBtn').addEventListener('click', () => {
+    downloadCsv('modelo-produtos.csv', [COLS,
+      ['', 'X-SALADA', 'Hambúrguer com salada', 'Lanches', 'Hambúrguer de carne', '20,90', '22,90', 'Pão* | Hambúrguer* | Queijo | Alface | Tomate | Maionese', 'sim', 'nao'],
+      ['', 'SUCO DE LARANJA', '500 ml', 'Bebidas', 'Sucos', '9,90', '', '', 'sim', 'nao']]);
+    toast('Modelo baixado. Deixe o código em branco para produtos novos.');
+  });
+
+  // leitor de CSV (aceita ; ou , e campos entre aspas)
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ';' : ',';
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === sep) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+  }
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  function priceFromCsv(v) {
+    const s = String(v || '').replace(/[R$\s]/g, '');
+    if (!s) return 0;
+    if (/^\d+\.\d{1,2}$/.test(s)) return parseFloat(s);
+    return num(s);
+  }
+  const yes = (v, def) => { const s = norm(v); if (!s) return def; return ['sim', 's', 'yes', 'y', '1', 'true', 'ativo', 'x'].includes(s); };
+
+  let pending = null;
+  function analyze(rows) {
+    const head = rows[0].map(norm);
+    const idx = {}; COLS.forEach((c) => { idx[c] = head.indexOf(c); });
+    if (idx.nome < 0) return { error: 'A planilha precisa ter a coluna "nome". Baixe o modelo para ver as colunas.' };
+    const get = (r, c) => (idx[c] >= 0 ? String(r[idx[c]] || '').trim() : '');
+    const items = [], errors = [];
+    const seen = {};
+    rows.slice(1).forEach((r, k) => {
+      const line = k + 2;
+      const code = get(r, 'codigo').replace(/\D/g, '') ? fmtCode(+get(r, 'codigo').replace(/\D/g, '')) : '';
+      const name = upper(get(r, 'nome'));
+      if (!name) { errors.push('Linha ' + line + ': sem nome'); return; }
+      const existing = code ? productBy(code) : null;
+      if (code && !existing) { errors.push('Linha ' + line + ': código ' + code + ' não existe. Deixe em branco para o sistema gerar.'); return; }
+      if (existing && existing.type === 'combo') { errors.push('Linha ' + line + ': código ' + code + ' é um combo; combos são editados no portal'); return; }
+      if (code && seen[code]) { errors.push('Linha ' + line + ': código ' + code + ' repetido na planilha'); return; }
+      if (code) seen[code] = true;
+      const catName2 = get(r, 'categoria');
+      if (!catName2 && !existing) { errors.push('Linha ' + line + ': sem categoria'); return; }
+      const ficha = get(r, 'ficha_tecnica');
+      items.push({
+        line, code, existing, name,
+        desc: get(r, 'descricao'), group: get(r, 'grupo'), cat: catName2,
+        loja: priceFromCsv(get(r, 'preco_loja')), delivery: priceFromCsv(get(r, 'preco_delivery')),
+        ings: idx.ficha_tecnica >= 0 ? ficha.split(/\s*[|\n]\s*/).map((s) => s.trim()).filter(Boolean).map((s) => ({ name: s.replace(/\*$/, '').trim(), removable: !/\*$/.test(s) })) : null,
+        active: yes(get(r, 'ativo'), existing ? existing.active : true),
+        feat: yes(get(r, 'destaque'), existing ? existing.feat : false)
+      });
+    });
+    return { items, errors };
+  }
+  function showImport(res, fileName) {
+    const box = $('impBox');
+    box.hidden = false;
+    if (res.error) { box.innerHTML = `<strong>Não deu para importar ${esc(fileName)}</strong><p class="error">${esc(res.error)}</p><button type="button" class="btn-ghost" data-imp="close">Fechar</button>`; return; }
+    const novos = res.items.filter((i) => !i.existing).length, atual = res.items.length - novos;
+    const semPreco = res.items.filter((i) => !i.loja && !(i.existing && priceIn(db.activeTable, i.existing.code, 'loja'))).length;
+    box.innerHTML = `<strong>Planilha ${esc(fileName)}</strong>
+      <p>${novos} ${novos === 1 ? 'produto novo' : 'produtos novos'} · ${atual} ${atual === 1 ? 'produto atualizado' : 'produtos atualizados'}${res.errors.length ? ' · <b class="price-missing">' + res.errors.length + ' linha' + (res.errors.length > 1 ? 's' : '') + ' com erro (não entram)</b>' : ''}</p>
+      ${semPreco ? `<p class="muted">${semPreco} sem preço loja: vão ficar sem preço na tabela "${esc(tableById(db.activeTable).name)}".</p>` : ''}
+      <p class="muted">Os preços vão para a tabela "${esc(tableById(db.activeTable).name)}". Grupos e categorias que não existirem serão criados.</p>
+      ${res.errors.length ? `<ul class="imp-errors">${res.errors.slice(0, 30).map((e) => `<li>${esc(e)}</li>`).join('')}${res.errors.length > 30 ? '<li>…</li>' : ''}</ul>` : ''}
+      <div class="row-gap">${res.items.length ? '<button type="button" class="btn-primary" data-imp="ok">Confirmar importação</button>' : ''}<button type="button" class="btn-ghost" data-imp="close">Cancelar</button></div>`;
+  }
+  $('impInput').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name)) { showImport({ error: 'Envie o arquivo em CSV. No Excel: Arquivo > Salvar como > CSV (separado por vírgulas ou ponto e vírgula).' }, file.name); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rows = parseCsv(String(reader.result));
+      if (rows.length < 2) { showImport({ error: 'A planilha está vazia.' }, file.name); return; }
+      pending = analyze(rows);
+      showImport(pending, file.name);
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+  function findOrCreateCat(groupName, catName2) {
+    let c = db.categories.find((x) => x.name.toLowerCase() === catName2.toLowerCase());
+    if (c) return c.id;
+    const gname = groupName || catName2;
+    let g = db.groups.find((x) => x.name.toLowerCase() === gname.toLowerCase());
+    if (!g) { g = { id: db.nextId++, name: gname, desc: '', photo: '', active: true }; db.groups.push(g); }
+    c = { id: db.nextId++, name: catName2, group: g.id, active: true };
+    db.categories.push(c);
+    return c.id;
+  }
+  $('impBox').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-imp]');
+    if (!b) return;
+    if (b.dataset.imp === 'close') { $('impBox').hidden = true; pending = null; return; }
+    if (!pending) return;
+    const t = tableById(db.activeTable);
+    let n = 0, u = 0;
+    pending.items.forEach((it) => {
+      const cat = it.cat ? findOrCreateCat(it.group, it.cat) : it.existing.cat;
+      let p = it.existing;
+      if (!p) {
+        p = { id: db.nextId++, type: 'comum', code: fmtCode(db.nextCode++), name: '', desc: '', cat, feat: false, active: true, sugs: [], photo: '', ings: [], steps: [] };
+        db.products.push(p); n++;
+      } else u++;
+      Object.assign(p, { name: it.name, desc: it.desc || (it.existing ? p.desc : ''), cat, active: it.active, feat: it.feat });
+      if (it.ings) p.ings = it.ings;
+      if (it.loja) t.prices[p.code] = it.loja;
+      if (it.delivery) t.delivery[p.code] = it.delivery; else if (it.loja) delete t.delivery[p.code];
+    });
+    if (!persist()) { toast('Não consegui salvar no navegador', true); return; }
+    pending = null;
+    $('impBox').hidden = true;
+    renderList();
+    toast('Importação concluída: ' + n + (n === 1 ? ' novo' : ' novos') + ', ' + u + (u === 1 ? ' atualizado' : ' atualizados'));
+  });
+
   renderBrand();
   // o portal abre no primeiro item do menu
   show('lojas');

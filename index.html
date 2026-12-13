@@ -38,6 +38,13 @@
         <button type="button" class="btn-ghost" id="newBtn">+ Novo produto</button>
       </div>
       <p class="muted">Clique num produto para abrir o cadastro. As setas definem a ordem em que aparecem para o cliente; a estrela coloca em destaque.</p>
+      <div class="sheet-bar">
+        <button type="button" class="btn-ghost" id="expBtn">Exportar planilha</button>
+        <label class="btn-ghost file-btn">Importar planilha<input type="file" id="impInput" accept=".csv,text/csv"></label>
+        <button type="button" class="btn-ghost" id="tplBtn">Baixar modelo</button>
+        <span class="muted">Planilha em CSV, abre no Excel e no Google Planilhas. Vale para produtos comuns; combos são montados no portal.</span>
+      </div>
+      <div class="import-box" id="impBox" hidden></div>
       <div class="seg filter" role="group" aria-label="Mostrar">
         <button type="button" data-filter="todos" aria-pressed="true">Todos</button>
         <button type="button" data-filter="comum" aria-pressed="false">Produtos comuns</button>
