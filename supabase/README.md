@@ -8,8 +8,20 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `002_licencas.sql` | Licença por loja (PF-XXXX-XXXX-XXXX). O lojista ativa depois do login (`ativar_licenca`); `meu_acesso` diz ao portal se precisa de licença, se está bloqueado ou liberado; `loja_liberada` trava portal e cardápio da loja sem licença ativada; `nova_licenca` (só admin) invalida a antiga |
 | `003_lojas_cobranca.sql` | Tira o limite de lojas (cada loja vem de uma licença). Situação por loja (bloquear uma loja para só ela). Cobrança por loja. Dias de tolerância por cliente (padrão 5) e, opcional, por loja: passou o vencimento + tolerância sem pagar, a loja para sozinha e volta quando a cobrança é marcada como paga. `vw_lojas_resumo` mostra situação, data de corte e motivo de cada loja parada; `minhas_lojas_paradas` dá o aviso para o lojista |
 | `004_relatorio_pagamentos.sql` | Relatório de pagamentos do mês: `select * from relatorio_pagamentos('2026-12-01')`. Uma linha por loja com valor, vencimento, data de corte e situação: `pago`, `a_vencer`, `vencido_tolerancia`, `vencido_parado`, `sem_cobranca` (cobrança do mês ainda não lançada) ou `cancelada`. O administrador vê todos; o dono vê só as lojas dele |
+| `005_admin.sql` | Seus dados de pagamento (Pix e texto da cobrança) no banco (`plataforma_config`). `lancar_cobrancas_mes('2026-12-01')` cria as cobranças do mês de todas as lojas que pagam (não duplica). `marcar_mensalidade_paga(loja, mês)` e `desfazer_mensalidade_paga(loja, mês)`, iguais à tela "Pagamentos" |
+| `006_cadastros.sql` | Portal do lojista. Da conta (vale para todas as lojas): grupos, categorias, produtos (comum ou combo), ficha técnica, etapas e opções do combo, sugestões e seus itens, tabelas de preço (preço loja e delivery), formas de pagamento (as padrão Pix, Dinheiro, Crédito, Débito e Vale-refeição + as que o lojista criar) e clientes com endereços. De cada loja: link do cardápio (`slug`), tabela de preço, endereço e localização, horários da semana (vários por dia, passando da meia-noite), "fechar agora", Pix (chave, tipo, nome e cidade), formas aceitas marcando loja e/ou delivery, entrega por bairro (taxa por bairro) ou por distância (faixas "até X km"), pedido mínimo opcional. Fotos no Storage, pasta `imagens/<conta>/` |
+| `007_pedidos.sql` | Cardápio e pedidos do PWA, sem login: `cardapio_publico(link, canal)` devolve o cardápio já filtrado (preço, ativo, onde vende, combos, sugestões, formas de pagamento do canal, Pix, entrega, aberta/fechada e horários da semana). `criar_pedido(json)` confere tudo e calcula os preços no banco, taxa de entrega, pedido mínimo e troco; salva ou atualiza o cliente pelo telefone com o endereço; grava o pedido numerado por loja e devolve o texto do WhatsApp com **MESA** ou **DELIVERY** no topo. Lojista acompanha os pedidos e muda só a situação. `vw_vendas_dia`: vendas por dia, loja e canal |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
+
+## Links e QR Codes do cardápio
+
+Cada loja tem um link próprio (`slug`, gerado a partir do nome; o dono pode trocar, mas o QR impresso deixa de valer):
+
+- QR do **delivery**: `https://<app>.vercel.app/<link>?canal=delivery` (preço delivery)
+- QR da **loja** (único, fica na mesa): `https://<app>.vercel.app/<link>?canal=loja` (preço loja; o cliente digita o número da mesa)
+
+Entrega por distância: a conta é em linha reta, entre a localização da loja e a do cliente. O PWA precisa mandar a latitude e longitude do cliente (localização do celular ou um serviço de mapas).
 
 ## Regras de acesso (resumo)
 
@@ -17,6 +29,8 @@ Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 - **Dono da loja**: entra ativando a licença; vê só a própria conta e as lojas com licença ativada; edita os dados delas; não cria loja (loja nova vem do administrador, com licença), não altera licença, mensalidade nem plano; vê as próprias cobranças.
 - **Conta bloqueada ou cancelada**: perde o acesso a tudo e as lojas param de funcionar.
 - **Funcionário**: vê as lojas da conta; não cadastra, não vê cobranças.
-- **Sem login**: não vê nada destas tabelas.
+- **Cardápio, preços, formas de pagamento, clientes e pedidos**: dono e funcionário da conta. Dados da loja, horários, Pix, formas aceitas por loja e entrega: só o dono.
+- **Pedido**: depois de feito, só a situação muda (novo, confirmado, em preparo, pronto, saiu para entrega, concluído, cancelado).
+- **Sem login** (cliente final): não lê nenhuma tabela; usa só `cardapio_publico` e `criar_pedido`. Loja sem licença, bloqueada ou com mensalidade além da tolerância mostra "Cardápio indisponível".
 
 Quem barra é o banco (RLS), não a tela: mesmo chamando a API direto, ninguém lê dado de outra conta.
