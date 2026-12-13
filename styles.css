@@ -268,3 +268,4 @@ body { background: var(--soft); }
 .cat-edit { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .cat-edit input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field); font-size: 15px; }
 #view-categorias .add-ing { max-width: 640px; }
+.code-field.code-top { flex: none; max-width: 380px; }

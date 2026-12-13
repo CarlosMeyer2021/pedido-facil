@@ -63,25 +63,23 @@
             <span id="photoHint">Adicionar foto</span>
           </label>
           <div class="fields">
+            <div class="code-field code-top">
+              <label for="fCode">Código</label>
+              <div class="code-row">
+                <input id="fCode" readonly placeholder="—" aria-describedby="codeHelp">
+                <button type="button" class="btn-dark" id="genCode">Gerar código</button>
+              </div>
+              <small id="codeHelp">Sequencial, gerado pelo sistema.</small>
+            </div>
             <label><span id="nameLabel">Nome do produto</span>
               <input id="fName" placeholder="Ex.: X-BACON" autocomplete="off">
             </label>
             <label>Descrição curta
               <input id="fDesc" placeholder="O que o cliente lê no cardápio" autocomplete="off">
             </label>
-            <div class="two">
-              <div class="code-field">
-                <label for="fCode">Código</label>
-                <div class="code-row">
-                  <input id="fCode" readonly placeholder="—" aria-describedby="codeHelp">
-                  <button type="button" class="btn-dark" id="genCode">Gerar código</button>
-                </div>
-                <small id="codeHelp">Sequencial, gerado pelo sistema.</small>
-              </div>
-              <label class="only-comum">Categoria
-                <select id="fCat"></select>
-              </label>
-            </div>
+            <label class="only-comum">Categoria
+              <select id="fCat"></select>
+            </label>
           </div>
         </div>
 

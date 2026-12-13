@@ -460,7 +460,7 @@
   });
 
   // ----- salvar / excluir -----
-  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); mode('produtos', 'form'); $('fName').focus(); });
+  $('newBtn').addEventListener('click', () => { editing = null; form = blank(); fillForm(); mode('produtos', 'form'); $('genCode').focus(); });
 
   $('delBtn').addEventListener('click', () => {
     if (!editing) return;
