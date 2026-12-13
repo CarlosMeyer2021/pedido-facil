@@ -22,13 +22,7 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 - **Clientes**: ficha com telefone, nome e endereço; busca pelo telefone.
 - **Dados da loja**: uma ou mais lojas. Cada loja tem código (escolhido pelo lojista, sem repetir), nome fantasia (o que o cliente vê), nome oficial (razão social), CNPJ opcional com validação, WhatsApp que recebe os pedidos, endereço, horário, logo e a tabela de preço que usa.
 
-**Administração** (`admin.html`): área só do dono do sistema, fora do menu do lojista.
-
-- Cadastro dos clientes (nome, CNPJ ou CPF, responsável, WhatsApp, e-mail de login, situação, cliente desde, dia de vencimento, limite de lojas do plano, observações)
-- Lojas de cada cliente com a mensalidade de cada uma; o total do cliente é a soma
-- Resumo: clientes, lojas, receita mensal e atrasados; filtro por situação e busca
-
-Importante: até existir login, qualquer pessoa com o endereço `admin.html` consegue abrir essa página. Com o Supabase ela passa a exigir login de administrador.
+**Administração**: fica no repositório separado `pedido-facil-admin`.
 
 Por enquanto os dados ficam no navegador (localStorage). O Supabase entra depois.
 
