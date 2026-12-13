@@ -291,3 +291,9 @@ body { background: var(--soft); }
 .sug-pick small { color: var(--bad); font-weight: 600; }
 .sug-pick.off span { color: var(--muted); }
 .ph-body > .seg { flex: none; max-width: none; }
+.step-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: 13px; font-weight: 600; }
+.step-rule label { display: flex; align-items: center; gap: 6px; }
+.step-rule input { width: 56px; min-height: 38px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--field); text-align: center; font-size: 15px; }
+.rule-text { color: var(--brand); font-weight: 700; }
+.ph-rule { display: block; font-size: 12px; font-weight: 600; color: var(--brand); margin-top: 2px; }
+.ph-up.full { opacity: .5; cursor: default; }

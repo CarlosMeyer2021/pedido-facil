@@ -118,7 +118,10 @@
       const ids = d.suggestions.map((s) => s.id);
       d.products.forEach((p) => { p.sugs = p.type === 'comum' && p.ups !== false ? ids.slice() : []; delete p.ups; });
     }
-    d.products.forEach((p) => { p.sugs = p.sugs || []; });
+    d.products.forEach((p) => {
+      p.sugs = p.sugs || [];
+      (p.steps || []).forEach((s) => { if (s.min === undefined) s.min = 1; if (s.max === undefined) s.max = 1; });
+    });
     d.categories.forEach((c) => { if (c.active === undefined) c.active = true; });
     d.products.forEach((p) => { if (p.active === undefined) p.active = true; });
     d.stores.forEach((s) => { if (s.active === undefined) s.active = true; });
@@ -172,8 +175,8 @@
     if (!p.active) return 'Inativo';
     if (p.type === 'combo') {
       // o combo só some se alguma etapa ficar sem nenhuma opção ativa
-      const empty = p.steps.find((s) => !s.options.some((o) => { const op = productBy(o.code); return op && !hiddenReason(op); }));
-      return empty ? 'Oculto: etapa "' + empty.title + '" sem opção ativa' : '';
+      const empty = p.steps.find((s) => s.options.filter((o) => { const op = productBy(o.code); return op && !hiddenReason(op); }).length < Math.max(1, s.min ?? 1) && (s.min ?? 1) > 0);
+      return empty ? 'Oculto: etapa "' + empty.title + '" sem opções ativas suficientes' : '';
     }
     const c = db.categories.find((x) => x.id === p.cat);
     if (c && !c.active) return 'Oculto: categoria inativa';
@@ -201,15 +204,24 @@
   const productBy = (code) => db.products.find((p) => p.code === code);
   const commons = () => db.products.filter((p) => p.type === 'comum');
   const optPrice = (o, tableId, canal) => (o.promo ? num(o.price) : priceIn(tableId, o.code, canal));
-  // faixa de preço do combo: soma da opção mais barata e da mais cara de cada etapa
+  // faixa de preço do combo: em cada etapa, as opções mais baratas no mínimo de escolhas e as mais caras no máximo
   function comboRange(p, tableId, canal) {
     let min = 0, max = 0;
     p.steps.forEach((s) => {
-      const v = s.options.map((o) => optPrice(o, tableId, canal));
+      const v = s.options.map((o) => optPrice(o, tableId, canal)).sort((a, b) => a - b);
       if (!v.length) return;
-      min += Math.min(...v); max += Math.max(...v);
+      const lo = Math.min(s.min ?? 1, v.length), hi = Math.min(s.max ?? 1, v.length);
+      min += v.slice(0, lo).reduce((a, x) => a + x, 0);
+      max += v.slice(v.length - hi).reduce((a, x) => a + x, 0);
     });
     return { min, max };
+  }
+  // texto da regra de escolha da etapa
+  function stepRule(s) {
+    const mn = s.min ?? 1, mx = s.max ?? 1;
+    if (mn === 0) return mx === 1 ? 'Opcional, escolha até 1' : 'Opcional, escolha até ' + mx;
+    if (mn === mx) return 'Escolha ' + mn;
+    return 'Escolha de ' + mn + ' a ' + mx;
   }
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
@@ -325,7 +337,7 @@
     if (!b || form.type === b.dataset.type) return;
     if (editing) { toast('Não dá para mudar o tipo de um produto já salvo. Cadastre um novo.', true); return; }
     setType(b.dataset.type);
-    if (form.type === 'combo' && !form.steps.length) { form.steps.push({ title: '', options: [] }); renderSteps(); }
+    if (form.type === 'combo' && !form.steps.length) { form.steps.push({ title: '', min: 1, max: 1, options: [] }); renderSteps(); }
   });
 
   function fillForm() {
@@ -440,6 +452,11 @@
           </label>
           <button type="button" class="x" data-step="del" data-si="${si}" aria-label="Excluir ${si + 1}ª etapa">${xSvg}</button>
         </div>
+        <div class="step-rule">
+          <label>Mínimo <input data-step-min="${si}" inputmode="numeric" maxlength="2" value="${s.min ?? 1}"></label>
+          <label>Máximo <input data-step-max="${si}" inputmode="numeric" maxlength="2" value="${s.max ?? 1}"></label>
+          <span class="rule-text" id="rule-${si}">${stepRule(s)}</span>
+        </div>
         <ul class="ings">
           ${s.options.map((o, oi) => {
             const p = productBy(o.code);
@@ -472,7 +489,7 @@
     $('cTotal').innerHTML = `<span>Preço do combo (${esc(tableById(db.activeTable).name)})</span><strong>Loja ${rangeText(rl)}</strong><strong>Delivery ${rangeText(rd)}</strong><span class="muted">Depende das opções que o cliente escolher.</span>`;
   }
   $('addStep').addEventListener('click', () => {
-    form.steps.push({ title: '', options: [] });
+    form.steps.push({ title: '', min: 1, max: 1, options: [] });
     renderSteps();
     const inp = document.querySelector(`[data-step-title="${form.steps.length - 1}"]`);
     if (inp) inp.focus();
@@ -480,6 +497,13 @@
   $('steps').addEventListener('input', (e) => {
     const d = e.target.dataset;
     if (d.stepTitle !== undefined) form.steps[+d.stepTitle].title = e.target.value;
+    if (d.stepMin !== undefined || d.stepMax !== undefined) {
+      e.target.value = digits(e.target.value).slice(0, 2);
+      const si = +(d.stepMin ?? d.stepMax), s = form.steps[si];
+      if (e.target.value !== '') { if (d.stepMin !== undefined) s.min = +e.target.value; else s.max = +e.target.value; }
+      $('rule-' + si).textContent = stepRule(s);
+      renderComboTotal();
+    }
     if (d.promo !== undefined) {
       const [si, oi] = d.promo.split('-').map(Number);
       e.target.value = maskPrice(e.target.value);
@@ -550,6 +574,12 @@
       if (!form.steps.length) return err('Adicione pelo menos uma etapa ao combo.', $('addStep'));
       const empty = form.steps.findIndex((s) => !s.options.length);
       if (empty >= 0) return err('A ' + (empty + 1) + 'ª etapa está sem opções.');
+      for (let i = 0; i < form.steps.length; i++) {
+        const s = form.steps[i], n = s.options.length;
+        if (!(s.max >= 1)) return err('Na ' + (i + 1) + 'ª etapa, o máximo precisa ser pelo menos 1.', document.querySelector(`[data-step-max="${i}"]`));
+        if (s.min > s.max) return err('Na ' + (i + 1) + 'ª etapa, o mínimo não pode ser maior que o máximo.', document.querySelector(`[data-step-min="${i}"]`));
+        if (s.max > n) return err('Na ' + (i + 1) + 'ª etapa, o máximo (' + s.max + ') é maior que o número de opções (' + n + ').', document.querySelector(`[data-step-max="${i}"]`));
+      }
       const promoZero = form.steps.some((s) => s.options.some((o) => o.promo && !num(o.price)));
       if (promoZero) return err('Tem preço promocional em branco. Preencha ou volte para o preço da tabela.');
     }
@@ -587,15 +617,19 @@
       priceLine = `<div class="ph-price">${rangeText(comboRange(p, t, sim.canal))}</div>`;
       body = p.steps.map((s, si) => `
         <fieldset class="ph-step">
-          <legend>${si + 1}. ${esc(s.title)}</legend>
+          <legend>${si + 1}. ${esc(s.title)} <small class="ph-rule">${stepRule(s)}${(sim.choice[si] || []).length ? ' · ' + (sim.choice[si] || []).length + ' escolhido' + ((sim.choice[si] || []).length > 1 ? 's' : '') : ''}</small></legend>
           ${s.options.map((o, oi) => {
             const op = productBy(o.code);
             if (!op || hiddenReason(op)) return '';
             const v = optPrice(o, t, sim.canal);
-            return `<label class="ph-up"><input type="radio" name="st${si}" data-choice="${si}" value="${oi}" ${sim.choice[si] === oi ? 'checked' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
+            const picked = (sim.choice[si] || []).includes(oi);
+            const full = !picked && (sim.choice[si] || []).length >= (s.max ?? 1) && (s.max ?? 1) > 1;
+            // etapa obrigatória de 1 escolha usa botão de rádio; opcional usa caixinha para o cliente poder desmarcar
+            const single = (s.max ?? 1) === 1 && (s.min ?? 1) >= 1;
+            return `<label class="ph-up${full ? ' full' : ''}"><input type="${single ? 'radio' : 'checkbox'}" name="st${si}" data-choice="${si}" value="${oi}" ${picked ? 'checked' : ''} ${full ? 'disabled' : ''}><span>${esc(forClient(op ? op.name : '?'))}</span><b>${v ? money(v) : 'sem preço'}</b></label>`;
           }).join('')}
         </fieldset>`).join('') + sugsHtml(p);
-      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] !== undefined ? optPrice(s.options[sim.choice[si]], t, sim.canal) : 0), 0)
+      total = p.steps.reduce((a, s, si) => a + (sim.choice[si] || []).reduce((b, oi) => b + optPrice(s.options[oi], t, sim.canal), 0), 0)
         + sugsOf(p).filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     } else {
       const base = priceIn(t, p.code, sim.canal);
@@ -653,7 +687,12 @@
   $('phone').addEventListener('change', (e) => {
     const d = e.target.dataset || {};
     if (d.up) sim.ups = e.target.checked ? sim.ups.concat([+d.up]) : sim.ups.filter((x) => x !== +d.up);
-    if (d.choice !== undefined) sim.choice[+d.choice] = +e.target.value;
+    if (d.choice !== undefined) {
+      const si = +d.choice, oi = +e.target.value;
+      if (e.target.type === 'radio') sim.choice[si] = [oi];
+      else if (current().steps[si].max === 1) sim.choice[si] = e.target.checked ? [oi] : [];
+      else sim.choice[si] = e.target.checked ? (sim.choice[si] || []).concat([oi]) : (sim.choice[si] || []).filter((x) => x !== oi);
+    }
     clearCupom(); renderPhone();
   });
   $('simTable').addEventListener('change', (e) => {
@@ -683,13 +722,13 @@
     ];
     let total = 0;
     if (p.type === 'combo') {
-      const miss = p.steps.findIndex((s, si) => sim.choice[si] === undefined);
-      if (miss >= 0) { toast('Escolha uma opção na etapa ' + (miss + 1) + ': ' + p.steps[miss].title, true); return; }
-      const base = p.steps.reduce((a, s, si) => a + optPrice(s.options[sim.choice[si]], t, sim.canal), 0);
+      const miss = p.steps.findIndex((s, si) => (sim.choice[si] || []).length < (s.min ?? 1));
+      if (miss >= 0) { const s = p.steps[miss]; toast('Etapa ' + (miss + 1) + ' (' + s.title + '): ' + stepRule(s).toLowerCase(), true); return; }
+      const base = p.steps.reduce((a, s, si) => a + (sim.choice[si] || []).reduce((b, oi) => b + optPrice(s.options[oi], t, sim.canal), 0), 0);
       const ups = sugsOf(p).filter((u) => sim.ups.includes(u.id));
       total = base + ups.reduce((a, u) => a + u.price, 0);
       L.push(right('1x ' + p.name, money(base)));
-      p.steps.forEach((s, si) => { const op = productBy(s.options[sim.choice[si]].code); L.push('   > ' + (op ? op.name : '?')); });
+      p.steps.forEach((s, si) => (sim.choice[si] || []).forEach((oi) => { const op = productBy(s.options[oi].code); L.push('   > ' + (op ? op.name : '?')); }));
       ups.forEach((u) => L.push(right('   + ' + upper(u.name).slice(0, 20), money(u.price))));
     } else {
       const base = priceIn(t, p.code, sim.canal);
