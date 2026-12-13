@@ -172,23 +172,37 @@
 
   const groupOf = (catId) => { const c = db.categories.find((x) => x.id === catId); return c ? db.groups.find((g) => g.id === c.group) : null; };
   // motivo de o produto não aparecer no cardápio (vazio = aparece)
-  function hiddenReason(p) {
+  // canal: 'loja' ou 'delivery' (sem canal = vale para os dois, como na lista do portal)
+  const sellsIn = (p, canal) => (canal === 'loja' ? p.sellLoja !== false : canal === 'delivery' ? p.sellDelivery !== false : true);
+  // opt.table: tabela de preço usada; opt.ignorePrice: não exige preço (itens de sugestão têm preço próprio)
+  function hiddenReason(p, canal, opt = {}) {
+    const table = opt.table || db.activeTable;
     if (!p.active) return 'Inativo';
+    if (canal && !sellsIn(p, canal)) return 'Não vende ' + (canal === 'loja' ? 'na loja' : 'no delivery');
     if (p.type === 'combo') {
-      // o combo só some se alguma etapa ficar sem nenhuma opção ativa
-      const empty = p.steps.find((s) => s.options.filter((o) => { const op = productBy(o.code); return op && !hiddenReason(op); }).length < Math.max(1, s.min ?? 1) && (s.min ?? 1) > 0);
+      // o combo só some se alguma etapa obrigatória ficar sem opções disponíveis suficientes
+      const empty = p.steps.find((s) => s.options.filter((o) => optAvailable(o, canal, table)).length < Math.max(1, s.min ?? 1) && (s.min ?? 1) > 0);
       return empty ? 'Oculto: etapa "' + empty.title + '" sem opções ativas suficientes' : '';
     }
     const c = db.categories.find((x) => x.id === p.cat);
     if (c && !c.active) return 'Oculto: categoria inativa';
     const g = groupOf(p.cat);
     if (g && !g.active) return 'Oculto: grupo inativo';
+    // sem preço na tabela não aparece para o cliente (delivery em branco usa o preço da loja)
+    if (!opt.ignorePrice && !priceIn(table, p.code, canal || 'loja')) return 'Oculto: sem preço' + (canal === 'delivery' ? ' no delivery' : canal === 'loja' ? ' na loja' : '') + ' na tabela';
     return '';
+  }
+  // opção de combo disponível: produto visível (sem exigir preço da tabela) e com preço, da tabela ou promocional
+  function optAvailable(o, canal, table) {
+    const op = productBy(o.code);
+    return !!op && !hiddenReason(op, canal, { table, ignorePrice: true }) && optPrice(o, table, canal || 'loja') > 0;
   }
   const switchBtn = (attrs, on, label) => `<button type="button" class="switch" role="switch" aria-checked="${on}" ${attrs} aria-label="${on ? 'Desativar' : 'Ativar'} ${esc(label)}"><span class="knob"></span><span class="sw-text">${on ? 'Ativo' : 'Inativo'}</span></button>`;
   // sugestões ativas que o produto oferece
-  const sugHidden = (s) => !s.active || (s.items || []).some((code) => { const x = productBy(code); return !x || hiddenReason(x); });
-  const sugsOf = (p) => (p.sugs || []).map((id) => db.suggestions.find((s) => s.id === id)).filter((s) => s && !sugHidden(s));
+  const sugHidden = (s, canal) => !s.active || (s.items || []).some((code) => { const x = productBy(code); return !x || hiddenReason(x, canal, { ignorePrice: true }); });
+  const sugsOf = (p) => (p.sugs || []).map((id) => db.suggestions.find((s) => s.id === id)).filter((s) => s && !sugHidden(s, sim.canal));
+  // selo de canal na lista: só aparece quando o produto não vende nos dois
+  const channelBadge = (p) => (p.sellLoja === false && p.sellDelivery === false ? ' <span class="badge off">Não vende em nenhum canal</span>' : p.sellLoja === false ? ' <span class="badge ch">Só delivery</span>' : p.sellDelivery === false ? ' <span class="badge ch">Só loja</span>' : '');
   const sugItemsText = (s) => (s.items || []).map((code) => (productBy(code) || {}).name).filter(Boolean);
   function renderSugPicks() {
     $('fSugs').innerHTML = db.suggestions.length
@@ -266,7 +280,7 @@
   let form = blank();
   let listFilter = 'todos';
   function blank() {
-    return { active: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, sugs: [], photo: '', ings: [], steps: [] };
+    return { active: true, sellLoja: true, sellDelivery: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, sugs: [], photo: '', ings: [], steps: [] };
   }
 
   function priceSummary(p) {
@@ -298,7 +312,7 @@
         <span class="pos">${i + 1}</span>
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
-          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}</strong>
+          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}${channelBadge(p)}</strong>
           <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
         </button>
         ${switchBtn(`data-act="active" data-i="${i}"`, p.active, p.name)}
@@ -357,6 +371,8 @@
     renderSugPicks();
     $('fFeat').checked = form.feat;
     $('fActive').checked = form.active !== false;
+    $('fLoja').checked = form.sellLoja !== false;
+    $('fDelivery').checked = form.sellDelivery !== false;
     $('delBtn').hidden = !editing;
     $('err').textContent = '';
     $('newIng').value = '';
@@ -464,7 +480,7 @@
           ${s.options.map((o, oi) => {
             const p = productBy(o.code);
             const tab = priceIn(t, o.code, 'loja');
-            const hid = p ? hiddenReason(p) : 'removido';
+            const hid = !p ? 'removido' : hiddenReason(p, undefined, { ignorePrice: true }) || (optPrice(o, t, 'loja') ? '' : 'Oculto: sem preço');
             return `<li class="citem">
               <span class="cname"><strong>${esc(p ? p.name : 'Produto removido')}${hid ? ` <span class="badge off">${hid === 'removido' ? 'Removido' : 'Não aparece: ' + hid.replace('Oculto: ', '').toLowerCase()}</span>` : ''}</strong>${tab ? `<small>Cód. ${o.code} · tabela: loja ${money(tab)} · delivery ${money(priceIn(t, o.code, 'delivery'))}</small>` : `<small class="bad">Cód. ${o.code} · sem preço na tabela</small>`}</span>
               <div class="seg price-seg" role="group" aria-label="Preço de ${esc(p ? p.name : '')}">
@@ -563,9 +579,12 @@
     form.desc = $('fDesc').value.trim();
     form.feat = $('fFeat').checked;
     form.active = $('fActive').checked;
+    form.sellLoja = $('fLoja').checked;
+    form.sellDelivery = $('fDelivery').checked;
     const err = (m, el) => { $('err').textContent = m; if (el) el.focus(); };
     if (!form.name) return err(form.type === 'combo' ? 'Dê um nome ao combo.' : 'Dê um nome ao produto.', $('fName'));
     if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
+    if (!form.sellLoja && !form.sellDelivery) return err('Marque onde o produto é vendido: loja, delivery ou os dois. Para tirar de tudo, desative o produto.', $('fLoja'));
     if (form.type === 'comum') {
       form.cat = +$('fCat').value || null;
       if (!form.cat) return err('Escolha a categoria. Se não tiver nenhuma, cadastre em Categorias.', $('fCat'));
@@ -625,7 +644,7 @@
           <legend>${si + 1}. ${esc(s.title)} <small class="ph-rule">${stepRule(s)}${(sim.choice[si] || []).length ? ' · ' + (sim.choice[si] || []).length + ' escolhido' + ((sim.choice[si] || []).length > 1 ? 's' : '') : ''}</small></legend>
           ${s.options.map((o, oi) => {
             const op = productBy(o.code);
-            if (!op || hiddenReason(op)) return '';
+            if (!optAvailable(o, sim.canal, t)) return '';
             const v = optPrice(o, t, sim.canal);
             const picked = (sim.choice[si] || []).includes(oi);
             const full = !picked && (sim.choice[si] || []).length >= (s.max ?? 1) && (s.max ?? 1) > 1;
@@ -657,7 +676,7 @@
       total = base + sugsOf(p).filter((u) => sim.ups.includes(u.id)).reduce((a, u) => a + u.price, 0);
     }
     $('phone').innerHTML = `
-      ${hiddenReason(p) ? `<div class="ph-hidden">${hiddenReason(p)} — o cliente não vê este produto</div>` : ''}
+      ${hiddenReason(p, sim.canal, { table: sim.table }) ? `<div class="ph-hidden">${hiddenReason(p, sim.canal, { table: sim.table })} — o cliente não vê este produto ${sim.canal === 'loja' ? 'na loja' : 'no delivery'}</div>` : ''}
       <div class="ph-img">
         ${p.feat ? '<span class="tag">Destaque</span>' : ''}
         ${p.photo ? `<img src="${p.photo}" alt="">` : burgerSvg(64)}
@@ -952,7 +971,7 @@
     const t = db.activeTable;
     $('sItems').innerHTML = sItems.map((code, i) => {
       const x = productBy(code);
-      const hid = x ? hiddenReason(x) : 'Removido';
+      const hid = x ? hiddenReason(x, undefined, { ignorePrice: true }) : 'Removido';
       return `<li class="citem">
         <span class="cname"><strong>${esc(x ? x.name : 'Produto removido')}${x && x.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hid ? ` <span class="badge off">${esc(hid)}</span>` : ''}</strong><small>Cód. ${code}${x && x.type === 'comum' ? ' · tabela: loja ' + money(priceIn(t, code, 'loja')) : ''}</small></span>
         <button type="button" class="x" data-si-del="${i}" aria-label="Tirar ${esc(x ? x.name : code)}">${xSvg}</button>
@@ -1240,7 +1259,7 @@
   // ---------- início ----------
   // ================= PLANILHA (exportar / importar produtos) =================
   // colunas iguais aos campos do cadastro; na ficha técnica, * no fim = cliente não pode tirar
-  const COLS = ['codigo', 'nome', 'descricao', 'grupo', 'categoria', 'preco_loja', 'preco_delivery', 'ficha_tecnica', 'ativo', 'destaque'];
+  const COLS = ['codigo', 'nome', 'descricao', 'grupo', 'categoria', 'preco_loja', 'preco_delivery', 'ficha_tecnica', 'ativo', 'destaque', 'vende_loja', 'vende_delivery'];
   const csvCell = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const priceCsv = (v) => (v ? v.toFixed(2).replace('.', ',') : '');
   function downloadCsv(name, rows) {
@@ -1257,7 +1276,7 @@
       const c = db.categories.find((x) => x.id === p.cat);
       const g = c ? db.groups.find((x) => x.id === c.group) : null;
       return [p.code, p.name, p.desc, g ? g.name : '', c ? c.name : '', priceCsv(t.prices[p.code] || 0), priceCsv(t.delivery[p.code] || 0),
-        p.ings.map((i) => i.name + (i.removable ? '' : '*')).join(' | '), p.active ? 'sim' : 'nao', p.feat ? 'sim' : 'nao'];
+        p.ings.map((i) => i.name + (i.removable ? '' : '*')).join(' | '), p.active ? 'sim' : 'nao', p.feat ? 'sim' : 'nao', p.sellLoja !== false ? 'sim' : 'nao', p.sellDelivery !== false ? 'sim' : 'nao'];
     }));
   }
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
@@ -1268,8 +1287,8 @@
   });
   $('tplBtn').addEventListener('click', () => {
     downloadCsv('modelo-produtos.csv', [COLS,
-      ['', 'X-SALADA', 'Hambúrguer com salada', 'Lanches', 'Hambúrguer de carne', '20,90', '22,90', 'Pão* | Hambúrguer* | Queijo | Alface | Tomate | Maionese', 'sim', 'nao'],
-      ['', 'SUCO DE LARANJA', '500 ml', 'Bebidas', 'Sucos', '9,90', '', '', 'sim', 'nao']]);
+      ['', 'X-SALADA', 'Hambúrguer com salada', 'Lanches', 'Hambúrguer de carne', '20,90', '22,90', 'Pão* | Hambúrguer* | Queijo | Alface | Tomate | Maionese', 'sim', 'nao', 'sim', 'sim'],
+      ['', 'SUCO DE LARANJA', '500 ml', 'Bebidas', 'Sucos', '9,90', '', '', 'sim', 'nao', 'sim', 'nao']]);
     toast('Modelo baixado. Deixe o código em branco para produtos novos.');
   });
 
@@ -1327,7 +1346,9 @@
         loja: priceFromCsv(get(r, 'preco_loja')), delivery: priceFromCsv(get(r, 'preco_delivery')),
         ings: idx.ficha_tecnica >= 0 ? ficha.split(/\s*[|\n]\s*/).map((s) => s.trim()).filter(Boolean).map((s) => ({ name: s.replace(/\*$/, '').trim(), removable: !/\*$/.test(s) })) : null,
         active: yes(get(r, 'ativo'), existing ? existing.active : true),
-        feat: yes(get(r, 'destaque'), existing ? existing.feat : false)
+        feat: yes(get(r, 'destaque'), existing ? existing.feat : false),
+        sellLoja: yes(get(r, 'vende_loja'), existing ? existing.sellLoja !== false : true),
+        sellDelivery: yes(get(r, 'vende_delivery'), existing ? existing.sellDelivery !== false : true)
       });
     });
     return { items, errors };
@@ -1383,7 +1404,7 @@
         p = { id: db.nextId++, type: 'comum', code: fmtCode(db.nextCode++), name: '', desc: '', cat, feat: false, active: true, sugs: [], photo: '', ings: [], steps: [] };
         db.products.push(p); n++;
       } else u++;
-      Object.assign(p, { name: it.name, desc: it.desc || (it.existing ? p.desc : ''), cat, active: it.active, feat: it.feat });
+      Object.assign(p, { name: it.name, desc: it.desc || (it.existing ? p.desc : ''), cat, active: it.active, feat: it.feat, sellLoja: it.sellLoja, sellDelivery: it.sellDelivery });
       if (it.ings) p.ings = it.ings;
       if (it.loja) t.prices[p.code] = it.loja;
       if (it.delivery) t.delivery[p.code] = it.delivery; else if (it.loja) delete t.delivery[p.code];

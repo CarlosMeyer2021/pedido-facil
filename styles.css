@@ -312,3 +312,4 @@ body { background: var(--soft); }
 .import-box p { margin: 0; }
 .imp-errors { margin: 0; padding-left: 18px; color: var(--bad); font-size: 13px; max-height: 160px; overflow-y: auto; }
 .row-gap { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge.ch { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
