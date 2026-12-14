@@ -255,7 +255,7 @@
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
           <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}${channelBadge(p)}</strong>
-          <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
+          <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' + (p.cat && p.cat !== 'combo' ? ' · ' + esc(catName(p.cat)) : '') : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
         </button>
         ${switchBtn(`data-act="active" data-i="${i}"`, p.active, p.name)}
         <button type="button" class="star" data-act="star" data-i="${i}" aria-pressed="${p.feat}" aria-label="Destaque ${esc(p.name)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
@@ -289,6 +289,7 @@
     document.querySelectorAll('.type-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.type === t));
     $('pform').dataset.type = t;
     $('nameLabel').textContent = t === 'combo' ? 'Nome do combo' : 'Nome do produto';
+    renderCatSelect();
     $('fName').placeholder = t === 'combo' ? 'Ex.: COMBO X-SALADA' : 'Ex.: X-BACON';
   }
   document.querySelector('.type-seg').addEventListener('click', (e) => {
@@ -299,6 +300,14 @@
     if (form.type === 'combo' && !form.steps.length) { form.steps.push({ title: '', min: 1, max: 1, options: [] }); renderSteps(); }
   });
 
+  // combo pode ter categoria (aparece no grupo dela, com a foto do grupo) ou ficar sem (aparece no botão "Combos")
+  function renderCatSelect() {
+    const combo = form.type === 'combo';
+    const opts = db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc((groupOf(c.id) || {}).name ? groupOf(c.id).name + ' › ' : '')}${esc(c.name)}${c.active ? '' : ' (inativa)'}</option>`).join('');
+    $('fCat').innerHTML = combo
+      ? `<option value="" ${!form.cat || form.cat === 'combo' ? 'selected' : ''}>Sem categoria (aparece no botão "Combos")</option>` + opts
+      : (db.categories.length ? opts : '<option value="">Cadastre uma categoria primeiro</option>');
+  }
   function fillForm() {
     $('formTitle').textContent = editing ? (form.type === 'combo' ? 'Editar combo' : 'Editar produto') : 'Cadastrar produto';
     setType(form.type);
@@ -307,9 +316,7 @@
     $('fDesc').value = form.desc;
     $('fCode').value = form.code;
     $('genCode').disabled = !!form.code;
-    $('fCat').innerHTML = db.categories.length
-      ? db.categories.map((c) => `<option value="${c.id}" ${c.id === form.cat ? 'selected' : ''}>${esc((groupOf(c.id) || {}).name ? groupOf(c.id).name + ' › ' : '')}${esc(c.name)}${c.active ? '' : ' (inativa)'}</option>`).join('')
-      : '<option value="">Cadastre uma categoria primeiro</option>';
+    renderCatSelect();
     renderSugPicks();
     $('fFeat').checked = form.feat;
     $('fActive').checked = form.active !== false;
@@ -533,7 +540,7 @@
       form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => x.value);
       form.steps = [];
     } else {
-      form.cat = 'combo';
+      form.cat = $('fCat').value || 'combo';
       form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => x.value);
       form.ings = [];
       form.steps.forEach((s, i) => { s.title = s.title.trim() || ['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][i] || 'Etapa ' + (i + 1); });

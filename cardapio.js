@@ -100,7 +100,7 @@
     cart.forEach((it) => {
       const p = P[it.produto_id]; if (!p) return;
       total += it.quantidade;
-      if (p.tipo === 'combo') combos += it.quantidade;
+      if (p.tipo === 'combo' && !p.categoria_id) combos += it.quantidade;
       if (p.categoria_id) { c[p.categoria_id] = (c[p.categoria_id] || 0) + it.quantidade; const gg = grupoDaCat[p.categoria_id]; if (gg) g[gg] = (g[gg] || 0) + it.quantidade; }
     });
     return { g, c, combos, total };
@@ -109,12 +109,16 @@
   function renderGrupos() {
     const k = contagem();
     const grupos = C.grupos;
-    const temCombo = C.produtos.some((p) => p.tipo === 'combo');
+    // botão "Combos" só para combos sem categoria (os com categoria aparecem no grupo dela)
+    const temCombo = C.produtos.some((p) => p.tipo === 'combo' && !p.categoria_id);
     const chips = [{ id: null, nome: 'Tudo', n: k.total }].concat(temCombo ? [{ id: 'combo', nome: 'Combos', n: k.combos }] : []).concat(grupos.map((g) => ({ ...g, n: k.g[g.id] || 0 })));
     const sl = $('cGroups').scrollLeft, sc = $('cCats').scrollLeft;
     // poucos grupos: quebra em linhas e todos aparecem sem precisar arrastar
-    $('cGroupsBox').classList.toggle('wrap', chips.length <= 6);
     $('cGroups').innerHTML = chips.map((g) => `<button type="button" data-g="${g.id || ''}" aria-pressed="${(grupoSel || '') === (g.id || '')}">${g.foto_url ? `<img src="${esc(g.foto_url)}" alt="">` : ''}<span>${esc(g.nome)}</span>${selo(g.n, g.nome)}</button>`).join('');
+    // quebra em linhas só se tudo couber em até 2 linhas; senão, uma linha que arrasta, com setinha
+    $('cGroupsBox').classList.add('wrap');
+    const linhas = new Set([...$('cGroups').children].map((b) => b.offsetTop)).size;
+    if (linhas > 2) $('cGroupsBox').classList.remove('wrap');
     const g = grupos.find((x) => x.id === grupoSel);
     $('cCatsBox').hidden = !g || g.categorias.length < 2;
     $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas', n: k.g[g.id] || 0 }].concat(g.categorias.map((c) => ({ ...c, n: k.c[c.id] || 0 }))).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}${selo(c.n, c.nome)}</button>`).join('') : '';
@@ -180,14 +184,14 @@
     let lista = C.produtos;
     let html = '';
     if (grupoSel === 'combo') {
-      html = section('Combos', lista.filter((p) => p.tipo === 'combo'));
+      html = section('Combos', lista.filter((p) => p.tipo === 'combo' && !p.categoria_id));
     } else if (grupoSel) {
       const g = C.grupos.find((x) => x.id === grupoSel);
       g.categorias.filter((c) => !catSel || c.id === catSel).forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id)); });
     } else {
       const dest = lista.filter((p) => p.destaque);
       if (dest.length) html += section('Destaques', dest);
-      const combos = lista.filter((p) => p.tipo === 'combo' && !p.destaque);
+      const combos = lista.filter((p) => p.tipo === 'combo' && !p.destaque && !p.categoria_id);
       if (combos.length) html += section('Combos', combos);
       C.grupos.forEach((g) => g.categorias.forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id && !p.destaque), g.nome); }));
     }

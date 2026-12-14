@@ -29,7 +29,7 @@
     }));
     db.products = R.produtos.sort(byOrdem).map((p) => ({
       id: p.id, type: p.tipo, code: p.codigo, name: p.nome, desc: p.descricao || '',
-      cat: p.tipo === 'combo' ? 'combo' : p.categoria_id, feat: p.destaque, photo: p.foto_url || '',
+      cat: p.tipo === 'combo' ? (p.categoria_id || 'combo') : p.categoria_id, feat: p.destaque, photo: p.foto_url || '',
       active: p.ativo, sellLoja: p.vende_loja, sellDelivery: p.vende_delivery,
       ings: R.produto_ingredientes.filter((i) => i.produto_id === p.id).sort(byOrdem).map((i) => ({ id: i.id, name: i.nome, removable: i.pode_tirar })),
       steps: R.combo_etapas.filter((e) => e.produto_id === p.id).sort(byOrdem).map((e) => ({
@@ -135,7 +135,7 @@
     db.products.forEach((p, i) => {
       add('produtos', {
         id: p.id, tipo: p.type, codigo: p.code, nome: p.name, descricao: p.desc || null,
-        categoria_id: p.type === 'combo' || p.cat === 'combo' || !p.cat ? null : p.cat, foto_url: p.photo || null,
+        categoria_id: p.cat === 'combo' || !p.cat ? null : p.cat, foto_url: p.photo || null,
         ativo: p.active !== false, destaque: !!p.feat, vende_loja: p.sellLoja !== false, vende_delivery: p.sellDelivery !== false, ordem: i
       });
       if (p.type !== 'combo') (p.ings || []).forEach((g, j) => { if (!g.id) g.id = novoId(); add('produto_ingredientes', { id: g.id, produto_id: p.id, nome: g.name, pode_tirar: g.removable !== false, ordem: j }); });
