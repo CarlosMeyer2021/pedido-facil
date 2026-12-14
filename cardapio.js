@@ -1,0 +1,434 @@
+// Pedido Fácil — cardápio do cliente (PWA). Endereço: /c/<link-da-loja>?canal=delivery | loja
+// Lê o cardápio pela função cardapio_publico e grava o pedido por criar_pedido (o banco confere e calcula os preços).
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const num = (v) => parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0;
+  // nome do produto vem em maiúsculas; o cliente vê só a primeira letra maiúscula
+  const nice = (s) => { const t = String(s || '').toLocaleLowerCase('pt-BR'); return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1); };
+  function maskPrice(v) {
+    const d = digits(v).replace(/^0+/, '').slice(0, 9);
+    return d ? (parseInt(d, 10) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  }
+  function maskPhone(v) {
+    const d = digits(v).slice(0, 11);
+    if (d.length <= 2) return d.length ? '(' + d : '';
+    if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+    return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  }
+  let toastT = null;
+  function toast(m) { const t = $('cToast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2500); }
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem storage */ } }
+  };
+
+  // ---------- endereço ----------
+  const partes = location.pathname.split('/').filter(Boolean);
+  const qs = new URLSearchParams(location.search);
+  const slug = (partes[0] === 'c' && partes[1]) ? decodeURIComponent(partes[1]) : (qs.get('loja') || '');
+  const canal = qs.get('canal') === 'loja' ? 'loja' : 'delivery';
+  const CART_KEY = 'pf.carrinho.' + slug + '.' + canal;
+  const ME_KEY = 'pf.cliente';
+
+  let C = null;              // cardápio
+  let P = {};                // produtos por id
+  let grupoSel = null, catSel = null;
+  let cart = store.get(CART_KEY) || [];
+
+  function off(msg) {
+    $('cLoading').hidden = true; $('cApp').hidden = true; $('cOff').hidden = false;
+    $('cOffMsg').textContent = msg || 'Cardápio indisponível no momento.';
+  }
+
+  async function iniciar() {
+    if (!slug) return off('Link inválido.');
+    try {
+      C = await SB.rpc('cardapio_publico', { p_slug: slug, p_canal: canal });
+    } catch (e) { return off(e.message); }
+    if (!C || !C.disponivel) return off(C && C.motivo);
+    P = {};
+    C.produtos.forEach((p) => { P[p.id] = p; });
+    // itens do carrinho que sumiram do cardápio saem
+    cart = cart.filter((it) => P[it.produto_id]);
+    document.title = C.loja.nome + ' · Cardápio';
+    $('cName').textContent = C.loja.nome;
+    $('cLogo').innerHTML = C.loja.logo_url ? `<img src="${esc(C.loja.logo_url)}" alt="">` : esc((C.loja.nome || 'PF').slice(0, 2).toUpperCase());
+    $('cCanal').textContent = canal === 'loja' ? 'Pedido na mesa' : 'Delivery';
+    $('cOpen').textContent = C.loja.aberta ? 'Aberto agora' : 'Fechado agora';
+    $('cOpen').className = 'c-open ' + (C.loja.aberta ? 'on' : 'off');
+    $('cClosed').hidden = C.loja.aberta;
+    $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
+    $('cLoading').hidden = true; $('cApp').hidden = false;
+    renderGrupos(); renderMenu(); renderCartBar();
+  }
+
+  // ---------- cardápio ----------
+  function catsDoGrupo(g) { return g ? g.categorias.map((c) => c.id) : null; }
+  function renderGrupos() {
+    const grupos = C.grupos;
+    const temCombo = C.produtos.some((p) => p.tipo === 'combo');
+    const chips = [{ id: null, nome: 'Tudo' }].concat(temCombo ? [{ id: 'combo', nome: 'Combos' }] : []).concat(grupos);
+    $('cGroups').innerHTML = chips.map((g) => `<button type="button" data-g="${g.id || ''}" aria-pressed="${(grupoSel || '') === (g.id || '')}">${g.foto_url ? `<img src="${esc(g.foto_url)}" alt="">` : ''}<span>${esc(g.nome)}</span></button>`).join('');
+    const g = grupos.find((x) => x.id === grupoSel);
+    $('cCats').hidden = !g || g.categorias.length < 2;
+    $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas' }].concat(g.categorias).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}</button>`).join('') : '';
+  }
+  $('cGroups').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-g]'); if (!b) return;
+    grupoSel = b.dataset.g || null; catSel = null; renderGrupos(); renderMenu();
+    window.scrollTo({ top: $('cMenu').offsetTop - 120, behavior: 'smooth' });
+  });
+  $('cCats').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]'); if (!b) return;
+    catSel = b.dataset.cat || null; renderGrupos(); renderMenu();
+  });
+  const precoBase = (p) => (p.tipo === 'comum' ? Number(p.preco) : comboMin(p));
+  function comboMin(p) {
+    return (p.etapas || []).reduce((a, e) => {
+      const precos = e.opcoes.map((o) => Number(o.preco)).sort((x, y) => x - y);
+      return a + precos.slice(0, e.minimo).reduce((s, v) => s + v, 0);
+    }, 0);
+  }
+  function card(p) {
+    const preco = p.tipo === 'combo' ? 'a partir de ' + money(comboMin(p)) : money(p.preco);
+    return `<button type="button" class="c-item" data-p="${p.id}">
+      <span class="c-item-txt"><strong>${esc(nice(p.nome))}</strong>${p.descricao ? `<small>${esc(p.descricao)}</small>` : ''}<b>${preco}</b></span>
+      ${p.foto_url ? `<img src="${esc(p.foto_url)}" alt="" loading="lazy">` : ''}
+    </button>`;
+  }
+  function renderMenu() {
+    let lista = C.produtos;
+    let html = '';
+    if (grupoSel === 'combo') {
+      html = section('Combos', lista.filter((p) => p.tipo === 'combo'));
+    } else if (grupoSel) {
+      const g = C.grupos.find((x) => x.id === grupoSel);
+      g.categorias.filter((c) => !catSel || c.id === catSel).forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id)); });
+    } else {
+      const dest = lista.filter((p) => p.destaque);
+      if (dest.length) html += section('Destaques', dest);
+      const combos = lista.filter((p) => p.tipo === 'combo' && !p.destaque);
+      if (combos.length) html += section('Combos', combos);
+      C.grupos.forEach((g) => g.categorias.forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id && !p.destaque), g.nome); }));
+    }
+    $('cMenu').innerHTML = html || '<p class="muted c-empty">Nada por aqui no momento.</p>';
+  }
+  function section(titulo, itens, sup) {
+    if (!itens.length) return '';
+    return `<section class="c-sec"><h2>${sup ? `<small>${esc(sup)}</small>` : ''}${esc(titulo)}</h2>${itens.map(card).join('')}</section>`;
+  }
+
+  // ---------- produto ----------
+  let atual = null;  // { p, qtd, sem:Set, escolhas:{etapa:[{opcao_id, sem:Set}]}, sugs:Set }
+  function abrir(sheet) { $(sheet).hidden = false; document.body.classList.add('c-lock'); }
+  function fechar(sheet) { $(sheet).hidden = true; if ([...document.querySelectorAll('.c-sheet')].every((s) => s.hidden)) document.body.classList.remove('c-lock'); }
+  document.querySelectorAll('.c-sheet').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s || e.target.closest('[data-close]')) fechar(s.id); }));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') ['pSheet', 'kSheet'].forEach((id) => { if (!$(id).hidden) fechar(id); }); });
+
+  $('cMenu').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) abrirProduto(P[b.dataset.p]); });
+  function abrirProduto(p) {
+    atual = { p, qtd: 1, sem: new Set(), escolhas: {}, sugs: new Set() };
+    (p.etapas || []).forEach((e) => {
+      atual.escolhas[e.id] = [];
+      // etapa com uma única opção obrigatória já vem marcada
+      if (e.minimo >= 1 && e.opcoes.length === 1) atual.escolhas[e.id].push({ opcao_id: e.opcoes[0].id, sem: new Set() });
+    });
+    $('pImg').hidden = !p.foto_url; if (p.foto_url) $('pImg').src = p.foto_url;
+    $('pName').textContent = nice(p.nome);
+    $('pDesc').textContent = p.descricao || '';
+    $('pObs').value = ''; $('pErr').textContent = '';
+    renderProduto();
+    abrir('pSheet');
+  }
+  function semList(lista, set, prefix) {
+    if (!lista || !lista.length) return '';
+    return `<div class="c-rem">${lista.map((i) => `<button type="button" data-${prefix}="${i.id}" aria-pressed="${set.has(i.id)}">${set.has(i.id) ? 'Sem ' : ''}${esc(i.nome)}</button>`).join('')}</div>`;
+  }
+  function totalAtual() {
+    const p = atual.p;
+    let base = p.tipo === 'comum' ? Number(p.preco) : 0;
+    (p.etapas || []).forEach((e) => atual.escolhas[e.id].forEach((x) => { const o = e.opcoes.find((y) => y.id === x.opcao_id); if (o) base += Number(o.preco); }));
+    const sugs = p.sugestoes.filter((s) => atual.sugs.has(s.id)).reduce((a, s) => a + Number(s.preco), 0);
+    return (base + sugs) * atual.qtd;
+  }
+  function renderProduto() {
+    const p = atual.p;
+    $('pPrice').textContent = p.tipo === 'comum' ? money(p.preco) : 'Monte o seu combo';
+    $('pRemove').innerHTML = p.pode_tirar.length ? `<h3>Quer tirar algum ingrediente?</h3><p class="muted small">Toque para tirar.</p>${semList(p.pode_tirar, atual.sem, 'sem')}` : '';
+    $('pSteps').innerHTML = (p.etapas || []).map((e) => {
+      const esc_ = atual.escolhas[e.id];
+      const regra = e.minimo === e.maximo ? 'Escolha ' + e.minimo : e.minimo === 0 ? 'Opcional · até ' + e.maximo : 'Escolha de ' + e.minimo + ' a ' + e.maximo;
+      return `<div class="c-step"><h3>${esc(e.titulo)} <small>${regra}</small></h3>${e.opcoes.map((o) => {
+        const sel = esc_.find((x) => x.opcao_id === o.id);
+        return `<div class="c-opt${sel ? ' on' : ''}"><button type="button" class="c-opt-btn" data-op="${o.id}" data-et="${e.id}" aria-pressed="${!!sel}">
+          <span>${esc(nice(o.nome))}</span><b>${money(o.preco)}</b></button>
+          ${sel && o.pode_tirar.length ? `<div class="c-opt-rem"><small>Tirar de ${esc(nice(o.nome))}:</small>${semList(o.pode_tirar, sel.sem, 'osem')}</div>` : ''}</div>`;
+      }).join('')}</div>`;
+    }).join('');
+    $('pSugs').innerHTML = p.sugestoes.length ? `<h3>Aproveite também</h3>${p.sugestoes.map((s) => `<label class="c-sug"><input type="checkbox" data-sug="${s.id}" ${atual.sugs.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}<small>${esc((s.itens || []).map(nice).join(' + '))}</small></span><b>+ ${money(s.preco)}</b></label>`).join('')}` : '';
+    $('pQty').textContent = atual.qtd;
+    $('pAdd').textContent = 'Adicionar · ' + money(totalAtual());
+  }
+  $('pSheet').addEventListener('click', (e) => {
+    if (!atual) return;
+    const s = e.target.closest('[data-sem]');
+    if (s) { const id = s.dataset.sem; atual.sem.has(id) ? atual.sem.delete(id) : atual.sem.add(id); renderProduto(); return; }
+    const os = e.target.closest('[data-osem]');
+    if (os) {
+      const box = os.closest('.c-opt').querySelector('[data-op]');
+      const sel = atual.escolhas[box.dataset.et].find((x) => x.opcao_id === box.dataset.op);
+      const id = os.dataset.osem; sel.sem.has(id) ? sel.sem.delete(id) : sel.sem.add(id); renderProduto(); return;
+    }
+    const op = e.target.closest('[data-op]');
+    if (op) {
+      const et = atual.p.etapas.find((x) => x.id === op.dataset.et);
+      const lst = atual.escolhas[et.id];
+      const i = lst.findIndex((x) => x.opcao_id === op.dataset.op);
+      if (i >= 0) lst.splice(i, 1);
+      else if (et.maximo === 1) { lst.length = 0; lst.push({ opcao_id: op.dataset.op, sem: new Set() }); }
+      else if (lst.length >= et.maximo) { toast('Máximo de ' + et.maximo + ' em ' + et.titulo); return; }
+      else lst.push({ opcao_id: op.dataset.op, sem: new Set() });
+      $('pErr').textContent = '';
+      renderProduto(); return;
+    }
+  });
+  $('pSheet').addEventListener('change', (e) => {
+    const id = e.target.dataset.sug; if (!id) return;
+    e.target.checked ? atual.sugs.add(id) : atual.sugs.delete(id); renderProduto();
+  });
+  $('pMinus').addEventListener('click', () => { if (atual.qtd > 1) { atual.qtd--; renderProduto(); } });
+  $('pPlus').addEventListener('click', () => { if (atual.qtd < 99) { atual.qtd++; renderProduto(); } });
+  $('pAdd').addEventListener('click', () => {
+    const p = atual.p;
+    for (const e of p.etapas || []) {
+      const n = atual.escolhas[e.id].length;
+      if (n < e.minimo) { $('pErr').textContent = e.titulo + ': ' + (e.minimo === 1 ? 'escolha uma opção.' : 'escolha ' + e.minimo + ' opções.'); return; }
+    }
+    cart.push({
+      key: Date.now() + Math.random(),
+      produto_id: p.id, quantidade: atual.qtd, observacao: $('pObs').value.trim() || undefined,
+      sem: [...atual.sem], sugestoes: [...atual.sugs],
+      escolhas: (p.etapas || []).map((e) => ({ etapa_id: e.id, opcoes: atual.escolhas[e.id].map((x) => ({ opcao_id: x.opcao_id, sem: [...x.sem] })) })).filter((e) => e.opcoes.length)
+    });
+    salvarCart(); fechar('pSheet'); toast(nice(p.nome) + ' no carrinho');
+  });
+
+  // ---------- carrinho ----------
+  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); }
+  function linha(it) {
+    const p = P[it.produto_id];
+    let base = p.tipo === 'comum' ? Number(p.preco) : 0;
+    const det = [];
+    if (it.sem.length) det.push('Sem ' + it.sem.map((id) => (p.pode_tirar.find((x) => x.id === id) || {}).nome).filter(Boolean).join(', sem ').toLowerCase());
+    (it.escolhas || []).forEach((esc_) => {
+      const e = p.etapas.find((x) => x.id === esc_.etapa_id);
+      esc_.opcoes.forEach((x) => {
+        const o = e && e.opcoes.find((y) => y.id === x.opcao_id);
+        if (!o) return;
+        base += Number(o.preco);
+        det.push(nice(o.nome) + (x.sem.length ? ' (sem ' + x.sem.map((id) => (o.pode_tirar.find((z) => z.id === id) || {}).nome).filter(Boolean).join(', ').toLowerCase() + ')' : ''));
+      });
+    });
+    let sugs = 0;
+    it.sugestoes.forEach((id) => { const s = p.sugestoes.find((x) => x.id === id); if (s) { sugs += Number(s.preco); det.push('+ ' + s.nome); } });
+    if (it.observacao) det.push('Obs.: ' + it.observacao);
+    return { p, det, total: (base + sugs) * it.quantidade };
+  }
+  const subtotal = () => cart.reduce((a, it) => a + linha(it).total, 0);
+  function renderCartBar() {
+    const n = cart.reduce((a, it) => a + it.quantidade, 0);
+    $('cCartBar').hidden = !n;
+    $('cCartCount').textContent = n + (n === 1 ? ' item' : ' itens');
+    $('cCartTotal').textContent = money(subtotal());
+  }
+  $('cCartBar').addEventListener('click', abrirCarrinho);
+  function abrirCarrinho() {
+    const me = store.get(ME_KEY) || {};
+    if (!$('kNome').value) $('kNome').value = me.nome || '';
+    if (!$('kTel').value) $('kTel').value = me.tel || '';
+    if (!$('kRua').value) { $('kRua').value = me.rua || ''; $('kNum').value = me.num || ''; $('kComp').value = me.comp || ''; $('kRef').value = me.ref || ''; $('kBairroTxt').value = me.bairro || ''; }
+    $('kMesaBox').hidden = canal !== 'loja';
+    $('kTelBox').querySelector('input').placeholder = '(11) 90000-0000';
+    $('kTelBox').firstChild.textContent = canal === 'loja' ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
+    $('kEndBox').hidden = canal !== 'delivery';
+    const ent = C.entrega || {};
+    const porBairro = canal === 'delivery' && ent.por === 'bairro';
+    $('kBairroSelBox').hidden = !porBairro;
+    $('kBairroTxtBox').hidden = porBairro || canal !== 'delivery';
+    $('kGeoBox').hidden = !(canal === 'delivery' && ent.por === 'distancia');
+    if (porBairro) {
+      const antes = $('kBairroSel').value || me.bairro_id || '';
+      $('kBairroSel').innerHTML = '<option value="">Escolha o bairro</option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}${b.cidade_uf ? ' · ' + esc(b.cidade_uf) : ''} · entrega ${money(b.taxa)}</option>`).join('');
+      if ((ent.bairros || []).some((b) => b.id === antes)) $('kBairroSel').value = antes;
+    }
+    $('kPay').innerHTML = C.formas_pagamento.length
+      ? C.formas_pagamento.map((f) => `<label class="c-radio"><input type="radio" name="kForma" value="${f.id}" data-tipo="${f.tipo}"><span>${esc(f.nome)}</span></label>`).join('')
+      : '<p class="c-err">A loja ainda não configurou as formas de pagamento.</p>';
+    $('kTrocoBox').hidden = true;
+    $('kErr').textContent = '';
+    renderCarrinho();
+    abrir('kSheet');
+  }
+  function taxaEntrega() {
+    if (canal !== 'delivery') return 0;
+    const ent = C.entrega || {};
+    if (ent.por === 'bairro') { const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value); return b ? Number(b.taxa) : null; }
+    return null; // por distância: o banco calcula ao enviar
+  }
+  function renderCarrinho() {
+    if (!cart.length) { $('kItems').innerHTML = '<li class="muted">Seu carrinho está vazio.</li>'; }
+    else $('kItems').innerHTML = cart.map((it, i) => {
+      const l = linha(it);
+      return `<li class="c-cart-it"><div><strong>${it.quantidade}x ${esc(nice(l.p.nome))}</strong>${l.det.map((d) => `<small>${esc(d)}</small>`).join('')}</div>
+        <div class="c-cart-r"><b>${money(l.total)}</b><span class="c-qty mini" role="group" aria-label="Quantidade de ${esc(nice(l.p.nome))}">
+          <button type="button" data-km="${i}" aria-label="Diminuir">−</button><span>${it.quantidade}</span><button type="button" data-kp="${i}" aria-label="Aumentar">+</button></span></div></li>`;
+    }).join('');
+    const sub = subtotal(), tx = taxaEntrega();
+    const ent = C.entrega || {};
+    const min = canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0;
+    $('kSum').innerHTML = `<div><span>Subtotal</span><b>${money(sub)}</b></div>` +
+      (canal === 'delivery' ? `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'calculada ao enviar' : 'escolha o bairro') : money(tx)}</b></div>` : '') +
+      `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0))}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
+      (min && sub < min ? `<p class="c-err">Pedido mínimo para delivery: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
+    $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min);
+    $('kSend').textContent = C.loja.aberta ? 'Fazer pedido' : 'Loja fechada agora';
+    renderTroco();
+  }
+  $('kItems').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-km]'), p = e.target.closest('[data-kp]');
+    if (m) { const it = cart[+m.dataset.km]; it.quantidade--; if (it.quantidade < 1) cart.splice(+m.dataset.km, 1); }
+    else if (p) { const it = cart[+p.dataset.kp]; if (it.quantidade < 99) it.quantidade++; }
+    else return;
+    salvarCart(); renderCarrinho();
+  });
+  $('kBairroSel').addEventListener('change', renderCarrinho);
+  $('kTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
+  $('kTroco').addEventListener('input', (e) => { e.target.value = maskPrice(e.target.value); renderTroco(); });
+  $('kSemTroco').addEventListener('change', () => { $('kTroco').disabled = $('kSemTroco').checked; renderTroco(); });
+  $('kPay').addEventListener('change', () => {
+    const f = document.querySelector('input[name=kForma]:checked');
+    $('kTrocoBox').hidden = !f || f.dataset.tipo !== 'dinheiro';
+    renderTroco();
+  });
+  function renderTroco() {
+    const tx = taxaEntrega();
+    const total = subtotal() + (tx || 0);
+    const v = num($('kTroco').value);
+    $('kTrocoMsg').textContent = $('kSemTroco').checked || !v ? '' : v < total ? 'O valor é menor que o total (' + money(total) + ').' : 'Troco: ' + money(v - total) + (tx === null && canal === 'delivery' ? ' (antes da taxa de entrega)' : '');
+  }
+  // localização para entrega por distância
+  let geo = null;
+  $('kGeo').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('kGeoMsg').textContent = 'Este celular não informa a localização.'; return; }
+    $('kGeoMsg').textContent = 'Pegando sua localização…';
+    navigator.geolocation.getCurrentPosition((p) => {
+      geo = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) };
+      $('kGeoMsg').textContent = 'Localização pronta. A taxa aparece quando você enviar o pedido.';
+      $('kGeo').textContent = 'Localização pronta ✓';
+    }, () => { $('kGeoMsg').textContent = 'Não foi possível pegar a localização. Permita o acesso à localização e tente de novo.'; }, { enableHighAccuracy: true, timeout: 20000 });
+  });
+
+  $('kForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = (m, el) => { $('kErr').textContent = m; if (el) el.focus(); };
+    err('');
+    if (!cart.length) return err('Seu carrinho está vazio.');
+    const nome = $('kNome').value.trim(), tel = digits($('kTel').value);
+    if (!nome) return err('Informe seu nome.', $('kNome'));
+    if (canal === 'loja' && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
+    if (canal === 'delivery' && tel.length < 10) return err('Informe seu WhatsApp com DDD.', $('kTel'));
+    if (tel && tel.length < 10) return err('WhatsApp incompleto: informe com DDD.', $('kTel'));
+    const ent = C.entrega || {};
+    let bairro = $('kBairroTxt').value.trim();
+    if (canal === 'delivery') {
+      if (ent.por === 'bairro') {
+        const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
+        if (!b) return err('Escolha o bairro.', $('kBairroSel'));
+        bairro = b.bairro;
+      }
+      if (!$('kRua').value.trim()) return err('Informe a rua.', $('kRua'));
+      if (!$('kNum').value.trim()) return err('Informe o número.', $('kNum'));
+      if (!bairro) return err('Informe o bairro.', $('kBairroTxt'));
+      if (ent.por === 'distancia' && !geo) return err('Toque em "Usar minha localização" para calcular a entrega.', $('kGeo'));
+    }
+    const f = document.querySelector('input[name=kForma]:checked');
+    if (!f) return err('Escolha a forma de pagamento.');
+    let pagoCom = null;
+    if (f.dataset.tipo === 'dinheiro' && !$('kSemTroco').checked) {
+      pagoCom = num($('kTroco').value);
+      if (!pagoCom) return err('Informe com quanto vai pagar, ou marque "Não preciso de troco".', $('kTroco'));
+    }
+    const pedido = {
+      loja: slug, canal, mesa: canal === 'loja' ? $('kMesa').value.trim() : undefined,
+      cliente: { nome, telefone: tel || undefined },
+      endereco: canal === 'delivery' ? { rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
+      entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
+      forma_pagamento_id: f.value, pago_com: pagoCom || undefined,
+      observacoes: $('kObs').value.trim() || undefined,
+      itens: cart.map((it) => ({ produto_id: it.produto_id, quantidade: it.quantidade, sem: it.sem, sugestoes: it.sugestoes, escolhas: it.escolhas, observacao: it.observacao }))
+    };
+    $('kSend').disabled = true; $('kSend').textContent = 'Enviando…';
+    let r;
+    try { r = await SB.rpc('criar_pedido', { p_pedido: pedido }); }
+    catch (ex) {
+      err(ex.message);
+      $('kSend').disabled = false; $('kSend').textContent = 'Fazer pedido';
+      // item que saiu do cardápio: recarrega para o cliente ver o que mudou
+      if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
+      return;
+    }
+    store.set(ME_KEY, { nome, tel: $('kTel').value, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
+    cart = []; salvarCart();
+    fechar('kSheet');
+    mostrarFeito(r, f.dataset.tipo);
+  });
+
+  // ---------- pedido feito ----------
+  function mostrarFeito(r, tipo) {
+    $('dTitle').textContent = 'Pedido nº ' + r.numero + ' registrado';
+    $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${Number(r.taxa_entrega) ? ' (entrega ' + money(r.taxa_entrega) + ')' : ''}${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
+    $('dWa').href = 'https://wa.me/' + r.whatsapp + '?text=' + encodeURIComponent(r.texto_whatsapp);
+    const pix = tipo === 'pix' && C.pix ? brcode(C.pix, Number(r.total)) : '';
+    $('dPix').hidden = !pix;
+    if (pix) { $('dPixCode').value = pix; $('dPixQr').innerHTML = QR.svg(pix, { label: 'QR Code Pix' }); }
+    abrir('dSheet');
+  }
+  $('dPixCopy').addEventListener('click', () => {
+    const v = $('dPixCode').value;
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Código Pix copiado'), () => { $('dPixCode').select(); toast('Selecione e copie o código'); });
+  });
+  $('dNew').addEventListener('click', () => { fechar('dSheet'); window.scrollTo(0, 0); });
+
+  // ---------- Pix copia e cola (BR Code estático com valor) ----------
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 .\-]/g, '').toUpperCase().trim();
+  function chavePix(p) {
+    const c = String(p.chave || '').trim();
+    if (p.tipo === 'telefone') { const d = digits(c); return '+' + (d.length <= 11 ? '55' + d : d); }
+    if (p.tipo === 'cpf' || p.tipo === 'cnpj') return digits(c);
+    if (p.tipo === 'email') return c.toLowerCase();
+    return c;
+  }
+  function crc16(s) {
+    let c = 0xffff;
+    for (const b of new TextEncoder().encode(s)) {
+      c ^= b << 8;
+      for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff;
+    }
+    return c.toString(16).toUpperCase().padStart(4, '0');
+  }
+  function brcode(pix, valor) {
+    const f = (id, v) => id + String(v.length).padStart(2, '0') + v;
+    const nome = semAcento(pix.nome).slice(0, 25) || 'LOJA';
+    const cidade = semAcento(pix.cidade).slice(0, 15) || 'BRASIL';
+    const s = f('00', '01') + f('26', f('00', 'br.gov.bcb.pix') + f('01', chavePix(pix))) + f('52', '0000') + f('53', '986') +
+      f('54', valor.toFixed(2)) + f('58', 'BR') + f('59', nome) + f('60', cidade) + f('62', f('05', '***')) + '6304';
+    return s + crc16(s);
+  }
+  window.__brcode = brcode; // usado nos testes
+
+  iniciar();
+})();

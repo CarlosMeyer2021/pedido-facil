@@ -4,7 +4,7 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 
 ## O que já tem
 
-**Portal do lojista** (`index.html`), com menu lateral à esquerda, nesta ordem: Dados da loja, Clientes, Grupos, Categorias, Produtos, Sugestões, Tabelas de preço, Planilha. Grupos, categorias e produtos têm chave de ativo/inativo: desativado some do cardápio do cliente.
+**Portal do lojista** (`index.html`), com login e menu lateral à esquerda, nesta ordem: Pedidos, Dados da loja, Formas de pagamento, Clientes, Grupos, Categorias, Produtos, Sugestões, Tabelas de preço, Planilha. Grupos, categorias e produtos têm chave de ativo/inativo: desativado some do cardápio do cliente.
 
 - **Grupos**: o que o cliente vê primeiro no cardápio (nome, descrição, foto, ordem, ativo).
 - **Categorias**: ficam dentro de um grupo (nome, grupo, ordem, ativa). Categoria ou grupo inativo esconde os produtos deles.
@@ -19,13 +19,36 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 - **Sem preço não aparece**: produto sem preço na tabela (para aquele canal) não aparece para o cliente, mesmo ativo. Opção de combo com preço promocional aparece; itens de sugestão usam o preço da sugestão.
 - **Planilha** (item próprio no menu): baixar modelo, importar e exportar em Excel (.xlsx); a importação também aceita CSV. Colunas: codigo, nome, descricao, grupo, categoria, preco_loja, preco_delivery, ficha_tecnica (itens separados por `|`; `*` no fim = cliente não pode tirar), ativo, destaque, vende_loja, vende_delivery. Código em branco cria produto novo com código gerado; código existente atualiza. Antes de gravar, mostra o resumo e as linhas com erro. Só produtos comuns. O .xlsx é lido e gravado por `xlsx.js`, sem bibliotecas externas.
 - **Tabelas de preço**: uma ou mais tabelas (por loja ou região); cada produto tem preço loja e preço delivery (delivery em branco usa o preço loja).
-- **Clientes**: ficha com telefone, nome e endereço; busca pelo telefone.
-- **Dados da loja**: uma ou mais lojas. Cada loja tem código (escolhido pelo lojista, sem repetir), nome fantasia (o que o cliente vê), nome oficial (razão social), CNPJ opcional com validação, WhatsApp que recebe os pedidos, endereço, horário, logo e a tabela de preço que usa.
+- **Clientes**: ficha com telefone, nome e endereço; busca pelo telefone. Quem faz pedido pelo cardápio entra (ou é atualizado) sozinho, pelo telefone.
+- **Dados da loja**: as lojas liberadas por licença (loja nova vem do Pedido Fácil; o lojista digita a licença em "Ativar loja"). Cada loja tem código, nome fantasia, razão social, CNPJ, WhatsApp que recebe os pedidos, endereço, logo, tabela de preço, atendimento (mesa e/ou delivery, "fechar agora"), link do cardápio com os dois QR Codes (delivery e mesa) para copiar ou baixar, horários da semana (vários por dia, passando da meia-noite), Pix (chave, nome e cidade), formas de pagamento aceitas marcando loja e/ou delivery, e entrega por bairro (taxa por bairro) ou por distância (faixas "até X km", com a localização da loja), com pedido mínimo opcional.
+- **Formas de pagamento**: as padrão (Pix, Dinheiro, Cartão de crédito, Cartão de débito, Vale-refeição) e as que o lojista cria; cada criada pode ser desativada ou excluída.
+- **Pedidos**: pedidos do dia por loja e situação, com totais (delivery, mesa, ticket médio); abrir o pedido mostra o texto que foi para o WhatsApp e muda a situação (novo, confirmado, em preparo, pronto, saiu para entrega, concluído, cancelado). Atualiza sozinho a cada 30 segundos.
+
+**Cardápio do cliente (PWA)** (`cardapio.html`), aberto pelo link ou QR Code da loja: `/c/<link-da-loja>?canal=delivery` ou `?canal=loja` (mesa).
+
+- Grupos e categorias no topo, destaques e combos, foto e descrição.
+- Produto: tirar ingredientes, sugestões, quantidade e observação. Combo: escolhe as opções de cada etapa (mínimo e máximo) e pode tirar ingredientes de cada opção.
+- Carrinho com subtotal, taxa de entrega (bairro escolhido ou distância, calculada ao enviar) e pedido mínimo.
+- Mesa: nome e número da mesa. Delivery: nome, WhatsApp e endereço. O navegador lembra os dados do cliente para o próximo pedido.
+- Pagamento com as formas que a loja aceita naquele canal. Dinheiro: o cliente diz com quanto paga e vê o troco. Pix: depois de fazer o pedido, aparecem o QR Code e o copia e cola com o valor.
+- Loja fechada: mostra os horários da semana e não deixa enviar. Loja sem licença ou com mensalidade vencida: "Cardápio indisponível".
+- O pedido é gravado no banco (que confere tudo e calcula os preços) e o botão "Enviar pedido pelo WhatsApp" abre a conversa com a loja, com MESA ou DELIVERY no topo.
 
 **Administração**: fica no repositório separado `pedido-facil-admin`.
 
-Por enquanto os dados ficam no navegador (localStorage). O Supabase entra depois.
+## Banco (Supabase)
+
+Scripts em `supabase/` (ver `supabase/README.md`). Arquivos do site que conversam com o banco:
+
+- `config.js`: endereço do projeto e chave **pública** (publishable). Nunca coloque a chave secreta aqui.
+- `sb.js`: conexão com o Supabase (login, tabelas, funções, fotos), sem biblioteca externa. O mesmo arquivo está na administração.
+- `dados.js`: carrega os cadastros da conta e grava só o que mudou a cada alteração. Fotos e logos vão para o Storage (pasta `imagens/<conta>/`).
+- `qr.js`: gerador de QR Code (link do cardápio e Pix), sem biblioteca externa.
+
+Acesso do lojista: ele cria a conta com e-mail e senha ("Criar minha conta"), confirma o e-mail, entra e digita a licença. Sem licença ativada não entra; conta bloqueada vê o aviso; loja parada por pagamento aparece num aviso vermelho no topo.
+
+Configuração no Supabase (Authentication > URL Configuration): **Site URL** = endereço do portal na Vercel, e em **Redirect URLs** o endereço do portal e o da administração. Sem isso, os links de confirmação de e-mail e de "Esqueci minha senha" voltam para o endereço errado.
 
 ## Rodar
 
-Não precisa de build: é HTML, CSS e JavaScript puro. Abra o `index.html` ou publique na Vercel como site estático.
+Não precisa de build: é HTML, CSS e JavaScript puro, publicado na Vercel como site estático (framework "Other"). O `vercel.json` faz o endereço `/c/<link-da-loja>` abrir o cardápio.

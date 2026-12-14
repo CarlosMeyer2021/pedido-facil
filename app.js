@@ -1,11 +1,5 @@
-// Pedido Fácil — portal do lojista (versão sem banco: dados no navegador via localStorage)
+// Pedido Fácil — portal do lojista. Login, licença e todos os cadastros no banco (Supabase); ver dados.js
 (function () {
-  const KEY = 'pedidoFacil.v1';
-  // categorias padrão, usadas só na primeira vez; depois o lojista cadastra as dele
-  const DEFAULT_CATS = [['carne', 'Hambúrguer de carne'], ['frango', 'Hambúrguer de frango'], ['acomp', 'Acompanhamentos'], ['bebida', 'Bebidas'], ['doce', 'Sobremesas']];
-  // sugestões que vinham fixas; viram as duas primeiras sugestões cadastradas
-  const DEFAULT_SUGS = [['Carne dupla', 9], ['Virar combo: batata + refri', 15.9]];
-
   // ---------- utilidades ----------
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -82,93 +76,29 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
   }
 
-  // ---------- dados ----------
-  function load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(KEY));
-      if (d && Array.isArray(d.products)) return d;
-    } catch (e) { /* sem storage */ }
-    return { nextId: 1, nextCode: 1, orderNo: 1, products: [] };
-  }
-  // atualiza dados salvos por versões anteriores do portal
-  function migrate(d) {
-    d.nextId = d.nextId || 1;
-    d.nextCode = d.nextCode || 1;
-    d.orderNo = d.orderNo || 1;
-    d.customers = d.customers || [];
-    d.stores = d.stores || [];
-    if (!Array.isArray(d.categories)) {
-      // categorias que vinham fixas no código viram categorias cadastradas
-      const map = {};
-      d.categories = DEFAULT_CATS.map(([slug, name]) => { const id = d.nextId++; map[slug] = id; return { id, name }; });
-      d.products.forEach((p) => { if (map[p.cat]) p.cat = map[p.cat]; });
+  // ---------- dados (banco) ----------
+  // cópia na memória do que está no banco; persist() manda as alterações (dados.js)
+  let db = { orderNo: 1, groups: [], categories: [], products: [], suggestions: [], tables: [], customers: [], stores: [], formas: [], activeTable: null };
+  let conta = null;   // { id, nome, papel }
+  function aviso(st, e) {
+    const el = $('saveState');
+    el.classList.toggle('erro', st === 'erro');
+    el.textContent = st === 'salvando' ? 'Salvando…' : st === 'salvo' ? 'Tudo salvo' : 'Não salvou';
+    if (st === 'erro') {
+      toast((e && e.message ? e.message : 'Não foi possível salvar.') + ' A tela foi recarregada com o que está no banco.', true);
+      recarregar();
     }
-    if (!Array.isArray(d.groups)) {
-      // categorias que já existiam ganham um grupo: hambúrgueres vão para "Lanches", as outras viram grupo com o mesmo nome
-      d.groups = [];
-      const byName = {};
-      d.categories.forEach((c) => {
-        const gname = /hamb|lanche|burg/i.test(c.name) ? 'Lanches' : c.name;
-        if (!byName[gname]) { byName[gname] = { id: d.nextId++, name: gname, desc: '', photo: '', active: true }; d.groups.push(byName[gname]); }
-        c.group = byName[gname].id;
-      });
-    }
-    if (!Array.isArray(d.suggestions)) {
-      d.suggestions = DEFAULT_SUGS.map(([name, price]) => ({ id: d.nextId++, name, price, active: true }));
-      const ids = d.suggestions.map((s) => s.id);
-      d.products.forEach((p) => { p.sugs = p.type === 'comum' && p.ups !== false ? ids.slice() : []; delete p.ups; });
-    }
-    (d.suggestions || []).forEach((s) => { s.items = s.items || []; });
-    d.products.forEach((p) => {
-      p.sugs = p.sugs || [];
-      (p.steps || []).forEach((s) => { if (s.min === undefined) s.min = 1; if (s.max === undefined) s.max = 1; });
-    });
-    d.categories.forEach((c) => { if (c.active === undefined) c.active = true; });
-    d.products.forEach((p) => { if (p.active === undefined) p.active = true; });
-    d.stores.forEach((s) => { if (s.active === undefined) s.active = true; });
-    if (!Array.isArray(d.tables)) {
-      const flat = {};
-      Object.keys(d.prices || {}).forEach((k) => { if (/^\d+$/.test(k)) flat[k] = num(d.prices[k]); });
-      d.tables = [{ id: d.nextId++, name: 'Tabela principal', prices: flat }];
-    }
-    delete d.prices;
-    d.products.forEach((p) => {
-      p.type = p.type || 'comum';
-      p.name = upper(p.name);
-      p.ings = p.ings || [];
-      p.steps = p.steps || [];
-      if (!p.code) p.code = fmtCode(d.nextCode++);
-      if (p.price !== undefined) {
-        if (num(p.price) && !d.tables[0].prices[p.code]) d.tables[0].prices[p.code] = num(p.price);
-        delete p.price;
-      }
-    });
-    // combos antigos (lista simples de itens) viram produtos do tipo combo, uma etapa por item
-    (d.combos || []).forEach((c) => {
-      d.products.push({
-        id: c.id || d.nextId++, type: 'combo', code: c.code || fmtCode(d.nextCode++), name: upper(c.name), desc: c.desc || '', cat: 'combo',
-        feat: !!c.feat, sugs: [], photo: '', ings: [],
-        steps: (c.items || []).map((it, i) => ({ title: 'Etapa ' + (i + 1), options: [{ code: it.code, promo: !!it.promo, price: it.price || '' }] }))
-      });
-    });
-    delete d.combos;
-    d.tables.forEach((t) => { t.prices = t.prices || {}; t.delivery = t.delivery || {}; });
-    if (!d.tables.some((t) => t.id === d.activeTable)) d.activeTable = d.tables[0].id;
-    // dados da empresa (versão anterior) viram a primeira loja
-    if (d.company) {
-      const c = d.company;
-      if (c.name || c.phone || c.cnpj) d.stores.push({ id: d.nextId++, code: '', fantasy: c.name || '', legal: c.legal || '', cnpj: c.cnpj || '', phone: c.phone || '', street: c.street || '', num: c.num || '', hood: c.hood || '', city: c.city || '', hours: c.hours || '', logo: c.logo || '', table: d.tables[0].id });
-      delete d.company;
-    }
-    delete d.store;
-    return d;
   }
   function persist() {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch (e) { return false; }
+    if (!conta) return false;
+    PFD.salvar(db, conta.id, aviso).catch(() => {});
+    return true;
   }
-
-  let db = migrate(load());
-  persist();
+  // próximo código livre (0001, 0002…)
+  function nextCodigo() {
+    const max = db.products.reduce((m, p) => (/^\d+$/.test(p.code) ? Math.max(m, +p.code) : m), 0);
+    return fmtCode(max + 1);
+  }
 
   const groupOf = (catId) => { const c = db.categories.find((x) => x.id === catId); return c ? db.groups.find((g) => g.id === c.group) : null; };
   // motivo de o produto não aparecer no cardápio (vazio = aparece)
@@ -243,7 +173,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['lojas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
+  const VIEWS = ['pedidos', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -259,6 +189,9 @@
     if (view === 'sugestoes') { sEditing = null; renderSugs(); }
     if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
     if (view === 'lojas') { lEditing = null; renderLojas(); }
+    if (view === 'formas') renderFormas();
+    if (view === 'pedidos') { pedFiltros(); carregarPedidos(); }
+    vigiarPedidos(view === 'pedidos');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.sidenav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -269,6 +202,7 @@
     if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
     if (main.id === 'view-lojas') { lEditing = null; renderLojas(); }
+    if (main.id === 'view-pedidos') { pedAberto = null; carregarPedidos(true); }
     if (main.id === 'view-grupos') { gEditing = null; renderGroups(); }
     if (main.id === 'view-sugestoes') { sEditing = null; renderSugs(); }
     if (main.id === 'view-categorias') { tEditing = null; renderCats(); }
@@ -398,7 +332,7 @@
   // código sequencial: o lojista não digita, só gera
   $('genCode').addEventListener('click', () => {
     if (form.code) return;
-    form.code = fmtCode(db.nextCode++);
+    form.code = nextCodigo();
     persist();
     $('fCode').value = form.code;
     $('genCode').disabled = true;
@@ -586,13 +520,13 @@
     if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
     if (!form.sellLoja && !form.sellDelivery) return err('Marque onde o produto é vendido: loja, delivery ou os dois. Para tirar de tudo, desative o produto.', $('fLoja'));
     if (form.type === 'comum') {
-      form.cat = +$('fCat').value || null;
+      form.cat = $('fCat').value || null;
       if (!form.cat) return err('Escolha a categoria. Se não tiver nenhuma, cadastre em Categorias.', $('fCat'));
-      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => +x.value);
+      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => x.value);
       form.steps = [];
     } else {
       form.cat = 'combo';
-      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => +x.value);
+      form.sugs = [...document.querySelectorAll('#fSugs input:checked')].map((x) => x.value);
       form.ings = [];
       form.steps.forEach((s, i) => { s.title = s.title.trim() || ['Escolha o lanche', 'Escolha a batata', 'Escolha a bebida'][i] || 'Etapa ' + (i + 1); });
       if (!form.steps.length) return err('Adicione pelo menos uma etapa ao combo.', $('addStep'));
@@ -610,7 +544,7 @@
     if (editing) {
       db.products = db.products.map((p) => (p.id === editing ? { ...form, id: editing } : p));
     } else {
-      editing = db.nextId++;
+      editing = SB.uuid();
       db.products.push({ ...form, id: editing });
     }
     form.id = editing;
@@ -710,7 +644,7 @@
   });
   $('phone').addEventListener('change', (e) => {
     const d = e.target.dataset || {};
-    if (d.up) sim.ups = e.target.checked ? sim.ups.concat([+d.up]) : sim.ups.filter((x) => x !== +d.up);
+    if (d.up) sim.ups = e.target.checked ? sim.ups.concat([d.up]) : sim.ups.filter((x) => x !== d.up);
     if (d.choice !== undefined) {
       const si = +d.choice, oi = +e.target.value;
       if (e.target.type === 'radio') sim.choice[si] = [oi];
@@ -720,7 +654,7 @@
     clearCupom(); renderPhone();
   });
   $('simTable').addEventListener('change', (e) => {
-    const v = e.target.value, id = +v.slice(1);
+    const v = e.target.value, id = v.slice(1);
     if (v[0] === 's') { sim.store = db.stores.find((s) => s.id === id); sim.table = tableById(sim.store.table).id; } else sim.table = id;
     sim.choice = {};
     clearCupom(); renderPhone();
@@ -872,7 +806,7 @@
     if (!v.name) { $('gErr').textContent = 'Informe o nome do grupo.'; $('gName').focus(); return; }
     if (db.groups.some((g) => g.name.toLowerCase() === v.name.toLowerCase() && g.id !== gEditing)) { $('gErr').textContent = 'Já existe um grupo com esse nome.'; return; }
     if (gEditing) db.groups = db.groups.map((g) => (g.id === gEditing ? { ...g, ...v } : g));
-    else { gEditing = db.nextId++; db.groups.push({ ...v, id: gEditing }); }
+    else { gEditing = SB.uuid(); db.groups.push({ ...v, id: gEditing }); }
     if (!persist()) { $('gErr').textContent = 'Não consegui salvar no navegador (foto grande demais?).'; return; }
     fillGroup(db.groups.find((g) => g.id === gEditing)); renderGroups();
     toast('Grupo ' + v.name + ' salvo');
@@ -931,13 +865,13 @@
   });
   $('catForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = { name: $('tName').value.trim(), group: +$('tGroup').value || null, active: $('tActive').checked };
+    const v = { name: $('tName').value.trim(), group: $('tGroup').value || null, active: $('tActive').checked };
     const err = (m, el) => { $('tErr').textContent = m; if (el) el.focus(); };
     if (!v.group) return err('Escolha o grupo. Se não tiver nenhum, cadastre em Grupos.', $('tGroup'));
     if (!v.name) return err('Informe o nome da categoria.', $('tName'));
     if (db.categories.some((c) => c.name.toLowerCase() === v.name.toLowerCase() && c.id !== tEditing)) return err('Já existe uma categoria com esse nome.', $('tName'));
     if (tEditing) db.categories = db.categories.map((c) => (c.id === tEditing ? { ...c, ...v } : c));
-    else { tEditing = db.nextId++; db.categories.push({ ...v, id: tEditing }); }
+    else { tEditing = SB.uuid(); db.categories.push({ ...v, id: tEditing }); }
     persist(); fillCat(db.categories.find((c) => c.id === tEditing)); renderCats();
     toast('Categoria ' + v.name + ' salva');
   });
@@ -1027,7 +961,7 @@
     if (!v.price) return err('Informe o preço.', $('sPrice'));
     if (db.suggestions.some((s) => s.name.toLowerCase() === v.name.toLowerCase() && s.id !== sEditing)) return err('Já existe uma sugestão com esse nome.', $('sName'));
     if (sEditing) db.suggestions = db.suggestions.map((s) => (s.id === sEditing ? { ...s, ...v } : s));
-    else { sEditing = db.nextId++; db.suggestions.push({ ...v, id: sEditing }); }
+    else { sEditing = SB.uuid(); db.suggestions.push({ ...v, id: sEditing }); }
     persist(); fillSug(db.suggestions.find((s) => s.id === sEditing)); renderSugs();
     toast('Sugestão ' + v.name + ' salva');
   });
@@ -1055,7 +989,7 @@
       </tr>`;
     }).join('');
   }
-  $('tableSel').addEventListener('change', (e) => { db.activeTable = +e.target.value; persist(); closeTableForm(); renderPrices(); });
+  $('tableSel').addEventListener('change', (e) => { db.activeTable = e.target.value; persist(); closeTableForm(); renderPrices(); });
   $('priceSearch').addEventListener('input', renderPrices);
   $('priceRows').addEventListener('input', (e) => {
     const code = e.target.dataset.code;
@@ -1101,7 +1035,7 @@
     if (db.tables.some((t) => t.name.toLowerCase() === name.toLowerCase() && !(tableFormMode === 'rename' && t.id === db.activeTable))) { toast('Já existe uma tabela com esse nome', true); return; }
     if (tableFormMode === 'new') {
       const from = $('newTableFrom').value;
-      const t = { id: db.nextId++, name, prices: from ? { ...tableById(+from).prices } : {}, delivery: from ? { ...tableById(+from).delivery } : {} };
+      const t = { id: SB.uuid(), name, prices: from ? { ...tableById(from).prices } : {}, delivery: from ? { ...tableById(from).delivery } : {} };
       db.tables.push(t);
       db.activeTable = t.id;
       toast('Tabela "' + name + '" criada');
@@ -1153,7 +1087,7 @@
     if (e.target.closest('#cliFromSearch')) { kEditing = null; fillCliente(null); $('kPhone').value = maskPhone($('cliSearch').value); mode('clientes', 'form'); $('kName').focus(); return; }
     const b = e.target.closest('button[data-kid]');
     if (!b) return;
-    const k = db.customers.find((x) => x.id === +b.dataset.kid);
+    const k = db.customers.find((x) => x.id === b.dataset.kid);
     kEditing = k.id; fillCliente(k); mode('clientes', 'form');
   });
   $('newCli').addEventListener('click', () => { kEditing = null; fillCliente(null); mode('clientes', 'form'); $('kPhone').focus(); });
@@ -1169,32 +1103,43 @@
     if (digits(v.phone).length < 10) { $('kErr').textContent = 'Informe o telefone com DDD.'; $('kPhone').focus(); return; }
     const dup = db.customers.find((k) => digits(k.phone) === digits(v.phone) && k.id !== kEditing);
     if (dup) { $('kErr').textContent = 'Já existe um cliente com esse telefone: ' + (dup.name || dup.phone) + '.'; return; }
-    if (kEditing) db.customers = db.customers.map((k) => (k.id === kEditing ? { ...v, id: kEditing } : k));
-    else { kEditing = db.nextId++; db.customers.push({ ...v, id: kEditing }); }
+    if (kEditing) db.customers = db.customers.map((k) => (k.id === kEditing ? { ...k, ...v, id: kEditing } : k));
+    else { kEditing = SB.uuid(); db.customers.push({ ...v, id: kEditing }); }
     persist(); fillCliente(db.customers.find((k) => k.id === kEditing)); renderClientes();
     toast('Cliente salvo');
   });
 
   // ================= DADOS DA LOJA =================
+  // Loja nova vem do Pedido Fácil com licença; aqui o lojista edita os dados, horários, Pix, entrega e formas aceitas.
   let lEditing = null;
   let lLogo = '';
-  const LF = { lCode: 'code', lFantasy: 'fantasy', lLegal: 'legal', lCnpj: 'cnpj', lPhone: 'phone', lStreet: 'street', lNum: 'num', lHood: 'hood', lCity: 'city', lHours: 'hours' };
+  let lForm = null;   // cópia da loja em edição
+  const LF = { lCode: 'code', lFantasy: 'fantasy', lLegal: 'legal', lCnpj: 'cnpj', lPhone: 'phone', lStreet: 'street', lNum: 'num', lComp: 'comp', lHood: 'hood', lCity: 'city', lCep: 'cep',
+    lSlug: 'slug', lPixChave: 'pixChave', lPixNome: 'pixNome', lPixCidade: 'pixCidade', lMinimo: 'minimo', lLat: 'lat', lLng: 'lng' };
+  const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const ST_LOJA = { teste: 'Em teste', ativa: 'Ativa', atrasada: 'Pagamento atrasado', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
   onMask('lPhone', maskPhone);
   onMask('lCnpj', maskCnpj);
+  onMask('lMinimo', maskPrice);
+  onMask('lbTaxa', maskPrice);
+  onMask('lfTaxa', maskPrice);
+  onMask('lCep', (v) => digits(v).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2'));
+  onMask('lSlug', (v) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 60));
   $('lCode').addEventListener('input', (e) => { e.target.value = upper(e.target.value).replace(/[^A-Z0-9-]/g, ''); });
+  const cardapioUrl = (slug, canal) => new URL('c/' + slug + '?canal=' + canal, location.href).href;
   function renderBrand() {
     const s = db.stores[0];
-    $('storeName').textContent = !s ? 'Minha loja' : db.stores.length > 1 ? s.fantasy + ' +' + (db.stores.length - 1) : s.fantasy;
-    $('brandLogo').innerHTML = s && s.logo ? `<img src="${s.logo}" alt="">` : 'PF';
+    $('storeName').textContent = !s ? (conta ? conta.nome : 'Minha loja') : db.stores.length > 1 ? s.fantasy + ' +' + (db.stores.length - 1) : s.fantasy;
+    $('brandLogo').innerHTML = s && s.logo ? `<img src="${esc(s.logo)}" alt="">` : 'PF';
   }
   function renderLojas() {
-    if (!db.stores.length) { $('lojaList').innerHTML = '<li class="empty">Nenhuma loja cadastrada. Clique em "+ Nova loja".</li>'; return; }
+    if (!db.stores.length) { $('lojaList').innerHTML = '<li class="empty">Nenhuma loja liberada. Digite abaixo a licença que você recebeu do Pedido Fácil.</li>'; return; }
     $('lojaList').innerHTML = db.stores.map((s) => `
       <li class="pitem">
-        ${s.logo ? `<img class="thumb" src="${s.logo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
+        ${s.logo ? `<img class="thumb" src="${esc(s.logo)}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-lid="${s.id}">
-          <strong>${s.code ? esc(s.code) + ' · ' : '<b class="price-missing">sem código</b> · '}${esc(s.fantasy)}</strong>
-          <span>${esc(s.legal || 'Nome oficial não informado')}${s.cnpj ? ' · CNPJ ' + esc(s.cnpj) : ''}<br>${esc(s.phone || 'sem WhatsApp')} · Tabela: ${esc(tableById(s.table).name)}</span>
+          <strong>${esc(s.code)} · ${esc(s.fantasy)}${s.closedNow ? ' <span class="badge off">Fechada agora</span>' : ''}${s.situacao && s.situacao !== 'ativa' ? ' <span class="badge ch">' + esc(ST_LOJA[s.situacao] || s.situacao) + '</span>' : ''}</strong>
+          <span>${esc(s.legal || 'Nome oficial não informado')}${s.cnpj ? ' · CNPJ ' + esc(s.cnpj) : ''}<br>${esc(s.phone || 'sem WhatsApp')} · Tabela: ${esc(s.table ? tableById(s.table).name : 'nenhuma')}${!s.table ? ' <b class="price-missing">(sem tabela, o cardápio não abre)</b>' : ''}</span>
         </button>
       </li>`).join('');
   }
@@ -1205,21 +1150,158 @@
     $('lLogoHint').hidden = !!src;
     $('lLogoDel').hidden = !src;
   }
+  // horários: lista de intervalos { dia, abre, fecha }
+  function renderHours() {
+    $('lHoursBox').innerHTML = DIAS.map((nome, d) => {
+      const ints = lForm.hours.map((h, i) => ({ ...h, i })).filter((h) => +h.dia === d);
+      return `<div class="hrow"><strong>${nome}</strong>${ints.length ? ints.map((h) => `
+        <span class="hint-int"><label class="sr-only" for="ha${h.i}">${nome}: abre</label><input type="time" id="ha${h.i}" data-hab="${h.i}" value="${h.abre}"> às
+        <label class="sr-only" for="hf${h.i}">${nome}: fecha</label><input type="time" id="hf${h.i}" data-hfe="${h.i}" value="${h.fecha}">
+        <button type="button" class="x" data-hdel="${h.i}" aria-label="Tirar horário de ${nome}">${xSvg}</button></span>`).join('') : '<span class="hint">Fechado</span>'}
+        <button type="button" class="linkish small" data-hadd="${d}">+ horário</button>
+        ${d > 0 && ints.length ? '' : ''}</div>`;
+    }).join('') + '<button type="button" class="linkish small" id="hCopy">Copiar os horários de segunda para todos os dias</button>';
+  }
+  $('lHoursBox').addEventListener('click', (e) => {
+    const add = e.target.closest('[data-hadd]');
+    if (add) { lForm.hours.push({ dia: +add.dataset.hadd, abre: '18:00', fecha: '23:00' }); renderHours(); return; }
+    const del = e.target.closest('[data-hdel]');
+    if (del) { lForm.hours.splice(+del.dataset.hdel, 1); renderHours(); return; }
+    if (e.target.id === 'hCopy') {
+      const seg = lForm.hours.filter((h) => +h.dia === 1);
+      if (!seg.length) { toast('Cadastre primeiro o horário de segunda', true); return; }
+      lForm.hours = [];
+      for (let d = 0; d < 7; d++) seg.forEach((h) => lForm.hours.push({ dia: d, abre: h.abre, fecha: h.fecha }));
+      renderHours(); toast('Horário de segunda copiado para todos os dias');
+    }
+  });
+  $('lHoursBox').addEventListener('change', (e) => {
+    const a = e.target.dataset.hab, f = e.target.dataset.hfe;
+    if (a !== undefined) lForm.hours[+a].abre = e.target.value;
+    if (f !== undefined) lForm.hours[+f].fecha = e.target.value;
+  });
+  // formas de pagamento aceitas nesta loja
+  function renderFormasLoja() {
+    const ativas = db.formas.filter((f) => f.active !== false);
+    $('lFormas').innerHTML = '<span class="head">Forma</span><span class="head">Na loja</span><span class="head">Delivery</span>' + ativas.map((f) => {
+      const v = lForm.formas[f.id] || {};
+      return `<span>${esc(f.name)}</span>
+        <label><input type="checkbox" data-fl="${f.id}" ${v.loja ? 'checked' : ''}><span class="sr-only">${esc(f.name)} na loja</span></label>
+        <label><input type="checkbox" data-fd="${f.id}" ${v.delivery ? 'checked' : ''}><span class="sr-only">${esc(f.name)} no delivery</span></label>`;
+    }).join('');
+  }
+  $('lFormas').addEventListener('change', (e) => {
+    const id = e.target.dataset.fl || e.target.dataset.fd;
+    if (!id) return;
+    const v = lForm.formas[id] || (lForm.formas[id] = { loja: false, delivery: false });
+    if (e.target.dataset.fl) v.loja = e.target.checked; else v.delivery = e.target.checked;
+  });
+  // entrega
+  function renderEntrega() {
+    const porDist = $('lEntregaPor').value === 'distancia';
+    $('lBairrosBox').hidden = porDist;
+    $('lFaixasBox').hidden = !porDist;
+    $('lBairros').innerHTML = lForm.bairros.length ? lForm.bairros.map((b, i) => `
+      <li class="citem"><span class="cname"><strong>${esc(b.bairro)}</strong>${b.cidade ? '<small>' + esc(b.cidade) + '</small>' : ''}</span>
+        <label class="mini-toggle"><input type="checkbox" data-bat="${i}" ${b.ativo !== false ? 'checked' : ''}> atende</label>
+        <input class="promo" data-btx="${i}" inputmode="numeric" value="${esc(b.taxa)}" aria-label="Taxa de entrega para ${esc(b.bairro)}">
+        <button type="button" class="x" data-bdel="${i}" aria-label="Tirar bairro ${esc(b.bairro)}">${xSvg}</button></li>`).join('')
+      : '<li class="empty">Nenhum bairro cadastrado. Sem bairro, o cliente não consegue pedir delivery.</li>';
+    $('lFaixas').innerHTML = lForm.faixas.length ? lForm.faixas.map((f, i) => `
+      <li class="citem"><span class="cname"><strong>Até ${esc(f.km)} km</strong></span>
+        <input class="promo" data-ftx="${i}" inputmode="numeric" value="${esc(f.taxa)}" aria-label="Taxa até ${esc(f.km)} km">
+        <button type="button" class="x" data-fdel="${i}" aria-label="Tirar faixa até ${esc(f.km)} km">${xSvg}</button></li>`).join('')
+      : '<li class="empty">Nenhuma faixa cadastrada. Sem faixa, o cliente não consegue pedir delivery.</li>';
+  }
+  $('lEntregaPor').addEventListener('change', renderEntrega);
+  $('lbAdd').addEventListener('click', () => {
+    const bairro = $('lbNome').value.trim();
+    if (!bairro) { toast('Digite o nome do bairro', true); $('lbNome').focus(); return; }
+    if (lForm.bairros.some((b) => b.bairro.toLowerCase() === bairro.toLowerCase() && (b.cidade || '').toLowerCase() === $('lbCidade').value.trim().toLowerCase())) { toast('Esse bairro já está na lista', true); return; }
+    lForm.bairros.push({ bairro, cidade: $('lbCidade').value.trim(), taxa: $('lbTaxa').value || '0,00', ativo: true });
+    lForm.bairros.sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'));
+    $('lbNome').value = ''; $('lbTaxa').value = '';
+    renderEntrega(); $('lbNome').focus();
+  });
+  $('lfAdd').addEventListener('click', () => {
+    const km = num($('lfKm').value);
+    if (!km) { toast('Digite até quantos km', true); $('lfKm').focus(); return; }
+    if (lForm.faixas.some((f) => num(f.km) === km)) { toast('Já existe faixa até ' + km + ' km', true); return; }
+    lForm.faixas.push({ km: String(km).replace('.', ','), taxa: $('lfTaxa').value || '0,00' });
+    lForm.faixas.sort((a, b) => num(a.km) - num(b.km));
+    $('lfKm').value = ''; $('lfTaxa').value = '';
+    renderEntrega(); $('lfKm').focus();
+  });
+  [['lbNome', 'lbAdd'], ['lbCidade', 'lbAdd'], ['lbTaxa', 'lbAdd'], ['lfKm', 'lfAdd'], ['lfTaxa', 'lfAdd']].forEach(([i, b]) => $(i).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(b).click(); } }));
+  ['lBairros', 'lFaixas'].forEach((box) => {
+    $(box).addEventListener('input', (e) => {
+      const d = e.target.dataset;
+      if (d.btx !== undefined) { e.target.value = maskPrice(e.target.value); lForm.bairros[+d.btx].taxa = e.target.value; }
+      if (d.ftx !== undefined) { e.target.value = maskPrice(e.target.value); lForm.faixas[+d.ftx].taxa = e.target.value; }
+    });
+    $(box).addEventListener('change', (e) => { if (e.target.dataset.bat !== undefined) lForm.bairros[+e.target.dataset.bat].ativo = e.target.checked; });
+    $(box).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bdel]'); if (b) { lForm.bairros.splice(+b.dataset.bdel, 1); renderEntrega(); }
+      const f = e.target.closest('[data-fdel]'); if (f) { lForm.faixas.splice(+f.dataset.fdel, 1); renderEntrega(); }
+    });
+  });
+  $('lGeo').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast('Este navegador não informa a localização', true); return; }
+    navigator.geolocation.getCurrentPosition((p) => {
+      $('lLat').value = p.coords.latitude.toFixed(6); $('lLng').value = p.coords.longitude.toFixed(6);
+      toast('Localização preenchida. Use isto estando na loja.');
+    }, () => toast('Não foi possível pegar a localização. Permita o acesso ou digite a latitude e longitude.', true), { enableHighAccuracy: true, timeout: 15000 });
+  });
+  // QR Codes do cardápio
+  function renderQr() {
+    const slug = lForm.slug;
+    const ok = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(slug || '');
+    ['del', 'loja'].forEach((k) => {
+      const url = ok ? cardapioUrl(slug, k === 'del' ? 'delivery' : 'loja') : '';
+      $(k === 'del' ? 'urlDel' : 'urlLoja').textContent = url || 'Link inválido';
+      $(k === 'del' ? 'qrDel' : 'qrLoja').innerHTML = url ? QR.svg(url, { label: 'QR Code ' + (k === 'del' ? 'delivery' : 'da mesa') }) : '';
+    });
+    const salvo = db.stores.find((s) => s.id === lEditing);
+    $('qrNote').textContent = salvo && salvo.slug !== slug ? 'O link mudou: salve a loja para os QR Codes valerem.' :
+      (!lForm.atendeLoja ? 'A loja não recebe pedidos na mesa: o QR da mesa mostra o aviso.' : '') + (!lForm.fazDelivery ? ' A loja não faz delivery: o QR de delivery mostra o aviso.' : '');
+  }
+  $('lSlug').addEventListener('input', () => { lForm.slug = $('lSlug').value; renderQr(); });
+  $('lLinkBox').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-copy]'), g = e.target.closest('[data-png]');
+    const k = (c || g || {}).dataset;
+    if (!k) return;
+    const canal = (k.copy || k.png) === 'del' ? 'delivery' : 'loja';
+    const url = cardapioUrl(lForm.slug, canal);
+    if (c) { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copiado'), () => toast(url)); return; }
+    const cv = QR.canvas(url, 900, { titulo: canal === 'delivery' ? 'Peça pelo delivery' : 'Faça seu pedido pela mesa', rodape: lForm.fantasy || '' });
+    const a = document.createElement('a');
+    a.download = 'qrcode-' + lForm.slug + '-' + (canal === 'delivery' ? 'delivery' : 'mesa') + '.png';
+    a.href = cv.toDataURL('image/png');
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  ['lAtLoja', 'lAtDel'].forEach((id) => $(id).addEventListener('change', () => { lForm.atendeLoja = $('lAtLoja').checked; lForm.fazDelivery = $('lAtDel').checked; renderQr(); }));
+
   function fillLoja(s) {
-    Object.keys(LF).forEach((id) => { $(id).value = s ? s[LF[id]] || '' : ''; });
-    $('lTable').innerHTML = db.tables.map((t) => `<option value="${t.id}" ${(s ? s.table : db.activeTable) === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
-    setLLogo(s ? s.logo : '');
-    $('lojaFormTitle').textContent = lEditing ? 'Editar loja' : 'Cadastrar loja';
-    $('lDel').hidden = !lEditing;
+    lForm = JSON.parse(JSON.stringify(s));
+    lForm.hours = lForm.hours || []; lForm.bairros = lForm.bairros || []; lForm.faixas = lForm.faixas || []; lForm.formas = lForm.formas || {};
+    Object.keys(LF).forEach((id) => { $(id).value = lForm[LF[id]] || ''; });
+    $('lTable').innerHTML = (lForm.table ? '' : '<option value="">Escolha a tabela</option>') + db.tables.map((t) => `<option value="${t.id}" ${lForm.table === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+    $('lPixTipo').value = lForm.pixTipo || '';
+    $('lEntregaPor').value = lForm.entregaPor || 'bairro';
+    $('lAtLoja').checked = lForm.atendeLoja !== false;
+    $('lAtDel').checked = lForm.fazDelivery !== false;
+    $('lClosed').checked = !!lForm.closedNow;
+    setLLogo(lForm.logo);
+    $('lojaFormTitle').textContent = 'Loja ' + lForm.code + (lForm.situacao && lForm.situacao !== 'ativa' ? ' · ' + (ST_LOJA[lForm.situacao] || lForm.situacao) : '');
     $('lErr').textContent = '';
+    renderHours(); renderFormasLoja(); renderEntrega(); renderQr();
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
     if (!b) return;
-    const s = db.stores.find((x) => x.id === +b.dataset.lid);
+    const s = db.stores.find((x) => x.id === b.dataset.lid);
     lEditing = s.id; fillLoja(s); mode('lojas', 'form');
   });
-  $('newLoja').addEventListener('click', () => { lEditing = null; fillLoja(null); mode('lojas', 'form'); $('lCode').focus(); });
   $('lLogoInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -1227,19 +1309,34 @@
     e.target.value = '';
   });
   $('lLogoDel').addEventListener('click', () => setLLogo(''));
-  $('lDel').addEventListener('click', () => {
-    if (!lEditing) return;
-    const s = db.stores.find((x) => x.id === lEditing);
-    if (!window.confirm('Excluir a loja ' + (s.code || s.fantasy) + '?')) return;
-    db.stores = db.stores.filter((x) => x.id !== lEditing);
-    lEditing = null; persist(); renderBrand(); renderLojas(); mode('lojas', 'list'); toast('Loja excluída');
+  // ativar outra loja com licença
+  async function ativarLicenca(lic, errEl) {
+    try {
+      const [r] = await SB.rpc('ativar_licenca', { p_licenca: lic });
+      return r;
+    } catch (ex) { errEl(ex.message); return null; }
+  }
+  $('licMoreBtn').addEventListener('click', async () => {
+    const lic = $('licMore').value.trim();
+    if (!lic) { toast('Digite a licença', true); $('licMore').focus(); return; }
+    const r = await ativarLicenca(lic, (m) => toast(m, true));
+    if (!r) return;
+    $('licMore').value = '';
+    toast('Loja ' + r.nome_fantasia + ' liberada');
+    await recarregar();
+    show('lojas');
   });
   $('lojaForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = {};
-    Object.keys(LF).forEach((id) => { v[LF[id]] = $(id).value.trim(); });
-    v.table = +$('lTable').value;
-    v.logo = lLogo;
+    Object.keys(LF).forEach((id) => { lForm[LF[id]] = $(id).value.trim(); });
+    lForm.table = $('lTable').value || null;
+    lForm.logo = lLogo;
+    lForm.pixTipo = $('lPixTipo').value;
+    lForm.entregaPor = $('lEntregaPor').value;
+    lForm.atendeLoja = $('lAtLoja').checked;
+    lForm.fazDelivery = $('lAtDel').checked;
+    lForm.closedNow = $('lClosed').checked;
+    const v = lForm;
     const err = (m, el) => { $('lErr').textContent = m; if (el) el.focus(); };
     if (!v.code) return err('Informe o código da loja.', $('lCode'));
     const dup = db.stores.find((s) => s.code === v.code && s.id !== lEditing);
@@ -1248,13 +1345,131 @@
     if (!v.legal) return err('Informe o nome oficial (razão social).', $('lLegal'));
     if (v.cnpj && !cnpjValido(v.cnpj)) return err('CNPJ inválido. Confira ou deixe em branco.', $('lCnpj'));
     if (digits(v.phone).length < 10) return err('Informe o WhatsApp que recebe os pedidos.', $('lPhone'));
-    if (lEditing) db.stores = db.stores.map((s) => (s.id === lEditing ? { ...v, id: lEditing } : s));
-    else { lEditing = db.nextId++; db.stores.push({ ...v, id: lEditing }); }
-    const ok = persist();
-    if (!ok) return err('Não consegui salvar no navegador (logo grande demais?).');
+    if (!/^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(v.slug)) return err('O link precisa ter de 3 a 60 letras minúsculas, números ou hífen, sem hífen no começo ou no fim.', $('lSlug'));
+    if (db.stores.some((s) => s.slug === v.slug && s.id !== lEditing)) return err('Outra loja sua já usa esse link.', $('lSlug'));
+    if (!v.table) return err('Escolha a tabela de preço da loja. Sem tabela, o cardápio não abre.', $('lTable'));
+    const hBad = v.hours.find((h) => !h.abre || !h.fecha);
+    if (hBad) return err('Preencha a hora de abrir e de fechar de ' + DIAS[hBad.dia] + '.');
+    if (v.pixChave && !v.pixTipo) return err('Escolha o tipo da chave Pix.', $('lPixTipo'));
+    if (v.pixChave && (!v.pixNome || !v.pixCidade)) return err('Para o QR Code do Pix, informe o nome de quem recebe e a cidade.', v.pixNome ? $('lPixCidade') : $('lPixNome'));
+    const aceitaPix = db.formas.some((f) => f.tipo === 'pix' && f.active !== false && v.formas[f.id] && (v.formas[f.id].loja || v.formas[f.id].delivery));
+    if (aceitaPix && !v.pixChave) return err('A loja aceita Pix: preencha a chave Pix.', $('lPixChave'));
+    if ((v.lat === '') !== (v.lng === '') || (v.lat !== '' && (Math.abs(num(v.lat)) > 90 || Math.abs(num(v.lng)) > 180))) return err('Latitude e longitude inválidas.', $('lLat'));
+    if (v.lat !== '') { v.lat = String(v.lat).replace(',', '.'); v.lng = String(v.lng).replace(',', '.'); }
+    if (v.fazDelivery && v.entregaPor === 'distancia' && v.lat === '') return err('Entrega por distância: informe a localização da loja.', $('lLat'));
+    db.stores = db.stores.map((s) => (s.id === lEditing ? JSON.parse(JSON.stringify(v)) : s));
+    persist();
     renderBrand(); renderLojas(); fillLoja(db.stores.find((s) => s.id === lEditing));
     toast('Loja ' + v.code + ' salva');
   });
+
+  // ================= FORMAS DE PAGAMENTO =================
+  const TIPO_FP = { pix: 'Pix', dinheiro: 'Dinheiro', credito: 'Crédito', debito: 'Débito', vale: 'Vale', outro: 'Outro' };
+  function renderFormas() {
+    $('fpList').innerHTML = db.formas.map((f) => {
+      const usa = db.stores.filter((s) => s.formas[f.id] && (s.formas[f.id].loja || s.formas[f.id].delivery)).map((s) => s.code);
+      return `<li class="pitem">
+        <span class="pinfo"><strong>${esc(f.name)}${f.padrao ? ' <span class="badge ch">Padrão</span>' : ''}${f.active === false ? ' <span class="badge off">Desativada</span>' : ''}</strong>
+          <span>Tipo: ${TIPO_FP[f.tipo] || f.tipo} · ${usa.length ? 'aceita nas lojas ' + esc(usa.join(', ')) : 'nenhuma loja aceita ainda'}</span></span>
+        ${f.padrao ? '' : `<label class="mini-toggle"><input type="checkbox" data-fpat="${f.id}" ${f.active !== false ? "checked" : ""}> ativa</label>
+        <button type="button" class="x" data-fpdel="${f.id}" aria-label="Excluir ${esc(f.name)}">${xSvg}</button>`}
+      </li>`;
+    }).join('');
+  }
+  $('fpAdd').addEventListener('click', () => {
+    const name = $('fpName').value.trim();
+    if (!name) { toast('Digite o nome da forma de pagamento', true); $('fpName').focus(); return; }
+    if (db.formas.some((f) => f.name.toLowerCase() === name.toLowerCase())) { toast('Já existe uma forma com esse nome', true); return; }
+    db.formas.push({ id: SB.uuid(), name, tipo: $('fpTipo').value, active: true, padrao: false, ordem: 100 });
+    persist(); $('fpName').value = ''; renderFormas();
+    toast(name + ' criada. Marque em Dados da loja onde ela é aceita.');
+  });
+  $('fpName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('fpAdd').click(); } });
+  $('fpList').addEventListener('change', (e) => {
+    const id = e.target.dataset.fpat; if (!id) return;
+    db.formas.find((f) => f.id === id).active = e.target.checked;
+    persist(); renderFormas();
+  });
+  $('fpList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fpdel]'); if (!b) return;
+    const f = db.formas.find((x) => x.id === b.dataset.fpdel);
+    if (!window.confirm('Excluir a forma de pagamento ' + f.name + '? Ela some de todas as lojas.')) return;
+    db.formas = db.formas.filter((x) => x.id !== f.id);
+    db.stores.forEach((s) => { delete s.formas[f.id]; });
+    persist(); renderFormas(); toast(f.name + ' excluída');
+  });
+
+  // ================= PEDIDOS =================
+  const SIT_PED = { novo: 'Novo', confirmado: 'Confirmado', em_preparo: 'Em preparo', pronto: 'Pronto', saiu_entrega: 'Saiu para entrega', concluido: 'Concluído', cancelado: 'Cancelado' };
+  let pedidos = [];
+  let pedTimer = null;
+  let pedAberto = null;
+  function pedFiltros() {
+    $('pedLoja').innerHTML = '<option value="">Todas as lojas</option>' + db.stores.map((s) => `<option value="${s.id}">${esc(s.code + ' · ' + s.fantasy)}</option>`).join('');
+    if (!$('pedDia').value) $('pedDia').value = hojeISO();
+  }
+  const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  async function carregarPedidos(silencioso) {
+    const dia = $('pedDia').value || hojeISO();
+    const ini = new Date(dia + 'T00:00:00'), fim = new Date(ini.getTime() + 86400000);
+    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em')
+      .gte('criado_em', ini.toISOString()).lte('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
+    if ($('pedLoja').value) q = q.eq('loja_id', $('pedLoja').value);
+    try { pedidos = await q; } catch (e) { if (!silencioso) toast(e.message, true); return; }
+    renderPedidos();
+  }
+  function renderPedidos() {
+    const f = $('pedSit').value;
+    const ativos = pedidos.filter((p) => p.situacao !== 'cancelado');
+    const soma = (rs) => rs.reduce((a, p) => a + Number(p.total), 0);
+    const del = ativos.filter((p) => p.canal === 'delivery'), mesa = ativos.filter((p) => p.canal === 'loja');
+    $('pedKpis').innerHTML = `
+      <div class="kpi"><span>Pedidos no dia</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
+      <div class="kpi"><span>Delivery</span><strong>${del.length}</strong><small>${money(soma(del))}</small></div>
+      <div class="kpi"><span>Na loja (mesa)</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
+      <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${pedidos.length - ativos.length} cancelado(s)</small></div>`;
+    const list = pedidos.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : p.situacao === f));
+    if (!list.length) { $('pedList').innerHTML = '<li class="empty">Nenhum pedido ' + (f ? 'nessa situação ' : '') + 'neste dia.</li>'; return; }
+    const loja = (id) => (db.stores.find((s) => s.id === id) || {}).code || '';
+    $('pedList').innerHTML = list.map((p) => {
+      const h = new Date(p.criado_em);
+      return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
+        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span></strong>
+        <span>${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
+      </button></li>`;
+    }).join('');
+  }
+  async function abrirPedido(id) {
+    pedAberto = id;
+    const [p] = await SB.from('pedidos').select('*').eq('id', id);
+    if (!p) return;
+    const sel = Object.keys(SIT_PED).map((k) => `<option value="${k}" ${p.situacao === k ? 'selected' : ''}>${SIT_PED[k]}</option>`).join('');
+    const tel = digits(p.cliente_telefone || '');
+    $('pedDetTitle').textContent = 'Pedido nº ' + p.numero + ' · ' + (p.canal === 'loja' ? 'Mesa ' + p.mesa : 'Delivery');
+    $('pedDet').innerHTML = `
+      <div class="ped-actions">
+        <label>Situação <select id="pedSitSel">${sel}</select></label>
+        ${tel.length >= 10 ? `<a class="btn-ghost" href="https://wa.me/55${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>` : ''}
+      </div>
+      <div class="ped-text">${esc(p.texto_whatsapp || '')}</div>`;
+    mode('pedidos', 'form');
+  }
+  $('pedList').addEventListener('click', (e) => { const b = e.target.closest('[data-pid]'); if (b) abrirPedido(b.dataset.pid).catch((ex) => toast(ex.message, true)); });
+  $('pedDet').addEventListener('change', async (e) => {
+    if (e.target.id !== 'pedSitSel') return;
+    try {
+      await SB.from('pedidos').update({ situacao: e.target.value }).eq('id', pedAberto);
+      const p = pedidos.find((x) => x.id === pedAberto); if (p) p.situacao = e.target.value;
+      toast('Situação: ' + SIT_PED[e.target.value]);
+    } catch (ex) { toast(ex.message, true); }
+  });
+  ['pedLoja', 'pedDia'].forEach((id) => $(id).addEventListener('change', () => carregarPedidos()));
+  $('pedSit').addEventListener('change', renderPedidos);
+  $('pedReload').addEventListener('click', () => carregarPedidos().then(() => toast('Pedidos atualizados')));
+  function vigiarPedidos(on) {
+    clearInterval(pedTimer);
+    if (on) pedTimer = setInterval(() => { if (!document.hidden && $('view-pedidos').dataset.mode === 'list') carregarPedidos(true); }, 30000);
+  }
 
   // ---------- início ----------
   // ================= PLANILHA (exportar / importar produtos) =================
@@ -1387,8 +1602,8 @@
     if (c) return c.id;
     const gname = groupName || catName2;
     let g = db.groups.find((x) => x.name.toLowerCase() === gname.toLowerCase());
-    if (!g) { g = { id: db.nextId++, name: gname, desc: '', photo: '', active: true }; db.groups.push(g); }
-    c = { id: db.nextId++, name: catName2, group: g.id, active: true };
+    if (!g) { g = { id: SB.uuid(), name: gname, desc: '', photo: '', active: true }; db.groups.push(g); }
+    c = { id: SB.uuid(), name: catName2, group: g.id, active: true };
     db.categories.push(c);
     return c.id;
   }
@@ -1403,7 +1618,7 @@
       const cat = it.cat ? findOrCreateCat(it.group, it.cat) : it.existing.cat;
       let p = it.existing;
       if (!p) {
-        p = { id: db.nextId++, type: 'comum', code: fmtCode(db.nextCode++), name: '', desc: '', cat, feat: false, active: true, sugs: [], photo: '', ings: [], steps: [] };
+        p = { id: SB.uuid(), type: 'comum', code: it.code && !db.products.some((x) => x.code === it.code) ? it.code : nextCodigo(), name: '', desc: '', cat, feat: false, active: true, sugs: [], photo: '', ings: [], steps: [] };
         db.products.push(p); n++;
       } else u++;
       Object.assign(p, { name: it.name, desc: it.desc || (it.existing ? p.desc : ''), cat, active: it.active, feat: it.feat, sellLoja: it.sellLoja, sellDelivery: it.sellDelivery });
@@ -1411,13 +1626,141 @@
       if (it.loja) t.prices[p.code] = it.loja;
       if (it.delivery) t.delivery[p.code] = it.delivery; else if (it.loja) delete t.delivery[p.code];
     });
-    if (!persist()) { toast('Não consegui salvar no navegador', true); return; }
+    persist();
     pending = null;
     $('impBox').hidden = true;
     toast('Importação concluída: ' + n + (n === 1 ? ' novo' : ' novos') + ', ' + u + (u === 1 ? ' atualizado' : ' atualizados'));
   });
 
-  renderBrand();
-  // o portal abre no primeiro item do menu
-  show('lojas');
+  // ================= LOGIN, LICENÇA E CARGA =================
+  let viewAtual = 'pedidos';
+  function tela(qual) {
+    $('loadingView').hidden = qual !== 'carregando';
+    $('authView').hidden = !['login', 'cadastro', 'senha', 'licenca', 'bloqueado'].includes(qual);
+    $('appView').hidden = qual !== 'app';
+    $('loginForm').hidden = qual !== 'login';
+    $('signupForm').hidden = qual !== 'cadastro';
+    $('newPassForm').hidden = qual !== 'senha';
+    $('licForm').hidden = qual !== 'licenca';
+    $('blockedBox').hidden = qual !== 'bloqueado';
+    if (qual !== 'app') vigiarPedidos(false);
+  }
+  const voltaPara = () => location.origin + location.pathname;
+  async function carregarTudo() {
+    db = await PFD.carregar();
+    // sem tabela de preço, o portal cria a primeira
+    if (!db.tables.length) {
+      db.tables.push({ id: SB.uuid(), name: 'Tabela principal', prices: {}, delivery: {} });
+      db.activeTable = db.tables[0].id;
+    }
+    // loja sem tabela usa a primeira (sem tabela o cardápio não abre)
+    db.stores.forEach((st) => { if (!st.table) st.table = db.tables[0].id; });
+    if (JSON.stringify([...PFD.linhas(db).lojas.values()]) !== JSON.stringify(PFD.prevLojas())) persist();
+  }
+  async function recarregar() {
+    try { await carregarTudo(); } catch (e) { toast(e.message, true); return; }
+    setTimeout(() => { if ($('saveState').textContent === 'Não salvou') { $('saveState').textContent = ''; $('saveState').classList.remove('erro'); } }, 6000);
+    renderBrand();
+    show(viewAtual);
+  }
+  async function avisoParadas() {
+    let paradas = [];
+    try { paradas = await SB.rpc('minhas_lojas_paradas'); } catch (e) { paradas = []; }
+    $('stopBanner').hidden = !paradas.length;
+    $('stopBanner').innerHTML = paradas.map((x) => `<strong>Loja ${esc(x.codigo)} · ${esc(x.nome_fantasia)} parada</strong>${esc(x.motivo || '')}`).join('<br>') +
+      (paradas.length ? '<br>O cardápio dessa loja não recebe pedidos. Fale com o Pedido Fácil para regularizar.' : '');
+  }
+  async function entrar() {
+    tela('carregando');
+    let acesso;
+    try { [acesso] = await SB.rpc('meu_acesso'); } catch (e) { tela('login'); $('lgErr').textContent = e.message; return; }
+    if (!acesso || acesso.situacao === 'precisa_licenca') { tela('licenca'); $('licInput').focus(); return; }
+    if (acesso.situacao === 'bloqueado') { tela('bloqueado'); return; }
+    if (acesso.papel === 'admin') { tela('bloqueado'); $('blockedMsg').textContent = 'Este login é do administrador do Pedido Fácil. Use a área de administração. Para testar o portal, crie outro usuário e ative uma licença.'; return; }
+    conta = { id: acesso.conta_id, nome: acesso.conta_nome, papel: acesso.papel };
+    try { await carregarTudo(); } catch (e) { tela('login'); $('lgErr').textContent = e.message; return; }
+    $('whoami').textContent = ((SB.auth.user() && SB.auth.user().email) || '') + (conta.papel === 'funcionario' ? ' (funcionário)' : '');
+    $('saveState').textContent = '';
+    tela('app');
+    renderBrand();
+    avisoParadas();
+    show(db.stores.length ? 'pedidos' : 'lojas');
+  }
+  // lembra a tela aberta para recarregar no mesmo lugar
+  const showOriginal = show;
+  show = function (v) { viewAtual = v; showOriginal(v); };
+
+  $('toSignup').addEventListener('click', () => { tela('cadastro'); $('suEmail').value = $('lgEmail').value; $('suEmail').focus(); });
+  $('toLogin').addEventListener('click', () => { tela('login'); $('lgEmail').focus(); });
+  document.querySelectorAll('.auth-out').forEach((b) => b.addEventListener('click', async () => { await SB.auth.signOut(); conta = null; tela('login'); }));
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('lgErr').textContent = ''; $('authMsg').textContent = '';
+    const email = $('lgEmail').value.trim(), senha = $('lgPass').value;
+    if (!email || !senha) { $('lgErr').textContent = 'Informe e-mail e senha.'; return; }
+    const b = $('loginForm').querySelector('button[type=submit]');
+    b.disabled = true;
+    try { await SB.auth.signIn(email, senha); $('lgPass').value = ''; await entrar(); }
+    catch (ex) { $('lgErr').textContent = ex.message; }
+    finally { b.disabled = false; }
+  });
+  $('lgForgot').addEventListener('click', async () => {
+    const email = $('lgEmail').value.trim();
+    $('lgErr').textContent = ''; $('authMsg').textContent = '';
+    if (!email) { $('lgErr').textContent = 'Digite seu e-mail acima e clique de novo em "Esqueci minha senha".'; $('lgEmail').focus(); return; }
+    try { await SB.auth.recover(email, voltaPara()); $('authMsg').textContent = 'Se o e-mail estiver cadastrado, chega uma mensagem com o link para criar uma nova senha. Confira também o spam.'; }
+    catch (ex) { $('lgErr').textContent = ex.message; }
+  });
+  $('signupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('suEmail').value.trim(), a = $('suPass').value, b2 = $('suPass2').value;
+    const err = (m) => { $('suErr').textContent = m; };
+    err(''); $('authMsg').textContent = '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('E-mail inválido.');
+    if (a.length < 8) return err('A senha precisa ter pelo menos 8 caracteres.');
+    if (a !== b2) return err('As duas senhas não são iguais.');
+    const btn = $('signupForm').querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const r = await SB.auth.signUp(email, a, voltaPara());
+      if (r.confirmar) { tela('login'); $('lgEmail').value = email; $('authMsg').textContent = 'Conta criada. Enviamos um e-mail para ' + email + ': clique no link para confirmar e depois entre aqui. Confira também o spam.'; }
+      else await entrar();
+    } catch (ex) { err(ex.message); }
+    finally { btn.disabled = false; }
+  });
+  $('newPassForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = $('npPass').value, b2 = $('npPass2').value;
+    if (a.length < 8) { $('npErr').textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
+    if (a !== b2) { $('npErr').textContent = 'As duas senhas não são iguais.'; return; }
+    try { await SB.auth.updatePassword(a); toast('Senha alterada'); await entrar(); }
+    catch (ex) { $('npErr').textContent = ex.message; }
+  });
+  $('licInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+  $('licForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('licErr').textContent = '';
+    const lic = $('licInput').value.trim();
+    if (!lic) { $('licErr').textContent = 'Digite a licença.'; return; }
+    const r = await ativarLicenca(lic, (m) => { $('licErr').textContent = m; });
+    if (!r) return;
+    toast('Loja ' + r.nome_fantasia + ' liberada');
+    $('licInput').value = '';
+    await entrar();
+  });
+  $('logout').addEventListener('click', async () => {
+    await SB.auth.signOut();
+    conta = null; db = { orderNo: 1, groups: [], categories: [], products: [], suggestions: [], tables: [], customers: [], stores: [], formas: [], activeTable: null };
+    tela('login'); $('lgEmail').focus();
+  });
+
+  (async function iniciar() {
+    if (!SB.configurado) { tela('login'); $('lgErr').textContent = 'Falta configurar o endereço e a chave do Supabase no arquivo config.js.'; return; }
+    let tipo = null;
+    try { tipo = await SB.auth.fromLink(); } catch (e) { tela('login'); $('lgErr').textContent = e.message; return; }
+    if (tipo === 'recovery') { tela('senha'); $('npPass').focus(); return; }
+    if (tipo === 'signup') toast('E-mail confirmado');
+    if (SB.auth.session()) await entrar();
+    else tela('login');
+  })();
 })();

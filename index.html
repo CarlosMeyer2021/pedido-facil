@@ -9,7 +9,53 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="shell">
+<section class="auth-screen" id="authView" hidden>
+  <div class="auth-card">
+    <div class="brand auth-brand"><div class="logo" aria-hidden="true">PF</div><div><span class="brand-sub">Portal do lojista</span><span class="brand-name">Pedido Fácil</span></div></div>
+    <form id="loginForm" novalidate hidden>
+      <h1>Entrar</h1>
+      <label>E-mail<input id="lgEmail" type="email" inputmode="email" autocomplete="username"></label>
+      <label>Senha<input id="lgPass" type="password" autocomplete="current-password"></label>
+      <p class="error" id="lgErr" role="alert"></p>
+      <button type="submit" class="btn-primary">Entrar</button>
+      <button type="button" class="linkish" id="lgForgot">Esqueci minha senha</button>
+      <p class="auth-switch">Primeiro acesso? <button type="button" class="linkish" id="toSignup">Criar minha conta</button></p>
+    </form>
+    <form id="signupForm" novalidate hidden>
+      <h1>Criar conta</h1>
+      <p class="muted">Use o e-mail que você vai usar para entrar no portal. Depois de confirmar o e-mail, você digita a licença que recebeu do Pedido Fácil.</p>
+      <label>E-mail<input id="suEmail" type="email" inputmode="email" autocomplete="username"></label>
+      <label>Senha (mínimo 8 caracteres)<input id="suPass" type="password" autocomplete="new-password"></label>
+      <label>Repita a senha<input id="suPass2" type="password" autocomplete="new-password"></label>
+      <p class="error" id="suErr" role="alert"></p>
+      <button type="submit" class="btn-primary">Criar conta</button>
+      <p class="auth-switch">Já tem conta? <button type="button" class="linkish" id="toLogin">Entrar</button></p>
+    </form>
+    <form id="newPassForm" novalidate hidden>
+      <h1>Nova senha</h1>
+      <label>Nova senha (mínimo 8 caracteres)<input id="npPass" type="password" autocomplete="new-password"></label>
+      <label>Repita a nova senha<input id="npPass2" type="password" autocomplete="new-password"></label>
+      <p class="error" id="npErr" role="alert"></p>
+      <button type="submit" class="btn-primary">Salvar nova senha</button>
+    </form>
+    <form id="licForm" novalidate hidden>
+      <h1>Digite sua licença</h1>
+      <p class="muted">A licença vem do Pedido Fácil, no formato PF-XXXX-XXXX-XXXX. Ela libera a sua loja no portal e no cardápio.</p>
+      <label>Licença<input id="licInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PF-XXXX-XXXX-XXXX"></label>
+      <p class="error" id="licErr" role="alert"></p>
+      <button type="submit" class="btn-primary">Ativar licença</button>
+      <button type="button" class="linkish auth-out">Sair</button>
+    </form>
+    <div id="blockedBox" hidden>
+      <h1>Acesso bloqueado</h1>
+      <p id="blockedMsg">Sua conta está bloqueada. Fale com o Pedido Fácil para regularizar.</p>
+      <button type="button" class="linkish auth-out">Sair</button>
+    </div>
+    <p class="muted" id="authMsg" role="status"></p>
+  </div>
+</section>
+<p class="loading" id="loadingView">Carregando…</p>
+<div class="shell" id="appView" hidden>
   <aside class="side">
     <div class="brand">
       <div class="logo" id="brandLogo" aria-hidden="true">PF</div>
@@ -19,7 +65,9 @@
       </div>
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
+      <button type="button" data-view="pedidos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16M9 11h6M9 15h6"/></svg>Pedidos</button>
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
+      <button type="button" data-view="formas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Formas de pagamento</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
       <button type="button" data-view="grupos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Grupos</button>
       <button type="button" data-view="categorias"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categorias</button>
@@ -28,9 +76,63 @@
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
       <button type="button" data-view="planilha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Planilha</button>
     </nav>
+    <div class="side-foot">
+      <span id="whoami"></span>
+      <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
+      <button type="button" id="logout">Sair</button>
+    </div>
   </aside>
 
   <div class="content">
+  <div class="banner" id="stopBanner" role="alert" hidden></div>
+
+  <!-- PEDIDOS -->
+  <main class="wrap" id="view-pedidos" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="pedTitle">
+      <div class="row-between">
+        <h2 id="pedTitle">Pedidos</h2>
+        <button type="button" class="btn-ghost" id="pedReload">Atualizar</button>
+      </div>
+      <div class="kpis" id="pedKpis"></div>
+      <div class="table-bar ped-bar">
+        <label>Loja <select id="pedLoja"></select></label>
+        <label>Dia <input type="date" id="pedDia"></label>
+        <label>Situação <select id="pedSit">
+          <option value="">Todas</option>
+          <option value="abertos">Em andamento</option>
+          <option value="novo">Novo</option><option value="confirmado">Confirmado</option><option value="em_preparo">Em preparo</option>
+          <option value="pronto">Pronto</option><option value="saiu_entrega">Saiu para entrega</option><option value="concluido">Concluído</option><option value="cancelado">Cancelado</option>
+        </select></label>
+      </div>
+      <ul class="plist ped-list" id="pedList"></ul>
+      <p class="muted small-note">A lista atualiza sozinha a cada 30 segundos enquanto esta tela estiver aberta.</p>
+    </section>
+    <section class="card form-card" aria-labelledby="pedDetTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="pedDetTitle">Pedido</h2>
+      <div id="pedDet"></div>
+    </section>
+  </main>
+
+  <!-- FORMAS DE PAGAMENTO -->
+  <main class="wrap" id="view-formas" hidden>
+    <section class="card list-card" aria-labelledby="fpTitle">
+      <h2 id="fpTitle">Formas de pagamento</h2>
+      <p class="muted">As formas padrão valem para todos. Você pode criar outras (ex.: Ticket, Sodexo, PicPay). Onde cada loja aceita cada forma (na loja e/ou no delivery) você marca em <b>Dados da loja</b>.</p>
+      <ul class="plist" id="fpList"></ul>
+      <div class="add-ing fp-add">
+        <label for="fpName" class="sr-only">Nome da nova forma de pagamento</label>
+        <input id="fpName" placeholder="Nova forma de pagamento (ex.: Ticket Alimentação)" autocomplete="off">
+        <label for="fpTipo" class="sr-only">Tipo</label>
+        <select id="fpTipo">
+          <option value="outro">Outro</option><option value="vale">Vale</option><option value="credito">Crédito</option><option value="debito">Débito</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option>
+        </select>
+        <button type="button" class="btn-dark" id="fpAdd">Criar</button>
+      </div>
+      <p class="muted small-note">Tipo Pix: o cliente vê o QR Code e o copia e cola com a chave da loja. Tipo Dinheiro: o cliente informa quanto vai pagar e o sistema calcula o troco.</p>
+    </section>
+  </main>
+
   <!-- PRODUTOS -->
   <main class="wrap" id="view-produtos" data-mode="list">
     <section class="card list-card" aria-labelledby="listTitle">
@@ -373,10 +475,15 @@
     <section class="card list-card" aria-labelledby="lojaListTitle">
       <div class="row-between">
         <h2 id="lojaListTitle">Lojas</h2>
-        <button type="button" class="btn-ghost" id="newLoja">+ Nova loja</button>
       </div>
-      <p class="muted">Cada loja tem o seu código, os seus dados e a sua tabela de preço. Clique numa loja para editar.</p>
+      <p class="muted">Cada loja tem o seu código, os seus dados, a sua tabela de preço, horários, Pix, entrega e os QR Codes do cardápio. Clique numa loja para editar.</p>
       <ul class="plist" id="lojaList"></ul>
+      <div class="add-ing lic-add">
+        <label for="licMore" class="sr-only">Licença de outra loja</label>
+        <input id="licMore" placeholder="Licença de outra loja: PF-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn-dark" id="licMoreBtn">Ativar loja</button>
+      </div>
+      <p class="muted small-note">Loja nova é liberada pelo Pedido Fácil com uma licença. Digite aqui a licença que você recebeu.</p>
     </section>
 
     <section class="card form-card" aria-labelledby="lojaFormTitle">
@@ -422,26 +529,126 @@
             </label>
           </div>
           <div class="two">
+            <label>Complemento
+              <input id="lComp" autocomplete="off">
+            </label>
             <label>Bairro
               <input id="lHood" autocomplete="off">
             </label>
+          </div>
+          <div class="two">
             <label>Cidade / UF
               <input id="lCity" placeholder="São Paulo / SP" autocomplete="off">
             </label>
-          </div>
-          <div class="two">
-            <label>Horário de funcionamento
-              <input id="lHours" placeholder="Ex.: Ter a Dom, 18h às 23h" autocomplete="off">
+            <label class="short">CEP
+              <input id="lCep" inputmode="numeric" placeholder="00000-000" autocomplete="off">
             </label>
             <label>Tabela de preço da loja
               <select id="lTable"></select>
             </label>
           </div>
         </div>
+
+        <fieldset class="ficha">
+          <legend>Atendimento</legend>
+          <div class="fields">
+            <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Recebe pedidos na loja (mesa)</strong><small>Pelo QR Code fixo na mesa, com o preço da loja</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lClosed"><span><strong>Fechar agora</strong><small>Fecha na hora, mesmo dentro do horário (feriado, imprevisto). Desmarque para voltar a abrir.</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="ficha" id="lLinkBox">
+          <legend>Link do cardápio e QR Codes</legend>
+          <div class="fields">
+            <label>Link da loja
+              <input id="lSlug" autocomplete="off" spellcheck="false" aria-describedby="lSlugHelp">
+              <small id="lSlugHelp" class="help">Letras minúsculas, números e hífen. Se trocar, os QR Codes já impressos deixam de funcionar.</small>
+            </label>
+          </div>
+          <div class="qr-grid">
+            <div class="qr-card"><strong>Delivery</strong><small>Mande para o cliente pelo WhatsApp ou redes sociais</small><div class="qr-img" id="qrDel"></div><code id="urlDel"></code>
+              <span class="lic-actions"><button type="button" class="linkish small" data-copy="del">Copiar link</button><button type="button" class="linkish small" data-png="del">Baixar QR Code</button></span></div>
+            <div class="qr-card"><strong>Na loja (mesa)</strong><small>Imprima e deixe fixo na mesa. O cliente digita o número da mesa.</small><div class="qr-img" id="qrLoja"></div><code id="urlLoja"></code>
+              <span class="lic-actions"><button type="button" class="linkish small" data-copy="loja">Copiar link</button><button type="button" class="linkish small" data-png="loja">Baixar QR Code</button></span></div>
+          </div>
+          <p class="muted small-note" id="qrNote"></p>
+        </fieldset>
+
+        <fieldset class="ficha">
+          <legend>Horários de funcionamento</legend>
+          <p class="muted">Fora do horário, o cardápio mostra que a loja está fechada e os horários da semana. Para virar a noite, use, por exemplo, 18:00 às 02:00. Sem nenhum horário, a loja fica sempre aberta.</p>
+          <div class="hours" id="lHoursBox"></div>
+        </fieldset>
+
+        <fieldset class="ficha">
+          <legend>Pix da loja</legend>
+          <p class="muted">Com Pix aceito, o cliente vê o QR Code e o copia e cola com o valor do pedido.</p>
+          <div class="fields">
+            <div class="two">
+              <label>Tipo de chave
+                <select id="lPixTipo"><option value="">Escolha</option><option value="cnpj">CNPJ</option><option value="cpf">CPF</option><option value="telefone">Telefone</option><option value="email">E-mail</option><option value="aleatoria">Chave aleatória</option></select>
+              </label>
+              <label class="grow">Chave Pix
+                <input id="lPixChave" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <div class="two">
+              <label class="grow">Nome de quem recebe (até 25 letras)
+                <input id="lPixNome" maxlength="25" autocomplete="off">
+              </label>
+              <label>Cidade (até 15 letras)
+                <input id="lPixCidade" maxlength="15" autocomplete="off">
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="ficha">
+          <legend>Formas de pagamento aceitas</legend>
+          <p class="muted">Desmarcou, a forma some para o cliente naquele canal (ex.: máquina de cartão com problema).</p>
+          <div class="fp-grid" id="lFormas"></div>
+        </fieldset>
+
+        <fieldset class="ficha">
+          <legend>Entrega (delivery)</legend>
+          <div class="fields">
+            <div class="two">
+              <label>Taxa de entrega por
+                <select id="lEntregaPor"><option value="bairro">Bairro</option><option value="distancia">Distância (km)</option></select>
+              </label>
+              <label>Pedido mínimo (opcional)
+                <input id="lMinimo" inputmode="numeric" placeholder="Sem mínimo" autocomplete="off">
+              </label>
+            </div>
+          </div>
+          <div id="lBairrosBox">
+            <ul class="ings" id="lBairros"></ul>
+            <div class="add-ing">
+              <label for="lbNome" class="sr-only">Bairro</label><input id="lbNome" placeholder="Bairro" autocomplete="off">
+              <label for="lbCidade" class="sr-only">Cidade</label><input id="lbCidade" placeholder="Cidade (opcional)" autocomplete="off">
+              <label for="lbTaxa" class="sr-only">Taxa</label><input id="lbTaxa" class="lj-price" inputmode="numeric" placeholder="Taxa R$" autocomplete="off">
+              <button type="button" class="btn-dark" id="lbAdd">Adicionar bairro</button>
+            </div>
+          </div>
+          <div id="lFaixasBox">
+            <p class="muted">A distância é em linha reta entre a loja e o cliente. O cliente precisa permitir a localização do celular. Passou da maior faixa, a loja não entrega.</p>
+            <div class="two">
+              <label>Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
+              <label>Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
+              <button type="button" class="btn-ghost" id="lGeo">Usar a localização deste aparelho</button>
+            </div>
+            <ul class="ings" id="lFaixas"></ul>
+            <div class="add-ing">
+              <label for="lfKm" class="sr-only">Até quantos km</label><input id="lfKm" inputmode="decimal" placeholder="Até km (ex.: 3)" autocomplete="off">
+              <label for="lfTaxa" class="sr-only">Taxa</label><input id="lfTaxa" class="lj-price" inputmode="numeric" placeholder="Taxa R$" autocomplete="off">
+              <button type="button" class="btn-dark" id="lfAdd">Adicionar faixa</button>
+            </div>
+          </div>
+        </fieldset>
         <div class="actions">
           <span class="error" id="lErr" role="alert"></span>
           <button type="button" class="btn-ghost" id="lLogoDel" hidden>Remover logo</button>
-          <button type="button" class="btn-danger" id="lDel" hidden>Excluir</button>
           <button type="submit" class="btn-primary">Salvar loja</button>
         </div>
       </form>
@@ -478,7 +685,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="config.js"></script>
+  <script src="sb.js"></script>
+  <script src="qr.js"></script>
   <script src="xlsx.js"></script>
+  <script src="dados.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

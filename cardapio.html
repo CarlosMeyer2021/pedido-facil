@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1D4ED8">
+  <title>Cardápio · Pedido Fácil</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/cardapio.css">
+</head>
+<body>
+  <p class="c-loading" id="cLoading">Carregando o cardápio…</p>
+
+  <section class="c-unavailable" id="cOff" hidden>
+    <div class="c-off-card">
+      <div class="c-logo big" aria-hidden="true">PF</div>
+      <h1 id="cOffMsg">Cardápio indisponível no momento.</h1>
+      <p class="muted">Tente de novo mais tarde ou fale com a loja.</p>
+    </div>
+  </section>
+
+  <div class="c-app" id="cApp" hidden>
+    <header class="c-head">
+      <div class="c-logo" id="cLogo" aria-hidden="true"></div>
+      <div class="c-head-txt">
+        <h1 id="cName"></h1>
+        <p><span class="c-canal" id="cCanal"></span> <span class="c-open" id="cOpen"></span></p>
+      </div>
+    </header>
+
+    <section class="c-closed" id="cClosed" hidden aria-labelledby="cClosedTitle">
+      <h2 id="cClosedTitle">A loja está fechada agora</h2>
+      <p>Você pode ver o cardápio, mas os pedidos só podem ser feitos no horário de funcionamento:</p>
+      <ul id="cHours"></ul>
+    </section>
+
+    <nav class="c-groups" id="cGroups" aria-label="Grupos do cardápio"></nav>
+    <nav class="c-cats" id="cCats" aria-label="Categorias"></nav>
+
+    <main class="c-menu" id="cMenu"></main>
+
+    <button type="button" class="c-cartbar" id="cCartBar" hidden>
+      <span id="cCartCount"></span><strong>Ver carrinho</strong><span id="cCartTotal"></span>
+    </button>
+  </div>
+
+  <!-- produto -->
+  <div class="c-sheet" id="pSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="pName">
+      <button type="button" class="c-close" data-close aria-label="Fechar">×</button>
+      <img id="pImg" alt="" hidden>
+      <div class="c-sheet-body">
+        <h2 id="pName"></h2>
+        <p class="muted" id="pDesc"></p>
+        <p class="c-price" id="pPrice"></p>
+        <div id="pRemove"></div>
+        <div id="pSteps"></div>
+        <div id="pSugs"></div>
+        <label class="c-field">Observação (opcional)
+          <input id="pObs" maxlength="140" placeholder="Ex.: bem passado" autocomplete="off">
+        </label>
+        <p class="c-err" id="pErr" role="alert"></p>
+      </div>
+      <div class="c-sheet-foot">
+        <div class="c-qty" role="group" aria-label="Quantidade">
+          <button type="button" id="pMinus" aria-label="Diminuir quantidade">−</button>
+          <span id="pQty" aria-live="polite">1</span>
+          <button type="button" id="pPlus" aria-label="Aumentar quantidade">+</button>
+        </div>
+        <button type="button" class="c-btn" id="pAdd">Adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- carrinho e fechamento -->
+  <div class="c-sheet" id="kSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+      <button type="button" class="c-close" data-close aria-label="Fechar">×</button>
+      <div class="c-sheet-body">
+        <h2 id="kTitle">Seu pedido</h2>
+        <ul class="c-cart" id="kItems"></ul>
+        <form id="kForm" novalidate>
+          <fieldset>
+            <legend>Seus dados</legend>
+            <label class="c-field">Seu nome<input id="kNome" autocomplete="name"></label>
+            <label class="c-field" id="kMesaBox">Número da mesa<input id="kMesa" inputmode="numeric" autocomplete="off"></label>
+            <label class="c-field" id="kTelBox">WhatsApp (com DDD)<input id="kTel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
+          </fieldset>
+          <fieldset id="kEndBox">
+            <legend>Endereço de entrega</legend>
+            <label class="c-field" id="kBairroSelBox">Bairro<select id="kBairroSel"></select></label>
+            <div class="c-two">
+              <label class="c-field grow">Rua<input id="kRua" autocomplete="address-line1"></label>
+              <label class="c-field short">Número<input id="kNum" autocomplete="off"></label>
+            </div>
+            <label class="c-field">Complemento (opcional)<input id="kComp" autocomplete="address-line2"></label>
+            <label class="c-field" id="kBairroTxtBox">Bairro<input id="kBairroTxt" autocomplete="off"></label>
+            <label class="c-field">Ponto de referência (opcional)<input id="kRef" autocomplete="off"></label>
+            <div id="kGeoBox">
+              <button type="button" class="c-btn ghost" id="kGeo">Usar minha localização</button>
+              <p class="muted small" id="kGeoMsg">A taxa de entrega é calculada pela distância até a loja. Para isso, permita a localização do celular.</p>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Pagamento</legend>
+            <div id="kPay" class="c-pay"></div>
+            <div id="kTrocoBox" hidden>
+              <label class="c-field">Vai pagar com quanto? (para o troco)<input id="kTroco" inputmode="numeric" placeholder="Ex.: 100,00" autocomplete="off"></label>
+              <label class="c-check"><input type="checkbox" id="kSemTroco"> Não preciso de troco</label>
+              <p class="muted small" id="kTrocoMsg"></p>
+            </div>
+          </fieldset>
+          <label class="c-field">Observações do pedido (opcional)<input id="kObs" maxlength="200" autocomplete="off"></label>
+          <div class="c-sum" id="kSum"></div>
+          <p class="c-err" id="kErr" role="alert"></p>
+          <button type="submit" class="c-btn full" id="kSend">Fazer pedido</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- pedido feito -->
+  <div class="c-sheet" id="dSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+      <div class="c-sheet-body">
+        <h2 id="dTitle">Pedido feito!</h2>
+        <p id="dInfo"></p>
+        <div id="dPix" hidden>
+          <h3>Pague com Pix</h3>
+          <div class="c-pixqr" id="dPixQr"></div>
+          <label class="c-field">Pix copia e cola<textarea id="dPixCode" rows="3" readonly></textarea></label>
+          <button type="button" class="c-btn ghost" id="dPixCopy">Copiar código Pix</button>
+        </div>
+        <p><b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.</p>
+        <a class="c-btn full wa" id="dWa" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
+        <button type="button" class="c-btn ghost full" id="dNew">Fazer outro pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="c-toast" id="cToast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/config.js"></script>
+  <script>if (window.PF_CONFIG) window.PF_CONFIG.app = 'cardapio';</script>
+  <script src="/sb.js"></script>
+  <script src="/qr.js"></script>
+  <script src="/cardapio.js"></script>
+</body>
+</html>
