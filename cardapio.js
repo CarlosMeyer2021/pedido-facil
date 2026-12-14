@@ -228,6 +228,24 @@
     if (!lista || !lista.length) return '';
     return `<div class="c-rem">${lista.map((i) => `<button type="button" data-${prefix}="${i.id}" aria-pressed="${set.has(i.id)}">${set.has(i.id) ? 'Sem ' : ''}${esc(i.nome)}</button>`).join('')}</div>`;
   }
+  // sugestão some se algum item dela já está no carrinho (avulso, dentro de combo ou de outra sugestão)
+  // ou faz parte do combo que o cliente está montando (ex.: combo já tem batata: não oferece "batata + refri")
+  const chave = (n) => String(n || '').trim().toUpperCase();
+  function bloqueados(p) {
+    const b = new Set([chave(p.nome)]);
+    (p.etapas || []).forEach((e) => e.opcoes.forEach((o) => b.add(chave(o.nome))));
+    cart.forEach((it) => {
+      const x = P[it.produto_id]; if (!x) return;
+      b.add(chave(x.nome));
+      (it.escolhas || []).forEach((es) => {
+        const e = (x.etapas || []).find((y) => y.id === es.etapa_id);
+        es.opcoes.forEach((o) => { const op = e && e.opcoes.find((y) => y.id === o.opcao_id); if (op) b.add(chave(op.nome)); });
+      });
+      it.sugestoes.forEach((sid) => { const sg = x.sugestoes.find((y) => y.id === sid); if (sg) (sg.itens || []).forEach((n) => b.add(chave(n))); });
+    });
+    return b;
+  }
+  const sugsVisiveis = (p) => { const b = bloqueados(p); return p.sugestoes.filter((sg) => !(sg.itens || []).some((n) => b.has(chave(n)))); };
   function totalAtual() {
     const p = atual.p;
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
@@ -249,7 +267,9 @@
           ${sel && o.pode_tirar.length ? `<div class="c-opt-rem"><small>Tirar de ${esc(nice(o.nome))}:</small>${semList(o.pode_tirar, sel.sem, 'osem')}</div>` : ''}</div>`;
       }).join('')}</div>`;
     }).join('');
-    $('pSugs').innerHTML = p.sugestoes.length ? `<h3>Aproveite também</h3>${p.sugestoes.map((s) => `<label class="c-sug"><input type="checkbox" data-sug="${s.id}" ${atual.sugs.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}<small>${esc((s.itens || []).map(nice).join(' + '))}</small></span><b>+ ${money(s.preco)}</b></label>`).join('')}` : '';
+    const sugs = sugsVisiveis(p);
+    atual.sugs.forEach((id) => { if (!sugs.some((x) => x.id === id)) atual.sugs.delete(id); });
+    $('pSugs').innerHTML = sugs.length ? `<h3>Aproveite também</h3>${sugs.map((s) => `<label class="c-sug"><input type="checkbox" data-sug="${s.id}" ${atual.sugs.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}<small>${esc((s.itens || []).map(nice).join(' + '))}</small></span><b>+ ${money(s.preco)}</b></label>`).join('')}` : '';
     $('pQty').textContent = atual.qtd;
     $('pAdd').textContent = 'Adicionar · ' + money(totalAtual());
   }
