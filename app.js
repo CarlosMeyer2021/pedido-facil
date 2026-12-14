@@ -296,6 +296,8 @@
     const b = e.target.closest('button[data-type]');
     if (!b || form.type === b.dataset.type) return;
     if (editing) { toast('Não dá para mudar o tipo de um produto já salvo. Cadastre um novo.', true); return; }
+    // combo novo começa sem categoria (aparece em "Combos"); produto comum volta para a primeira categoria
+    form.cat = b.dataset.type === 'combo' ? 'combo' : (db.categories[0] ? db.categories[0].id : null);
     setType(b.dataset.type);
     if (form.type === 'combo' && !form.steps.length) { form.steps.push({ title: '', min: 1, max: 1, options: [] }); renderSteps(); }
   });
@@ -926,10 +928,35 @@
         <button type="button" class="x" data-si-del="${i}" aria-label="Tirar ${esc(x ? x.name : code)}">${xSvg}</button>
       </li>`;
     }).join('');
-    const opts = db.products.filter((x) => !sItems.includes(x.code)).sort((a, b) => a.code.localeCompare(b.code));
-    $('sPick').innerHTML = opts.length ? '<option value="">Escolha um produto cadastrado…</option>' + opts.map((x) => `<option value="${x.code}">${x.code} · ${esc(x.name)}${x.type === 'combo' ? ' (combo)' : ''}</option>`).join('') : '<option value="">Nenhum produto disponível</option>';
+    renderSugPick();
     renderSugRef();
   }
+  // lista de produtos para escolher: filtro por grupo e busca por código, nome ou descrição
+  const grupoDoProduto = (x) => (x.cat && x.cat !== 'combo' ? (groupOf(x.cat) || {}).id : (x.type === 'combo' ? 'combo' : ''));
+  const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function renderSugPick() {
+    const gSel = $('sGroup').value;
+    const temCombo = db.products.some((x) => x.type === 'combo' && (!x.cat || x.cat === 'combo'));
+    $('sGroup').innerHTML = '<option value="">Todos os grupos</option>' + db.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('') + (temCombo ? '<option value="combo">Combos sem categoria</option>' : '');
+    $('sGroup').value = [...$('sGroup').options].some((o) => o.value === gSel) ? gSel : '';
+    const g = $('sGroup').value;
+    const q = semAcento($('sSearch').value.trim());
+    const opts = db.products.filter((x) => !sItems.includes(x.code))
+      .filter((x) => !g || grupoDoProduto(x) === g)
+      .filter((x) => !q || semAcento(x.code + ' ' + x.name + ' ' + (x.desc || '')).includes(q))
+      .sort((a, b) => a.code.localeCompare(b.code));
+    const nomeGrupo = (x) => { const gid = grupoDoProduto(x); return gid === 'combo' ? 'Combos' : (db.groups.find((y) => y.id === gid) || {}).name || ''; };
+    $('sPick').innerHTML = opts.length
+      ? (opts.length > 1 ? `<option value="">Escolha um produto (${opts.length} encontrados)…</option>` : '') + opts.map((x) => `<option value="${x.code}">${x.code} · ${esc(x.name)}${x.type === 'combo' ? ' (combo)' : ''}${!g && nomeGrupo(x) ? ' — ' + esc(nomeGrupo(x)) : ''}</option>`).join('')
+      : `<option value="">${q || g ? 'Nenhum produto encontrado' : 'Nenhum produto disponível'}</option>`;
+  }
+  $('sGroup').addEventListener('change', renderSugPick);
+  $('sSearch').addEventListener('input', renderSugPick);
+  $('sSearch').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if ($('sPick').value) $('sAdd').click(); else $('sPick').focus();
+  });
   // referência: quanto os itens custariam separados (combos entram pelo menor preço)
   function renderSugRef() {
     const t = db.activeTable;
@@ -940,7 +967,7 @@
   $('sAdd').addEventListener('click', () => {
     const code = $('sPick').value;
     if (!code) { toast('Escolha um produto para adicionar', true); return; }
-    sItems.push(code); renderSugItems(); toast(productBy(code).name + ' adicionado à sugestão');
+    sItems.push(code); $('sSearch').value = ''; renderSugItems(); toast(productBy(code).name + ' adicionado à sugestão'); $('sSearch').focus();
   });
   $('sItems').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-si-del]');
@@ -949,6 +976,7 @@
   $('sPrice').addEventListener('input', renderSugRef);
   function fillSug(s) {
     sItems = s ? (s.items || []).slice() : [];
+    $('sSearch').value = ''; $('sGroup').value = '';
     renderSugItems();
     $('sName').value = s ? s.name : '';
     $('sPrice').value = s && s.price ? maskPrice(s.price.toFixed(2)) : '';
