@@ -411,6 +411,8 @@
   $('kSemTroco').addEventListener('change', () => { $('kTroco').disabled = $('kSemTroco').checked; renderTroco(); });
   $('kPay').addEventListener('change', () => {
     const f = document.querySelector('input[name=kForma]:checked');
+    // marca de verde a forma escolhida (também em navegadores sem :has)
+    document.querySelectorAll('#kPay .c-radio').forEach((l) => l.classList.toggle('on', l.contains(f)));
     $('kTrocoBox').hidden = !f || f.dataset.tipo !== 'dinheiro';
     renderTroco();
   });

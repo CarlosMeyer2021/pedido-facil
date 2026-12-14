@@ -117,7 +117,9 @@ fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: colu
 legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 #kForm { display: flex; flex-direction: column; gap: 10px; }
 .c-cart { list-style: none; margin: 0; padding: 0; }
-.c-cart-it { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.c-cart { display: flex; flex-direction: column; gap: 8px; }
+.c-cart-it { display: flex; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 12px; background: #F0FDF4; border: 1px solid #BBF7D0; box-shadow: inset 4px 0 0 #16A34A; }
+.c-cart-it .c-qty { background: #fff; }
 .c-cart-it > div:first-child { display: flex; flex-direction: column; min-width: 0; }
 .c-cart-it small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .c-cart-r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
@@ -125,7 +127,8 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-radio, .c-check { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 500; }
 .c-check { border: 0; padding: 0; min-height: 40px; }
 .c-radio input, .c-check input { width: 22px; height: 22px; accent-color: var(--brand); }
-.c-radio:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.c-radio.on, .c-radio:has(input:checked) { border-color: #16A34A; background: #F0FDF4; box-shadow: 0 0 0 1px #16A34A; font-weight: 600; color: #166534; }
+.c-radio input { accent-color: #16A34A; }
 .c-sum { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; background: var(--soft); }
 .c-sum div { display: flex; justify-content: space-between; gap: 10px; }
 .c-sum .tot { font-size: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
