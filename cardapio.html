@@ -39,8 +39,18 @@
       <ul id="cHours"></ul>
     </section>
 
-    <nav class="c-groups" id="cGroups" aria-label="Grupos do cardápio"></nav>
-    <nav class="c-cats" id="cCats" aria-label="Categorias"></nav>
+    <div class="c-filters">
+      <div class="c-scroller" id="cGroupsBox">
+        <button type="button" class="c-arrow left" data-dir="-1" aria-label="Ver grupos anteriores" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <nav class="c-groups" id="cGroups" aria-label="Grupos do cardápio"></nav>
+        <button type="button" class="c-arrow right" data-dir="1" aria-label="Ver mais grupos" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="c-scroller" id="cCatsBox">
+        <button type="button" class="c-arrow left" data-dir="-1" aria-label="Ver categorias anteriores" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <nav class="c-cats" id="cCats" aria-label="Categorias"></nav>
+        <button type="button" class="c-arrow right" data-dir="1" aria-label="Ver mais categorias" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
 
     <main class="c-menu" id="cMenu"></main>
 

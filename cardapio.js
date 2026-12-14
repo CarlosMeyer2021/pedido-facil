@@ -65,6 +65,7 @@
     $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
     $('cLoading').hidden = true; $('cApp').hidden = false;
     renderGrupos(); renderMenu(); renderCartBar();
+    empurraozinho();
   }
 
   // quando abre de novo, pelo relógio do celular do cliente e os horários da semana
@@ -91,14 +92,64 @@
 
   // ---------- cardápio ----------
   function catsDoGrupo(g) { return g ? g.categorias.map((c) => c.id) : null; }
+  // quantos itens do carrinho caem em cada grupo / categoria
+  function contagem() {
+    const g = {}, c = {}; let combos = 0, total = 0;
+    const grupoDaCat = {};
+    C.grupos.forEach((x) => x.categorias.forEach((k) => { grupoDaCat[k.id] = x.id; }));
+    cart.forEach((it) => {
+      const p = P[it.produto_id]; if (!p) return;
+      total += it.quantidade;
+      if (p.tipo === 'combo') combos += it.quantidade;
+      if (p.categoria_id) { c[p.categoria_id] = (c[p.categoria_id] || 0) + it.quantidade; const gg = grupoDaCat[p.categoria_id]; if (gg) g[gg] = (g[gg] || 0) + it.quantidade; }
+    });
+    return { g, c, combos, total };
+  }
+  const selo = (n, nome) => (n ? `<span class="c-badge" aria-label="${n} ${nome ? 'de ' + esc(nome) + ' ' : ''}no carrinho">${n}</span>` : '');
   function renderGrupos() {
+    const k = contagem();
     const grupos = C.grupos;
     const temCombo = C.produtos.some((p) => p.tipo === 'combo');
-    const chips = [{ id: null, nome: 'Tudo' }].concat(temCombo ? [{ id: 'combo', nome: 'Combos' }] : []).concat(grupos);
-    $('cGroups').innerHTML = chips.map((g) => `<button type="button" data-g="${g.id || ''}" aria-pressed="${(grupoSel || '') === (g.id || '')}">${g.foto_url ? `<img src="${esc(g.foto_url)}" alt="">` : ''}<span>${esc(g.nome)}</span></button>`).join('');
+    const chips = [{ id: null, nome: 'Tudo', n: k.total }].concat(temCombo ? [{ id: 'combo', nome: 'Combos', n: k.combos }] : []).concat(grupos.map((g) => ({ ...g, n: k.g[g.id] || 0 })));
+    const sl = $('cGroups').scrollLeft, sc = $('cCats').scrollLeft;
+    // poucos grupos: quebra em linhas e todos aparecem sem precisar arrastar
+    $('cGroupsBox').classList.toggle('wrap', chips.length <= 6);
+    $('cGroups').innerHTML = chips.map((g) => `<button type="button" data-g="${g.id || ''}" aria-pressed="${(grupoSel || '') === (g.id || '')}">${g.foto_url ? `<img src="${esc(g.foto_url)}" alt="">` : ''}<span>${esc(g.nome)}</span>${selo(g.n, g.nome)}</button>`).join('');
     const g = grupos.find((x) => x.id === grupoSel);
-    $('cCats').hidden = !g || g.categorias.length < 2;
-    $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas' }].concat(g.categorias).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}</button>`).join('') : '';
+    $('cCatsBox').hidden = !g || g.categorias.length < 2;
+    $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas', n: k.g[g.id] || 0 }].concat(g.categorias.map((c) => ({ ...c, n: k.c[c.id] || 0 }))).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}${selo(c.n, c.nome)}</button>`).join('') : '';
+    $('cGroups').scrollLeft = sl; $('cCats').scrollLeft = sc;
+    setas();
+  }
+  // setinhas: aparecem quando há grupos escondidos para um dos lados
+  function setas() {
+    ['cGroupsBox', 'cCatsBox'].forEach((id) => {
+      const box = $(id), nav = box.querySelector('nav');
+      const wrap = box.classList.contains('wrap') || box.hidden;
+      const max = nav.scrollWidth - nav.clientWidth;
+      box.querySelector('.c-arrow.left').hidden = wrap || nav.scrollLeft <= 4;
+      box.querySelector('.c-arrow.right').hidden = wrap || nav.scrollLeft >= max - 4;
+      box.classList.toggle('mais', !wrap && nav.scrollLeft < max - 4);
+    });
+  }
+  ['cGroupsBox', 'cCatsBox'].forEach((id) => {
+    const box = $(id), nav = box.querySelector('nav');
+    nav.addEventListener('scroll', setas, { passive: true });
+    box.addEventListener('click', (e) => {
+      const a = e.target.closest('.c-arrow'); if (!a) return;
+      nav.scrollBy({ left: +a.dataset.dir * nav.clientWidth * 0.7, behavior: 'smooth' });
+    });
+  });
+  window.addEventListener('resize', setas);
+  // na primeira visita, a fileira desliza um pouco e volta, uma vez só, para mostrar que dá para arrastar
+  function empurraozinho() {
+    const nav = $('cGroups');
+    if ($('cGroupsBox').classList.contains('wrap') || nav.scrollWidth <= nav.clientWidth + 4) return;
+    if (store.get('pf.dica.grupos')) return;
+    store.set('pf.dica.grupos', 1);
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setTimeout(() => { nav.scrollTo({ left: Math.min(120, nav.scrollWidth - nav.clientWidth), behavior: 'smooth' }); }, 700);
+    setTimeout(() => { nav.scrollTo({ left: 0, behavior: 'smooth' }); }, 1600);
   }
   $('cGroups').addEventListener('click', (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return;
@@ -243,7 +294,7 @@
   });
 
   // ---------- carrinho ----------
-  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); if (C) renderMenu(); }
+  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); if (C) { renderGrupos(); renderMenu(); } }
   function linha(it) {
     const p = P[it.produto_id];
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
