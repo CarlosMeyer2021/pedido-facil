@@ -411,3 +411,7 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .ptable .combo-sum { font-weight: 600; white-space: nowrap; }
 .ptable .combo-step td { padding-top: 12px; font-weight: 600; }
 .ptable .combo-opt td:nth-child(2) { padding-left: 20px; }
+
+.hours-now { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.hours-now.on { background: #F0FDF4; color: #166534; border: 1px solid #BBF7D0; }
+.hours-now.off { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }

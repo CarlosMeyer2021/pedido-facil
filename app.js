@@ -1244,7 +1244,35 @@
         <button type="button" class="linkish small" data-hadd="${d}">+ horário</button>
         ${d > 0 && ints.length ? '' : ''}</div>`;
     }).join('') + '<button type="button" class="linkish small" id="hCopy">Copiar os horários de segunda para todos os dias</button>';
+    renderHoursNow();
   }
+  const minutos = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + m; };
+  function abertaPeloHorario(hours, quando) {
+    if (!hours.length) return true;
+    const dia = quando.getDay(), t = quando.getHours() * 60 + quando.getMinutes(), ontem = (dia + 6) % 7;
+    return hours.some((h) => {
+      const a = minutos(h.abre), f = minutos(h.fecha);
+      if (+h.dia === dia && a < f) return t >= a && t < f;
+      if (+h.dia === dia && a >= f) return t >= a;          // vira a noite (ou 24 horas)
+      if (+h.dia === ontem && a > f) return t < f;          // começou ontem
+      return false;
+    });
+  }
+  function renderHoursNow() {
+    const agora = new Date();
+    const hhmm = String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+    const dentro = abertaPeloHorario(lForm.hours, agora);
+    const fechar = $('lClosed').checked;
+    const el = $('lHoursNow');
+    el.className = 'hours-now ' + (dentro && !fechar ? 'on' : 'off');
+    el.textContent = 'Agora (' + DIAS[agora.getDay()].toLowerCase() + ', ' + hhmm + '): ' +
+      (fechar ? 'a loja está FECHADA porque "Fechar agora" está marcado.'
+        : !lForm.hours.length ? 'sem horário cadastrado, a loja fica sempre ABERTA.'
+        : dentro ? 'dentro do horário, a loja está ABERTA.'
+        : 'fora do horário cadastrado, o cardápio mostra a loja FECHADA.') +
+      (lForm.hours.length ? ' Lembre de salvar a loja depois de mudar os horários.' : '');
+  }
+  $('lClosed').addEventListener('change', renderHoursNow);
   $('lHoursBox').addEventListener('click', (e) => {
     const add = e.target.closest('[data-hadd]');
     if (add) { lForm.hours.push({ dia: +add.dataset.hadd, abre: '18:00', fecha: '23:00' }); renderHours(); return; }
@@ -1262,6 +1290,7 @@
     const a = e.target.dataset.hab, f = e.target.dataset.hfe;
     if (a !== undefined) lForm.hours[+a].abre = e.target.value;
     if (f !== undefined) lForm.hours[+f].fecha = e.target.value;
+    renderHoursNow();
   });
   // formas de pagamento aceitas nesta loja
   function renderFormasLoja() {

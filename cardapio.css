@@ -123,3 +123,5 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 #dPix { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
 #dSheet .c-sheet-body { gap: 14px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 .c-toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 600; font-size: 14px; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.c-next { font-weight: 700; font-size: 15px; margin: 0 0 8px; }
+.c-next:empty { display: none; }

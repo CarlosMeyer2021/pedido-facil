@@ -61,9 +61,32 @@
     $('cOpen').textContent = C.loja.aberta ? 'Aberto agora' : 'Fechado agora';
     $('cOpen').className = 'c-open ' + (C.loja.aberta ? 'on' : 'off');
     $('cClosed').hidden = C.loja.aberta;
+    $('cNext').textContent = C.loja.aberta ? '' : proximaAbertura(C.loja.horarios || []);
     $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
     $('cLoading').hidden = true; $('cApp').hidden = false;
     renderGrupos(); renderMenu(); renderCartBar();
+  }
+
+  // quando abre de novo, pelo relógio do celular do cliente e os horários da semana
+  function proximaAbertura(semana) {
+    if (!semana.length) return 'A loja fechou por agora. Tente mais tarde.';
+    const agora = new Date();
+    const t = agora.getHours() * 60 + agora.getMinutes();
+    const ini = (txt) => { if (txt === '24 horas') return 0; const [h, m] = txt.split(' às ')[0].split(':').map(Number); return h * 60 + m; };
+    const fim = (txt) => { if (txt === '24 horas') return 1440; const [h, m] = txt.split(' às ')[1].split(':').map(Number); return h * 60 + m; };
+    for (let k = 0; k < 7; k++) {
+      const d = semana.find((x) => x.dia_semana === (agora.getDay() + k) % 7);
+      if (!d || d.fechado) continue;
+      const prox = d.horarios.map(ini).filter((m) => k > 0 || m > t).sort((a, b) => a - b)[0];
+      if (prox === undefined) {
+        // hoje, dentro do horário mas fechada: o estabelecimento fechou
+        if (k === 0 && d.horarios.some((h) => { const a = ini(h), f = fim(h); return f > a ? t >= a && t < f : t >= a || t < f; })) return 'O estabelecimento fechou por agora. Tente mais tarde.';
+        continue;
+      }
+      const hh = String(Math.floor(prox / 60)).padStart(2, '0') + ':' + String(prox % 60).padStart(2, '0');
+      return 'Abre ' + (k === 0 ? 'hoje' : k === 1 ? 'amanhã' : (d.dia || '').toLowerCase()) + ' às ' + hh + '.';
+    }
+    return '';
   }
 
   // ---------- cardápio ----------
