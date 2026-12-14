@@ -225,17 +225,25 @@
         if (sai.length) ops.del.push({ x, keys: sai, rows: sai.map((k) => a.get(k)) });
       }
     });
+    // o banco devolve as linhas gravadas; se vier menos do que foi mandado, a gravação foi recusada sem erro
+    const confere = (t, mandou, voltou) => {
+      if ((voltou || []).length < mandou) {
+        const e = new Error('O banco não gravou as alterações (' + t.replace(/_/g, ' ') + '). Saia e entre de novo; se continuar, fale com o Pedido Fácil.');
+        e.tabela = t;
+        throw e;
+      }
+    };
     for (const op of ops.up) {
       const { x } = op;
       if (op.grupo) {
         await SB.from(x.t).delete().eq(x.pai, op.pai);
-        if (op.rows.length) await SB.from(x.t).insert(op.rows);
+        if (op.rows.length) confere(x.t, op.rows.length, await SB.from(x.t).insert(op.rows));
       } else if (x.soAtualiza) {
-        for (const r of op.rows) { const { id, ...v } = r; await SB.from(x.t).update(v).eq('id', id); }
+        for (const r of op.rows) { const { id, ...v } = r; confere(x.t, 1, await SB.from(x.t).update(v).eq('id', id)); }
       } else if (x.k === 'pk') {
-        await SB.from(x.t).upsert(op.rows, { onConflict: x.cols.join(',') });
+        confere(x.t, op.rows.length, await SB.from(x.t).upsert(op.rows, { onConflict: x.cols.join(',') }));
       } else {
-        await SB.from(x.t).upsert(op.rows, { onConflict: 'id' });
+        confere(x.t, op.rows.length, await SB.from(x.t).upsert(op.rows, { onConflict: 'id' }));
       }
     }
     for (const op of ops.del.reverse()) {
