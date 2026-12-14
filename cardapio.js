@@ -397,7 +397,7 @@
     // WhatsApp digitado há mais de 10 minutos: mostra com os 4 últimos números escondidos
     const tel = telReal || digits($('kTel').value);
     if (!telReal && tel.length >= 10 && Date.now() - ((store.get(ME_KEY) || {}).telEm || 0) > TEL_MS) telReal = tel;
-    if (telReal) { $('kTel').value = maskPhone(telReal).replace(/\d{4}$/, '****'); $('kTel').readOnly = true; }
+    if (telReal) $('kTel').value = maskPhone(telReal).replace(/\d{4}$/, '****');
     $('kTelHint').hidden = !telReal;
     $('kErr').textContent = '';
     renderCarrinho();
@@ -440,10 +440,10 @@
     e.target.value = maskPhone(e.target.value);
     const me = store.get(ME_KEY) || {}; me.telEm = Date.now(); store.set(ME_KEY, me);
   });
-  // trocar o número escondido: limpa o campo para digitar de novo
-  $('kTelTroca').addEventListener('click', () => {
-    telReal = ''; $('kTel').readOnly = false; $('kTel').value = ''; $('kTelHint').hidden = true;
-    guardaRascunho(); $('kTel').focus();
+  // número escondido: se o cliente começar a digitar, o campo limpa e vale o número novo
+  $('kTel').addEventListener('beforeinput', () => {
+    if (!telReal) return;
+    telReal = ''; $('kTel').value = ''; $('kTelHint').hidden = true;
   });
   $('kMesa').addEventListener('input', () => { conferirMesa = false; $('kMesaAviso').hidden = true; $('kMesaBox').classList.remove('c-conferir'); });
   $('rContinua').addEventListener('click', () => { conferirMesa = true; marcaAtividade(); fechar('rSheet'); });

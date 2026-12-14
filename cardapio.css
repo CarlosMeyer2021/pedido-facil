@@ -145,7 +145,6 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 
 .c-link { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 32px; }
 .c-telhint { margin-top: -4px; }
-#kTel[readonly] { background: var(--soft); color: var(--muted); }
 .c-mesa-aviso { display: block; padding: 8px 10px; margin-bottom: 4px; border-radius: 8px; background: #FEF3C7; color: #92400E; font-size: 13px; }
 .c-conferir input { border-color: #F59E0B !important; box-shadow: 0 0 0 2px rgba(245,158,11,.35); }
 #rSheet .c-sheet-body { gap: 12px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
