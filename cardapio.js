@@ -34,6 +34,13 @@
   const CART_KEY = 'pf.carrinho.' + slug + '.' + canal;
   const ME_KEY = 'pf.cliente';
   const DRAFT_KEY = 'pf.rascunho.' + slug + '.' + canal;
+  const ATIVO_KEY = 'pf.ativo.' + slug + '.' + canal;     // última vez que o cliente mexeu no pedido
+  const PARADO_MS = 2 * 60 * 60 * 1000;                     // depois disso, pergunta se continua
+  const TEL_MS = 10 * 60 * 1000;                            // depois disso, esconde o fim do WhatsApp
+  const ultimoUso = store.get(ATIVO_KEY) || 0;
+  let conferirMesa = false;
+  let telReal = '';                                         // número completo quando o campo mostra ****
+  const marcaAtividade = () => store.set(ATIVO_KEY, Date.now());
   const CAMPOS = ['kNome', 'kMesa', 'kTel', 'kRua', 'kNum', 'kComp', 'kBairroTxt', 'kRef', 'kTroco', 'kObs'];
 
   let C = null;              // cardápio
@@ -67,6 +74,12 @@
     $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
     $('cLoading').hidden = true; $('cApp').hidden = false;
     renderGrupos(); renderMenu(); renderCartBar();
+    // pedido montado e parado há mais de 2 horas: pergunta em vez de apagar
+    if (cart.length && ultimoUso && Date.now() - ultimoUso > PARADO_MS) {
+      const n = cart.reduce((a, it) => a + it.quantidade, 0);
+      $('rInfo').textContent = 'Ele tem ' + n + (n === 1 ? ' item' : ' itens') + ', no total de ' + money(subtotal()) + '. Quer continuar de onde parou ou começar de novo?';
+      abrir('rSheet');
+    }
     empurraozinho();
   }
 
@@ -320,7 +333,7 @@
   });
 
   // ---------- carrinho ----------
-  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); if (C) { renderGrupos(); renderMenu(); } }
+  function salvarCart() { store.set(CART_KEY, cart); marcaAtividade(); renderCartBar(); if (C) { renderGrupos(); renderMenu(); } }
   function linha(it) {
     const p = P[it.produto_id];
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
@@ -378,6 +391,14 @@
     const fr = r.forma && document.querySelector(`input[name=kForma][value="${r.forma}"]`);
     if (fr) fr.checked = true;
     marcaForma();
+    // mesa: depois de um pedido parado, destaca para o cliente confirmar
+    $('kMesaAviso').hidden = !(conferirMesa && canal === 'loja' && $('kMesa').value);
+    $('kMesaBox').classList.toggle('c-conferir', !$('kMesaAviso').hidden);
+    // WhatsApp digitado há mais de 10 minutos: mostra com os 4 últimos números escondidos
+    const tel = telReal || digits($('kTel').value);
+    if (!telReal && tel.length >= 10 && Date.now() - ((store.get(ME_KEY) || {}).telEm || 0) > TEL_MS) telReal = tel;
+    if (telReal) { $('kTel').value = maskPhone(telReal).replace(/\d{4}$/, '****'); $('kTel').readOnly = true; }
+    $('kTelHint').hidden = !telReal;
     $('kErr').textContent = '';
     renderCarrinho();
     abrir('kSheet');
@@ -415,7 +436,24 @@
     salvarCart(); renderCarrinho();
   });
   $('kBairroSel').addEventListener('change', renderCarrinho);
-  $('kTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
+  $('kTel').addEventListener('input', (e) => {
+    e.target.value = maskPhone(e.target.value);
+    const me = store.get(ME_KEY) || {}; me.telEm = Date.now(); store.set(ME_KEY, me);
+  });
+  // trocar o número escondido: limpa o campo para digitar de novo
+  $('kTelTroca').addEventListener('click', () => {
+    telReal = ''; $('kTel').readOnly = false; $('kTel').value = ''; $('kTelHint').hidden = true;
+    guardaRascunho(); $('kTel').focus();
+  });
+  $('kMesa').addEventListener('input', () => { conferirMesa = false; $('kMesaAviso').hidden = true; $('kMesaBox').classList.remove('c-conferir'); });
+  $('rContinua').addEventListener('click', () => { conferirMesa = true; marcaAtividade(); fechar('rSheet'); });
+  $('rNovo').addEventListener('click', () => {
+    cart = [];
+    const r = store.get(DRAFT_KEY) || {};
+    store.set(DRAFT_KEY, { kNome: r.kNome || '', kTel: r.kTel || '' });   // nome e WhatsApp ficam; mesa, pagamento, troco e observações não
+    ['kMesa', 'kTroco', 'kObs'].forEach((id) => { $(id).value = ''; });
+    salvarCart(); fechar('rSheet'); toast('Pedido novo');
+  });
   $('kTroco').addEventListener('input', (e) => { e.target.value = maskPrice(e.target.value); renderTroco(); });
   $('kSemTroco').addEventListener('change', () => { $('kTroco').disabled = $('kSemTroco').checked; renderTroco(); });
   function marcaForma() {
@@ -427,8 +465,10 @@
   }
   $('kPay').addEventListener('change', marcaForma);
   function guardaRascunho() {
+    marcaAtividade();
     const r = {};
     CAMPOS.forEach((id) => { r[id] = $(id).value; });
+    if (telReal) r.kTel = maskPhone(telReal);
     r.bairro = $('kBairroSel').value;
     r.semTroco = $('kSemTroco').checked;
     const f = document.querySelector('input[name=kForma]:checked');
@@ -460,7 +500,7 @@
     const err = (m, el) => { $('kErr').textContent = m; if (el) el.focus(); };
     err('');
     if (!cart.length) return err('Seu carrinho está vazio.');
-    const nome = $('kNome').value.trim(), tel = digits($('kTel').value);
+    const nome = $('kNome').value.trim(), tel = telReal || digits($('kTel').value);
     if (!nome) return err('Informe seu nome.', $('kNome'));
     if (canal === 'loja' && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
     if (canal === 'delivery' && tel.length < 10) return err('Informe seu WhatsApp com DDD.', $('kTel'));
@@ -504,9 +544,10 @@
       if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
       return;
     }
-    store.set(ME_KEY, { nome, tel: $('kTel').value, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
+    store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
     cart = []; salvarCart();
-    store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: $('kTel').value });
+    store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
+    conferirMesa = false;
     ['kTroco', 'kObs'].forEach((id) => { $(id).value = ''; });
     $('kSemTroco').checked = false; $('kTroco').disabled = false;
     fechar('kSheet');

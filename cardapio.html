@@ -98,8 +98,9 @@
           <fieldset>
             <legend>Seus dados</legend>
             <label class="c-field">Seu nome<input id="kNome" autocomplete="name"></label>
-            <label class="c-field" id="kMesaBox">Número da mesa<input id="kMesa" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" autocomplete="off"></label>
-            <label class="c-field" id="kTelBox">WhatsApp (com DDD)<input id="kTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
+            <label class="c-field" id="kMesaBox"><span class="c-mesa-aviso" id="kMesaAviso" hidden>Confira: você ainda está nesta mesa?</span>Número da mesa<input id="kMesa" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" autocomplete="off"></label>
+            <label class="c-field" id="kTelBox"><span id="kTelLabel">WhatsApp (com DDD)</span><input id="kTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
+            <p class="muted small c-telhint" id="kTelHint" hidden>Por segurança, parte do número fica escondida. <button type="button" class="c-link" id="kTelTroca">Digitar outro número</button></p>
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
@@ -149,6 +150,18 @@
         <p><b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.</p>
         <a class="c-btn full wa" id="dWa" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
         <button type="button" class="c-btn ghost full" id="dNew">Fazer outro pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- pedido parado há mais de 2 horas -->
+  <div class="c-sheet" id="rSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="rTitle">
+      <div class="c-sheet-body">
+        <h2 id="rTitle">Você tem um pedido que não foi enviado</h2>
+        <p id="rInfo"></p>
+        <button type="button" class="c-btn full" id="rContinua">Continuar esse pedido</button>
+        <button type="button" class="c-btn ghost full" id="rNovo">Começar um novo</button>
       </div>
     </div>
   </div>
