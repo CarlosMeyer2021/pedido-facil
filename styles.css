@@ -400,3 +400,14 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .pw-eye { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
 .pw-eye:hover { color: var(--ink); }
 .pw-eye[aria-pressed="true"] { color: var(--brand); }
+
+/* combos na tabela de preço */
+.ptable .combo-head th { text-align: left; padding: 18px 12px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: none; }
+.ptable .combo-row td { background: var(--brand-soft); }
+.ptable .combo-row strong { font-size: 15px; }
+.combo-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--brand); border-radius: 999px; background: #fff; color: var(--brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.combo-toggle svg { transition: transform .15s; }
+.combo-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ptable .combo-sum { font-weight: 600; white-space: nowrap; }
+.ptable .combo-step td { padding-top: 12px; font-weight: 600; }
+.ptable .combo-opt td:nth-child(2) { padding-left: 20px; }

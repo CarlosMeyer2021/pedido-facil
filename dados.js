@@ -12,8 +12,9 @@
   async function carregar() {
     const T = ['grupos', 'categorias', 'produtos', 'produto_ingredientes', 'combo_etapas', 'combo_opcoes', 'sugestoes', 'sugestao_itens',
       'produto_sugestoes', 'tabelas_preco', 'precos', 'clientes', 'cliente_enderecos', 'lojas', 'loja_horarios', 'formas_pagamento',
-      'loja_formas_pagamento', 'entrega_bairros', 'entrega_faixas'];
-    const res = await Promise.all(T.map((t) => SB.from(t).select('*')));
+      'loja_formas_pagamento', 'entrega_bairros', 'entrega_faixas', 'combo_precos'];
+    // combo_precos vem do script 008; se ainda não foi rodado no banco, o portal abre do mesmo jeito
+    const res = await Promise.all(T.map((t) => (t === 'combo_precos' ? SB.from(t).select('*').catch(() => []) : SB.from(t).select('*'))));
     const R = {};
     T.forEach((t, i) => { R[t] = res[i]; });
     const codeOf = {};
@@ -47,7 +48,15 @@
         if (x.preco_loja !== null && Number(x.preco_loja)) prices[c] = Number(x.preco_loja);
         if (x.preco_delivery !== null && Number(x.preco_delivery)) delivery[c] = Number(x.preco_delivery);
       });
-      return { id: t.id, name: t.nome, prices, delivery };
+      // preço dos itens de combo nesta tabela: { [id da opção]: { loja, delivery } }
+      const combo = {};
+      R.combo_precos.filter((x) => x.tabela_id === t.id).forEach((x) => {
+        const v = {};
+        if (x.preco_loja !== null && Number(x.preco_loja)) v.loja = Number(x.preco_loja);
+        if (x.preco_delivery !== null && Number(x.preco_delivery)) v.delivery = Number(x.preco_delivery);
+        if (v.loja || v.delivery) combo[x.opcao_id] = v;
+      });
+      return { id: t.id, name: t.nome, prices, delivery, combo };
     });
     db.customers = R.clientes.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')).map((c) => {
       const e = R.cliente_enderecos.filter((x) => x.cliente_id === c.id).sort((a, b) => String(b.usado_em).localeCompare(String(a.usado_em)))[0];
@@ -104,6 +113,7 @@
     { t: 'produto_sugestoes', k: 'pk', cols: ['produto_id', 'sugestao_id'] },
     { t: 'tabelas_preco', k: 'id' },
     { t: 'precos', k: 'pk', cols: ['tabela_id', 'produto_id'] },
+    { t: 'combo_precos', k: 'pk', cols: ['tabela_id', 'opcao_id'] },
     { t: 'formas_pagamento', k: 'id' },
     { t: 'clientes', k: 'id' },
     { t: 'cliente_enderecos', k: 'id', semApagar: true },
@@ -140,6 +150,7 @@
       });
       (p.sugs || []).forEach((sid, j) => add('produto_sugestoes', { produto_id: p.id, sugestao_id: sid, ordem: j }, p.id + '|' + sid));
     });
+    const opcoes = new Set([...L.combo_opcoes.keys()]);
     db.suggestions.forEach((s, i) => {
       if (!s.id) s.id = novoId();
       add('sugestoes', { id: s.id, nome: s.name, preco: num(s.price), ativo: s.active !== false, ordem: i });
@@ -154,6 +165,12 @@
         const pl = num((t.prices || {})[c]), pd = num((t.delivery || {})[c]);
         if (!pl && !pd) return;
         add('precos', { tabela_id: t.id, produto_id: idOf[c], preco_loja: pl || null, preco_delivery: pd || null }, t.id + '|' + idOf[c]);
+      });
+      Object.keys(t.combo || {}).forEach((oid) => {
+        if (!opcoes.has(oid)) return;   // item que saiu do combo
+        const v = t.combo[oid], pl = num(v.loja), pd = num(v.delivery);
+        if (!pl && !pd) return;
+        add('combo_precos', { tabela_id: t.id, opcao_id: oid, preco_loja: pl || null, preco_delivery: pd || null }, t.id + '|' + oid);
       });
     });
     (db.formas || []).filter((f) => !f.padrao).forEach((f) => { if (!f.id) f.id = novoId(); add('formas_pagamento', { id: f.id, nome: f.name, tipo: f.tipo, ativo: f.active !== false, ordem: f.ordem ?? 100 }); });

@@ -44,6 +44,7 @@
     [/duplicate key value.*tabelas_preco/i, 'Já existe uma tabela com esse nome.'],
     [/duplicate key value.*formas_pagamento_nome/i, 'Já existe uma forma de pagamento com esse nome.'],
     [/duplicate key value.*clientes_conta_id_telefone/i, 'Já existe um cliente com esse telefone.'],
+    [/combo_precos/i, 'Falta rodar no banco o script 008 (preço dos itens do combo). Fale com o Pedido Fácil.'],
     [/duplicate key value/i, 'Esse registro já existe.'],
     [/violates foreign key constraint/i, 'Não dá para apagar: o registro está sendo usado em outro cadastro.'],
     [/lojas_slug_formato/i, 'O link precisa ter de 3 a 60 letras minúsculas, números ou hífen.']

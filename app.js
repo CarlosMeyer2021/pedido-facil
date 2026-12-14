@@ -150,7 +150,14 @@
   };
   const productBy = (code) => db.products.find((p) => p.code === code);
   const commons = () => db.products.filter((p) => p.type === 'comum');
-  const optPrice = (o, tableId, canal) => (o.promo ? num(o.price) : priceIn(tableId, o.code, canal));
+  // preço do item do combo: o definido nesta tabela (Tabelas de preço) > promocional do combo > preço do produto
+  const optBase = (o, tableId, canal) => (o.promo ? num(o.price) : priceIn(tableId, o.code, canal));
+  const optPrice = (o, tableId, canal) => {
+    const c = (tableById(tableId).combo || {})[o.id];
+    if (c && canal === 'delivery' && c.delivery) return c.delivery;
+    if (c && c.loja) return c.loja;
+    return optBase(o, tableId, canal);
+  };
   // faixa de preço do combo: em cada etapa, as opções mais baratas no mínimo de escolhas e as mais caras no máximo
   function comboRange(p, tableId, canal) {
     let min = 0, max = 0;
@@ -969,16 +976,21 @@
 
   // ================= TABELAS DE PREÇO =================
   let tableFormMode = null; // 'new' | 'rename'
+  const comboAbertos = new Set();
   function renderPrices() {
     $('tableSel').innerHTML = db.tables.map((t) => `<option value="${t.id}" ${t.id === db.activeTable ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('delTable').disabled = db.tables.length < 2;
     const tbl = tableById(db.activeTable);
+    tbl.combo = tbl.combo || {};
     const q = $('priceSearch').value.trim().toLowerCase();
+    const achou = (p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q);
     const all = commons();
-    const rows = all.filter((p) => !q || p.code.includes(q) || p.name.toLowerCase().includes(q)).sort((a, b) => a.code.localeCompare(b.code));
-    if (!all.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
-    if (!rows.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
-    $('priceRows').innerHTML = rows.map((p) => {
+    const combos = db.products.filter((p) => p.type === 'combo');
+    const rows = all.filter(achou).sort((a, b) => a.code.localeCompare(b.code));
+    const crows = combos.filter((p) => achou(p) || p.steps.some((st) => st.options.some((o) => { const x = productBy(o.code); return x && achou(x); }))).sort((a, b) => a.code.localeCompare(b.code));
+    if (!all.length && !combos.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Cadastre produtos para precificar.</td></tr>'; return; }
+    if (!rows.length && !crows.length) { $('priceRows').innerHTML = '<tr><td colspan="5" class="muted">Nenhum produto encontrado.</td></tr>'; return; }
+    let html = rows.map((p) => {
       const v = tbl.prices[p.code] || 0;
       const dv = tbl.delivery[p.code] || 0;
       return `<tr>
@@ -989,7 +1001,75 @@
         <td class="num"><input data-code="${p.code}" data-canal="delivery" inputmode="numeric" placeholder="${v ? priceField(v) : '0,00'}" value="${priceField(dv)}" aria-label="Preço delivery de ${esc(p.name)} na tabela ${esc(tbl.name)}. Em branco usa o preço loja"></td>
       </tr>`;
     }).join('');
+    if (crows.length) html += '<tr class="combo-head"><th colspan="5" scope="rowgroup">Combos</th></tr>';
+    html += crows.map((p) => {
+      const aberto = comboAbertos.has(p.id) || !!q;
+      const nItens = p.steps.reduce((a, st) => a + st.options.length, 0);
+      const rl = comboRange(p, tbl.id, 'loja'), rd = comboRange(p, tbl.id, 'delivery');
+      const faixa = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
+      let h = `<tr class="combo-row">
+        <td class="code">${p.code}</td>
+        <td colspan="2"><strong>${esc(p.name)}</strong><br><small class="muted">O preço é a soma dos itens escolhidos</small><br>
+          <button type="button" class="combo-toggle" data-cx="${p.id}" aria-expanded="${aberto}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>${aberto ? 'Esconder itens' : 'Ver itens e preços'} (${nItens})</button></td>
+        <td class="num combo-sum">${rl.min ? faixa(rl) : '<span class="price-missing">sem preço</span>'}</td>
+        <td class="num combo-sum">${rd.min ? faixa(rd) : '<span class="price-missing">sem preço</span>'}</td>
+      </tr>`;
+      if (!aberto) return h;
+      p.steps.forEach((st) => {
+        h += `<tr class="combo-step"><td></td><td colspan="4">${esc(st.title)} <small class="muted">· ${esc(stepRule(st))}</small></td></tr>`;
+        st.options.forEach((o) => {
+          const op = productBy(o.code);
+          const c = tbl.combo[o.id] || {};
+          const baseL = optBase(o, tbl.id, 'loja'), baseD = optBase(o, tbl.id, 'delivery');
+          const origem = o.promo ? 'promocional do combo' : 'preço do produto';
+          h += `<tr class="combo-opt">
+            <td class="code">${esc(o.code)}</td>
+            <td>${esc(op ? op.name : o.code)}</td>
+            <td><small class="muted">Em branco: ${origem}${baseL ? ' (' + money(baseL) + ')' : ''}</small></td>
+            ${o.id ? `<td class="num"><input data-opt="${o.id}" data-canal="loja" inputmode="numeric" placeholder="${baseL ? priceField(baseL) : '0,00'}" value="${priceField(c.loja || 0)}" class="${c.loja || baseL ? '' : 'missing'}" aria-label="Preço loja de ${esc(op ? op.name : o.code)} no ${esc(p.name)}, tabela ${esc(tbl.name)}"></td>
+            <td class="num"><input data-opt="${o.id}" data-canal="delivery" inputmode="numeric" placeholder="${priceField(c.loja || baseD || 0) || '0,00'}" value="${priceField(c.delivery || 0)}" aria-label="Preço delivery de ${esc(op ? op.name : o.code)} no ${esc(p.name)}, tabela ${esc(tbl.name)}. Em branco usa o preço loja"></td>`
+            : '<td colspan="2" class="muted">Salve o combo para dar preço</td>'}
+          </tr>`;
+        });
+      });
+      return h;
+    }).join('');
+    $('priceRows').innerHTML = html;
   }
+  $('priceRows').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cx]');
+    if (!b) return;
+    const id = b.dataset.cx;
+    if (comboAbertos.has(id)) comboAbertos.delete(id); else comboAbertos.add(id);
+    renderPrices();
+    const nb = document.querySelector(`#priceRows [data-cx="${id}"]`);
+    if (nb) nb.focus();
+  });
+  // preço do item do combo nesta tabela
+  $('priceRows').addEventListener('input', (e) => {
+    const oid = e.target.dataset.opt;
+    if (!oid) return;
+    e.target.value = maskPrice(e.target.value);
+    const v = num(e.target.value);
+    const tbl = tableById(db.activeTable);
+    tbl.combo = tbl.combo || {};
+    const c = tbl.combo[oid] || {};
+    if (v) c[e.target.dataset.canal] = v; else delete c[e.target.dataset.canal];
+    if (c.loja || c.delivery) tbl.combo[oid] = c; else delete tbl.combo[oid];
+    if (e.target.dataset.canal === 'loja') {
+      const d = e.target.closest('tr').querySelector('[data-canal="delivery"]');
+      if (d) d.placeholder = v ? priceField(v) : d.placeholder;
+    }
+    persist();
+  });
+  $('priceRows').addEventListener('change', (e) => {
+    if (!e.target.dataset.opt) return;
+    // atualiza a soma do combo sem perder o lugar na tela
+    const y = window.scrollY;
+    renderPrices();
+    window.scrollTo(0, y);
+    toast('Preço do item salvo em "' + tableById(db.activeTable).name + '"');
+  });
   $('tableSel').addEventListener('change', (e) => { db.activeTable = e.target.value; persist(); closeTableForm(); renderPrices(); });
   $('priceSearch').addEventListener('input', renderPrices);
   $('priceRows').addEventListener('input', (e) => {
@@ -1036,7 +1116,7 @@
     if (db.tables.some((t) => t.name.toLowerCase() === name.toLowerCase() && !(tableFormMode === 'rename' && t.id === db.activeTable))) { toast('Já existe uma tabela com esse nome', true); return; }
     if (tableFormMode === 'new') {
       const from = $('newTableFrom').value;
-      const t = { id: SB.uuid(), name, prices: from ? { ...tableById(from).prices } : {}, delivery: from ? { ...tableById(from).delivery } : {} };
+      const t = { id: SB.uuid(), name, prices: from ? { ...tableById(from).prices } : {}, delivery: from ? { ...tableById(from).delivery } : {}, combo: from ? JSON.parse(JSON.stringify(tableById(from).combo || {})) : {} };
       db.tables.push(t);
       db.activeTable = t.id;
       toast('Tabela "' + name + '" criada');
