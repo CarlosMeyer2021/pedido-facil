@@ -98,15 +98,15 @@
           <fieldset>
             <legend>Seus dados</legend>
             <label class="c-field">Seu nome<input id="kNome" autocomplete="name"></label>
-            <label class="c-field" id="kMesaBox">Número da mesa<input id="kMesa" inputmode="numeric" autocomplete="off"></label>
-            <label class="c-field" id="kTelBox">WhatsApp (com DDD)<input id="kTel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
+            <label class="c-field" id="kMesaBox">Número da mesa<input id="kMesa" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" autocomplete="off"></label>
+            <label class="c-field" id="kTelBox">WhatsApp (com DDD)<input id="kTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
             <label class="c-field" id="kBairroSelBox">Bairro<select id="kBairroSel"></select></label>
             <div class="c-two">
               <label class="c-field grow">Rua<input id="kRua" autocomplete="address-line1"></label>
-              <label class="c-field short">Número<input id="kNum" autocomplete="off"></label>
+              <label class="c-field short">Número<input id="kNum" type="text" inputmode="numeric" autocomplete="off"></label>
             </div>
             <label class="c-field">Complemento (opcional)<input id="kComp" autocomplete="address-line2"></label>
             <label class="c-field" id="kBairroTxtBox">Bairro<input id="kBairroTxt" autocomplete="off"></label>
@@ -120,7 +120,7 @@
             <legend>Pagamento</legend>
             <div id="kPay" class="c-pay"></div>
             <div id="kTrocoBox" hidden>
-              <label class="c-field">Vai pagar com quanto? (para o troco)<input id="kTroco" inputmode="numeric" placeholder="Ex.: 100,00" autocomplete="off"></label>
+              <label class="c-field">Vai pagar com quanto? (para o troco)<input id="kTroco" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Ex.: 100,00" autocomplete="off"></label>
               <label class="c-check"><input type="checkbox" id="kSemTroco"> Não preciso de troco</label>
               <p class="muted small" id="kTrocoMsg"></p>
             </div>

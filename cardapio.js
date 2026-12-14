@@ -33,6 +33,8 @@
   const canal = qs.get('canal') === 'loja' ? 'loja' : 'delivery';
   const CART_KEY = 'pf.carrinho.' + slug + '.' + canal;
   const ME_KEY = 'pf.cliente';
+  const DRAFT_KEY = 'pf.rascunho.' + slug + '.' + canal;
+  const CAMPOS = ['kNome', 'kMesa', 'kTel', 'kRua', 'kNum', 'kComp', 'kBairroTxt', 'kRef', 'kTroco', 'kObs'];
 
   let C = null;              // cardápio
   let P = {};                // produtos por id
@@ -368,7 +370,14 @@
     $('kPay').innerHTML = C.formas_pagamento.length
       ? C.formas_pagamento.map((f) => `<label class="c-radio"><input type="radio" name="kForma" value="${f.id}" data-tipo="${f.tipo}"><span>${esc(f.nome)}</span></label>`).join('')
       : '<p class="c-err">A loja ainda não configurou as formas de pagamento.</p>';
-    $('kTrocoBox').hidden = true;
+    // volta o que já tinha sido preenchido (mesa, forma de pagamento, troco, observações…)
+    const r = store.get(DRAFT_KEY) || {};
+    CAMPOS.forEach((id) => { if (r[id] !== undefined && r[id] !== '') $(id).value = r[id]; });
+    if (r.bairro && [...$('kBairroSel').options].some((o) => o.value === r.bairro)) $('kBairroSel').value = r.bairro;
+    $('kSemTroco').checked = !!r.semTroco; $('kTroco').disabled = !!r.semTroco;
+    const fr = r.forma && document.querySelector(`input[name=kForma][value="${r.forma}"]`);
+    if (fr) fr.checked = true;
+    marcaForma();
     $('kErr').textContent = '';
     renderCarrinho();
     abrir('kSheet');
@@ -409,13 +418,25 @@
   $('kTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
   $('kTroco').addEventListener('input', (e) => { e.target.value = maskPrice(e.target.value); renderTroco(); });
   $('kSemTroco').addEventListener('change', () => { $('kTroco').disabled = $('kSemTroco').checked; renderTroco(); });
-  $('kPay').addEventListener('change', () => {
+  function marcaForma() {
     const f = document.querySelector('input[name=kForma]:checked');
     // marca de verde a forma escolhida (também em navegadores sem :has)
-    document.querySelectorAll('#kPay .c-radio').forEach((l) => l.classList.toggle('on', l.contains(f)));
+    document.querySelectorAll('#kPay .c-radio').forEach((l) => l.classList.toggle('on', !!f && l.contains(f)));
     $('kTrocoBox').hidden = !f || f.dataset.tipo !== 'dinheiro';
     renderTroco();
-  });
+  }
+  $('kPay').addEventListener('change', marcaForma);
+  function guardaRascunho() {
+    const r = {};
+    CAMPOS.forEach((id) => { r[id] = $(id).value; });
+    r.bairro = $('kBairroSel').value;
+    r.semTroco = $('kSemTroco').checked;
+    const f = document.querySelector('input[name=kForma]:checked');
+    r.forma = f ? f.value : '';
+    store.set(DRAFT_KEY, r);
+  }
+  $('kForm').addEventListener('input', guardaRascunho);
+  $('kForm').addEventListener('change', guardaRascunho);
   function renderTroco() {
     const tx = taxaEntrega();
     const total = subtotal() + (tx || 0);
@@ -485,6 +506,9 @@
     }
     store.set(ME_KEY, { nome, tel: $('kTel').value, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
     cart = []; salvarCart();
+    store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: $('kTel').value });
+    ['kTroco', 'kObs'].forEach((id) => { $(id).value = ''; });
+    $('kSemTroco').checked = false; $('kTroco').disabled = false;
     fechar('kSheet');
     mostrarFeito(r, f.dataset.tipo);
   });
