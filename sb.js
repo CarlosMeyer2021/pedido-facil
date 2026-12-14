@@ -31,6 +31,8 @@
     [/email not confirmed/i, 'Confirme seu e-mail antes de entrar. Procure a mensagem do Supabase na sua caixa de entrada (e no spam).'],
     [/user already registered/i, 'Este e-mail já tem cadastro. Use "Entrar" ou "Esqueci minha senha".'],
     [/password should be at least (\d+)/i, (m) => 'A senha precisa ter pelo menos ' + m[1] + ' caracteres.'],
+    [/email rate limit|over_email_send_rate_limit/i, 'O sistema não conseguiu enviar o e-mail agora (limite de envios atingido). Fale com o Pedido Fácil.'],
+    [/email address not authorized/i, 'O sistema ainda não está liberado para enviar e-mails para este endereço. Fale com o Pedido Fácil.'],
     [/rate limit|too many requests/i, 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
     [/unable to validate email address|invalid format/i, 'E-mail inválido.'],
     [/jwt expired/i, 'Sua sessão expirou. Entre de novo.'],
@@ -201,6 +203,33 @@
       await call('DELETE', '/storage/v1/object/' + bucket, { json: { prefixes: paths } });
     }
   };
+
+  // botão de olho em todo campo de senha: mostra ou esconde o que foi digitado
+  function olhos() {
+    const svgOlho = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const svgFechado = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6A17.3 17.3 0 0 0 2 12s3.5 7 10 7a9.9 9.9 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+    document.querySelectorAll('input[type=password]').forEach((inp) => {
+      if (inp.parentNode.classList.contains('pw-wrap')) return;
+      const w = document.createElement('span');
+      w.className = 'pw-wrap';
+      inp.parentNode.insertBefore(w, inp);
+      w.appendChild(inp);
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pw-eye';
+      b.setAttribute('aria-label', 'Mostrar senha'); b.setAttribute('aria-pressed', 'false');
+      b.innerHTML = svgOlho;
+      b.addEventListener('click', () => {
+        const ver = inp.type === 'password';
+        inp.type = ver ? 'text' : 'password';
+        b.innerHTML = ver ? svgFechado : svgOlho;
+        b.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha');
+        b.setAttribute('aria-pressed', String(ver));
+        inp.focus();
+      });
+      w.appendChild(b);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', olhos); else olhos();
 
   window.SB = {
     configurado: !!(URL_ && KEY),

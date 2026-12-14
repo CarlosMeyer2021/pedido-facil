@@ -393,3 +393,10 @@ body { background: var(--soft); }
 [hidden] { display: none !important; }
 .lic-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; text-decoration: none; }
+
+/* campo de senha com botão de olho */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 52px !important; }
+.pw-eye { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.pw-eye:hover { color: var(--ink); }
+.pw-eye[aria-pressed="true"] { color: var(--brand); }
