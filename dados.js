@@ -182,7 +182,7 @@
         if (f.loja || f.delivery) add('loja_formas_pagamento', { loja_id: s.id, forma_id: fid, na_loja: !!f.loja, no_delivery: !!f.delivery }, s.id + '|' + fid);
       });
       (s.bairros || []).forEach((b) => { if (!b.id) b.id = novoId(); add('entrega_bairros', { id: b.id, loja_id: s.id, bairro: b.bairro, cidade_uf: b.cidade || null, taxa: num(b.taxa), ativo: b.ativo !== false }); });
-      (s.faixas || []).forEach((f, j) => add('entrega_faixas', { loja_id: s.id, ate_km: num(f.km), taxa: num(f.taxa) }, s.id + '|' + j));
+      (s.faixas || []).forEach((f, j) => add('entrega_faixas', { loja_id: s.id, ate_km: parseFloat(String(f.km).replace(',', '.')) || 0, taxa: num(f.taxa) }, s.id + '|' + j));
     });
     return L;
   }

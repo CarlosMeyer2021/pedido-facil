@@ -202,6 +202,7 @@
     if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
     if (main.id === 'view-lojas') { lEditing = null; renderLojas(); }
+    marca(main.id.replace('view-', ''));
     if (main.id === 'view-pedidos') { pedAberto = null; carregarPedidos(true); }
     if (main.id === 'view-grupos') { gEditing = null; renderGroups(); }
     if (main.id === 'view-sugestoes') { sEditing = null; renderSugs(); }
@@ -1116,6 +1117,8 @@
   let lForm = null;   // cópia da loja em edição
   const LF = { lCode: 'code', lFantasy: 'fantasy', lLegal: 'legal', lCnpj: 'cnpj', lPhone: 'phone', lStreet: 'street', lNum: 'num', lComp: 'comp', lHood: 'hood', lCity: 'city', lCep: 'cep',
     lSlug: 'slug', lPixChave: 'pixChave', lPixNome: 'pixNome', lPixCidade: 'pixCidade', lMinimo: 'minimo', lLat: 'lat', lLng: 'lng' };
+  // número com ponto ou vírgula decimal (latitude, longitude, km): -23.55 e -23,55 valem o mesmo
+  const dec = (v) => { const n = parseFloat(String(v ?? '').trim().replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
   const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const ST_LOJA = { teste: 'Em teste', ativa: 'Ativa', atrasada: 'Pagamento atrasado', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
   onMask('lPhone', maskPhone);
@@ -1224,11 +1227,11 @@
     renderEntrega(); $('lbNome').focus();
   });
   $('lfAdd').addEventListener('click', () => {
-    const km = num($('lfKm').value);
-    if (!km) { toast('Digite até quantos km', true); $('lfKm').focus(); return; }
-    if (lForm.faixas.some((f) => num(f.km) === km)) { toast('Já existe faixa até ' + km + ' km', true); return; }
+    const km = dec($('lfKm').value);
+    if (!(km > 0)) { toast('Digite até quantos km', true); $('lfKm').focus(); return; }
+    if (lForm.faixas.some((f) => dec(f.km) === km)) { toast('Já existe faixa até ' + km + ' km', true); return; }
     lForm.faixas.push({ km: String(km).replace('.', ','), taxa: $('lfTaxa').value || '0,00' });
-    lForm.faixas.sort((a, b) => num(a.km) - num(b.km));
+    lForm.faixas.sort((a, b) => dec(a.km) - dec(b.km));
     $('lfKm').value = ''; $('lfTaxa').value = '';
     renderEntrega(); $('lfKm').focus();
   });
@@ -1301,6 +1304,7 @@
     if (!b) return;
     const s = db.stores.find((x) => x.id === b.dataset.lid);
     lEditing = s.id; fillLoja(s); mode('lojas', 'form');
+    marca('lojas/' + s.id);
   });
   $('lLogoInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
@@ -1354,7 +1358,7 @@
     if (v.pixChave && (!v.pixNome || !v.pixCidade)) return err('Para o QR Code do Pix, informe o nome de quem recebe e a cidade.', v.pixNome ? $('lPixCidade') : $('lPixNome'));
     const aceitaPix = db.formas.some((f) => f.tipo === 'pix' && f.active !== false && v.formas[f.id] && (v.formas[f.id].loja || v.formas[f.id].delivery));
     if (aceitaPix && !v.pixChave) return err('A loja aceita Pix: preencha a chave Pix.', $('lPixChave'));
-    if ((v.lat === '') !== (v.lng === '') || (v.lat !== '' && (Math.abs(num(v.lat)) > 90 || Math.abs(num(v.lng)) > 180))) return err('Latitude e longitude inválidas.', $('lLat'));
+    if ((v.lat === '') !== (v.lng === '') || (v.lat !== '' && !(Math.abs(dec(v.lat)) <= 90 && Math.abs(dec(v.lng)) <= 180))) return err('Latitude e longitude inválidas. Use, por exemplo, -23.550520 e -46.633308.', $('lLat'));
     if (v.lat !== '') { v.lat = String(v.lat).replace(',', '.'); v.lng = String(v.lng).replace(',', '.'); }
     if (v.fazDelivery && v.entregaPor === 'distancia' && v.lat === '') return err('Entrega por distância: informe a localização da loja.', $('lLat'));
     db.stores = db.stores.map((s) => (s.id === lEditing ? JSON.parse(JSON.stringify(v)) : s));
@@ -1684,11 +1688,23 @@
     tela('app');
     renderBrand();
     avisoParadas();
-    show(db.stores.length ? 'pedidos' : 'lojas');
+    if (!telaDoEndereco()) show(db.stores.length ? 'pedidos' : 'lojas');
   }
   // lembra a tela aberta para recarregar no mesmo lugar
   const showOriginal = show;
-  show = function (v) { viewAtual = v; showOriginal(v); };
+  // a tela aberta fica no endereço (#produtos, #lojas/<id>), para o F5 voltar ao mesmo lugar
+  const marca = (h) => { try { history.replaceState(null, '', location.pathname + location.search + '#' + h); } catch (e) { /* ignora */ } };
+  show = function (v) { viewAtual = v; showOriginal(v); marca(v); };
+  function telaDoEndereco() {
+    const [v, id] = decodeURIComponent(location.hash.replace(/^#/, '')).split('/');
+    if (!VIEWS.includes(v)) return false;
+    show(v);
+    if (v === 'lojas' && id) {
+      const st = db.stores.find((x) => x.id === id);
+      if (st) { lEditing = st.id; fillLoja(st); mode('lojas', 'form'); marca('lojas/' + st.id); }
+    }
+    return true;
+  }
 
   $('toSignup').addEventListener('click', () => { tela('cadastro'); $('suEmail').value = $('lgEmail').value; $('suEmail').focus(); });
   $('toLogin').addEventListener('click', () => { tela('login'); $('lgEmail').focus(); });
