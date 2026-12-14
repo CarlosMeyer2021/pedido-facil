@@ -41,9 +41,11 @@ button { cursor: pointer; }
 .c-groups { top: 0; padding-top: 14px; }
 .c-cats { top: 58px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .c-groups::-webkit-scrollbar, .c-cats::-webkit-scrollbar { display: none; }
-.c-groups button, .c-cats button { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.c-groups button, .c-cats button { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #BFDBFE; background: var(--brand-soft); color: var(--brand-d); font-weight: 600; font-size: 14px; white-space: nowrap; transition: background .15s, color .15s; }
 .c-groups button img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; margin-left: -8px; }
-.c-groups button[aria-pressed="true"], .c-cats button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.c-groups button[aria-pressed="true"] { background: #F59E0B; border-color: #F59E0B; color: #1F2937; box-shadow: 0 4px 12px rgba(245,158,11,.35); }
+.c-cats button { background: #fff; border-color: #CBD5E1; color: var(--ink); }
+.c-cats button[aria-pressed="true"] { background: var(--brand-d); border-color: var(--brand-d); color: #fff; }
 .c-cats button { min-height: 38px; font-size: 13px; }
 
 .c-menu { padding: 4px 16px 0; }
@@ -125,3 +127,5 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 600; font-size: 14px; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .c-next { font-weight: 700; font-size: 15px; margin: 0 0 8px; }
 .c-next:empty { display: none; }
+.c-item.in-cart { background: #F0FDF4; box-shadow: inset 4px 0 0 #16A34A; padding-left: 12px; padding-right: 8px; margin: 0 -8px 0 -12px; width: calc(100% + 20px); border-radius: 0 12px 12px 0; }
+.c-incart { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: #16A34A; color: #fff; font-size: 12px; font-weight: 700; }

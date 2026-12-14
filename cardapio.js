@@ -116,10 +116,12 @@
       return a + precos.slice(0, e.minimo).reduce((s, v) => s + v, 0);
     }, 0);
   }
+  const noCarrinho = (id) => cart.filter((it) => it.produto_id === id).reduce((a, it) => a + it.quantidade, 0);
   function card(p) {
     const preco = p.tipo === 'combo' ? 'a partir de ' + money(comboMin(p)) : money(p.preco);
-    return `<button type="button" class="c-item" data-p="${p.id}">
-      <span class="c-item-txt"><strong>${esc(nice(p.nome))}</strong>${p.descricao ? `<small>${esc(p.descricao)}</small>` : ''}<b>${preco}</b></span>
+    const n = noCarrinho(p.id);
+    return `<button type="button" class="c-item${n ? ' in-cart' : ''}" data-p="${p.id}"${n ? ` aria-label="${esc(nice(p.nome))}, ${n} no carrinho"` : ''}>
+      <span class="c-item-txt">${n ? `<span class="c-incart"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>${n} no carrinho</span>` : ''}<strong>${esc(nice(p.nome))}</strong>${p.descricao ? `<small>${esc(p.descricao)}</small>` : ''}<b>${preco}</b></span>
       ${p.foto_url ? `<img src="${esc(p.foto_url)}" alt="" loading="lazy">` : ''}
     </button>`;
   }
@@ -241,7 +243,7 @@
   });
 
   // ---------- carrinho ----------
-  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); }
+  function salvarCart() { store.set(CART_KEY, cart); renderCartBar(); if (C) renderMenu(); }
   function linha(it) {
     const p = P[it.produto_id];
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
