@@ -237,11 +237,26 @@
     return 'Loja ' + money(priceIn(t, p.code, 'loja')) + ' · Delivery ' + money(priceIn(t, p.code, 'delivery'));
   }
 
+  // filtro por grupo e busca por código, nome ou descrição
+  const tiraAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const grupoDe = (p) => (p.cat && p.cat !== 'combo' ? (groupOf(p.cat) || {}).id || '' : (p.type === 'combo' ? 'combo' : ''));
+  function renderGroupFilter() {
+    const atual = $('pGroup').value;
+    const semCat = db.products.some((p) => p.type === 'combo' && (!p.cat || p.cat === 'combo'));
+    $('pGroup').innerHTML = '<option value="">Todos os grupos</option>' + db.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('') + (semCat ? '<option value="combo">Combos sem categoria</option>' : '');
+    $('pGroup').value = [...$('pGroup').options].some((o) => o.value === atual) ? atual : '';
+  }
   function renderList() {
     const ul = $('plist');
-    const items = db.products.map((p, i) => ({ p, i })).filter(({ p }) => listFilter === 'todos' || p.type === listFilter);
+    renderGroupFilter();
+    const g = $('pGroup').value, q = tiraAcento($('pSearch').value.trim());
+    const items = db.products.map((p, i) => ({ p, i })).filter(({ p }) => (listFilter === 'todos' || p.type === listFilter)
+      && (!g || grupoDe(p) === g)
+      && (!q || tiraAcento(p.code + ' ' + p.name + ' ' + (p.desc || '')).includes(q)));
+    const filtrando = listFilter !== 'todos' || g || q;
+    $('pCount').textContent = filtrando && db.products.length ? items.length + (items.length === 1 ? ' produto encontrado' : ' produtos encontrados') + ' de ' + db.products.length : '';
     if (!items.length) {
-      ul.innerHTML = `<li class="empty">${db.products.length ? 'Nada nesse filtro.' : 'Nenhum produto ainda. Clique em "+ Novo produto".'}</li>`;
+      ul.innerHTML = `<li class="empty">${db.products.length ? 'Nenhum produto com esse filtro ou busca.' : 'Nenhum produto ainda. Clique em "+ Novo produto".'}</li>`;
       return;
     }
     const last = db.products.length - 1;
@@ -284,6 +299,8 @@
     renderList();
   });
 
+  $('pGroup').addEventListener('change', renderList);
+  $('pSearch').addEventListener('input', renderList);
   function setType(t) {
     form.type = t;
     document.querySelectorAll('.type-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.type === t));

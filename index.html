@@ -146,6 +146,13 @@
         <button type="button" data-filter="comum" aria-pressed="false">Produtos comuns</button>
         <button type="button" data-filter="combo" aria-pressed="false">Combos</button>
       </div>
+      <div class="add-ing pick-filter list-filter">
+        <label for="pGroup" class="sr-only">Filtrar por grupo</label>
+        <select id="pGroup"></select>
+        <label for="pSearch" class="sr-only">Buscar produto por código, nome ou descrição</label>
+        <input id="pSearch" type="search" placeholder="Buscar por código, nome ou descrição" autocomplete="off">
+      </div>
+      <p class="muted small-note" id="pCount" role="status"></p>
       <ul class="plist" id="plist"></ul>
     </section>
 

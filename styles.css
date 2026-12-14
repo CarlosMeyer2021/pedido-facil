@@ -419,3 +419,4 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .pick-filter { margin-bottom: 8px; }
 .pick-filter select { flex: 0 1 220px; min-width: 0; }
 .pick-filter input { flex: 1 1 220px; min-width: 0; }
+.list-filter { margin: 12px 0 4px; }
