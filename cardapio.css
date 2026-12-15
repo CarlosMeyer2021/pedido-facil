@@ -164,3 +164,27 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-conta-ped.cancelado ul { text-decoration: line-through; }
 .c-conta-total { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-top: 10px; border-top: 2px solid #E2E8F0; }
 .c-conta-total strong { font-size: 22px; }
+
+/* CEP e bairro */
+.c-cep-msg { margin: -4px 0 0; font-size: 13px; color: #475569; min-height: 0; }
+.c-cep-msg:empty { display: none; }
+.c-cep-msg.erro { color: #B91C1C; font-weight: 600; }
+.c-bairro { display: flex; flex-direction: column; gap: 6px; }
+.c-bairro-info:empty { display: none; }
+.c-bairro-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; }
+.c-bairro-info.ok { background: #F0FDF4; border: 1.5px solid #22C55E; }
+.c-bairro-info.ok span { display: flex; flex-direction: column; }
+.c-bairro-info.ok small { font-size: 12px; color: #475569; }
+.c-bairro-info.ok b { font-size: 16px; }
+.c-bairro-info strong { white-space: nowrap; font-size: 15px; }
+.c-bairro-info strong.gratis, .c-bitem strong.gratis { color: #15803D; }
+.c-bairro-info.erro { background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; }
+.c-linkbtn { align-self: flex-start; background: none; border: 0; padding: 6px 0; min-height: 40px; color: #1D4ED8; font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.c-blist { display: flex; flex-direction: column; margin-top: 12px; max-height: 55vh; overflow-y: auto; }
+.c-bitem { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 4px; border: 0; border-bottom: 1px solid #E2E8F0; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.c-bitem span { display: flex; flex-direction: column; }
+.c-bitem b { font-size: 16px; font-weight: 600; }
+.c-bitem small { color: #64748B; font-size: 13px; }
+.c-bitem strong { white-space: nowrap; }
+.c-bitem.on { background: #F0FDF4; }
+.c-bitem.on b::after { content: ' ✓'; color: #15803D; }

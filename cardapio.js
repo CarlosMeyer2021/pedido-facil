@@ -41,7 +41,7 @@
   let conferirMesa = false;
   let telReal = '';                                         // número completo quando o campo mostra ****
   const marcaAtividade = () => store.set(ATIVO_KEY, Date.now());
-  const CAMPOS = ['kNome', 'kMesa', 'kTel', 'kRua', 'kNum', 'kComp', 'kBairroTxt', 'kRef', 'kTroco', 'kObs'];
+  const CAMPOS = ['kNome', 'kMesa', 'kTel', 'kCep', 'kRua', 'kNum', 'kComp', 'kBairroTxt', 'kRef', 'kTroco', 'kObs'];
 
   let C = null;              // cardápio
   let P = {};                // produtos por id
@@ -373,7 +373,7 @@
     const me = store.get(ME_KEY) || {};
     if (!$('kNome').value) $('kNome').value = me.nome || '';
     if (!$('kTel').value) $('kTel').value = me.tel || '';
-    if (!$('kRua').value) { $('kRua').value = me.rua || ''; $('kNum').value = me.num || ''; $('kComp').value = me.comp || ''; $('kRef').value = me.ref || ''; $('kBairroTxt').value = me.bairro || ''; }
+    if (!$('kRua').value) { $('kCep').value = me.cep || ''; cidadeUf = me.cidade_uf || ''; $('kRua').value = me.rua || ''; $('kNum').value = me.num || ''; $('kComp').value = me.comp || ''; $('kRef').value = me.ref || ''; $('kBairroTxt').value = me.bairro || ''; }
     $('kMesaBox').hidden = canal !== 'loja';
     $('kTelBox').querySelector('input').placeholder = '(11) 90000-0000';
     $('kTelBox').firstChild.textContent = canal === 'loja' ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
@@ -385,8 +385,9 @@
     $('kGeoBox').hidden = !(canal === 'delivery' && ent.por === 'distancia');
     if (porBairro) {
       const antes = $('kBairroSel').value || me.bairro_id || '';
-      $('kBairroSel').innerHTML = '<option value="">Escolha o bairro</option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}${b.cidade_uf ? ' · ' + esc(b.cidade_uf) : ''} · entrega ${money(b.taxa)}</option>`).join('');
+      $('kBairroSel').innerHTML = '<option value=""></option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}</option>`).join('');
       if ((ent.bairros || []).some((b) => b.id === antes)) $('kBairroSel').value = antes;
+      renderBairro();
     }
     $('kPayConta').hidden = !contaAberta();
     $('kPay').hidden = contaAberta();
@@ -446,6 +447,88 @@
     salvarCart(); renderCarrinho();
   });
   $('kBairroSel').addEventListener('change', renderCarrinho);
+
+  // ---------- CEP e bairro ----------
+  // o cliente digita o CEP; o endereço vem do ViaCEP e o bairro é achado na lista da loja (com a taxa)
+  let cidadeUf = '', bairroCep = '', cepStatus = '';
+  const normal = (s) => ' ' + String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const ABREV = [[' jd ', ' jardim '], [' jdm ', ' jardim '], [' pq ', ' parque '], [' vl ', ' vila '], [' v ', ' vila '], [' sta ', ' santa '], [' sto ', ' santo '],
+    [' res ', ' residencial '], [' cj ', ' conjunto '], [' conj ', ' conjunto '], [' chac ', ' chacara '], [' cid ', ' cidade '], [' n sra ', ' nossa senhora '], [' nsa sra ', ' nossa senhora '], [' sao ', ' sao ']];
+  const chaveBairro = (s) => { let t = normal(s); ABREV.forEach(([a, b]) => { while (t.includes(a)) t = t.replace(a, b); }); return t.trim(); };
+  function acharBairro(nome, cidade) {
+    const k = chaveBairro(nome); if (!k) return null;
+    const lista = ((C.entrega || {}).bairros || []).filter((b) => chaveBairro(b.bairro) === k);
+    if (lista.length <= 1) return lista[0] || null;
+    const c = normal(cidade);
+    return lista.find((b) => b.cidade_uf && c.includes(normal(b.cidade_uf).trim().split(' ')[0])) || lista[0];
+  }
+  const taxaTxt = (t) => (Number(t) > 0 ? 'Entrega ' + money(Number(t)) : 'Entrega grátis');
+  function renderBairro() {
+    if (canal !== 'delivery' || (C.entrega || {}).por !== 'bairro') return;
+    const b = ((C.entrega || {}).bairros || []).find((x) => x.id === $('kBairroSel').value);
+    const box = $('kBairroInfo');
+    if (b) {
+      box.className = 'c-bairro-info ok';
+      box.innerHTML = `<span><small>Bairro</small><b>${esc(b.bairro)}</b></span><strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(b.taxa)}</strong>`;
+      $('kBairroLista').textContent = 'Trocar bairro';
+    } else if (cepStatus === 'fora') {
+      box.className = 'c-bairro-info erro';
+      box.innerHTML = `<span>A loja não entrega no bairro <b>${esc(bairroCep)}</b>.</span>`;
+      $('kBairroLista').textContent = 'Meu bairro tem outro nome: escolher na lista';
+    } else {
+      box.className = 'c-bairro-info'; box.innerHTML = '';
+      $('kBairroLista').textContent = 'Não sei meu CEP: escolher o bairro na lista';
+    }
+  }
+  function escolheBairro(id) { $('kBairroSel').value = id || ''; renderBairro(); renderCarrinho(); guardaRascunho(); }
+  let cepSeq = 0;
+  async function buscarCep() {
+    const cep = digits($('kCep').value);
+    if (cep.length !== 8) return;
+    const seq = ++cepSeq;
+    $('kCepMsg').className = 'c-cep-msg'; $('kCepMsg').textContent = 'Buscando endereço…';
+    let r = null;
+    try {
+      const resp = await fetch('https://viacep.com.br/ws/' + cep + '/json/');
+      r = resp.ok ? await resp.json() : null;
+    } catch (e) { r = null; }
+    if (seq !== cepSeq) return;
+    if (!r) { $('kCepMsg').className = 'c-cep-msg erro'; $('kCepMsg').textContent = 'Não foi possível buscar o CEP agora. Preencha o endereço e escolha o bairro na lista.'; return; }
+    if (r.erro) { $('kCepMsg').className = 'c-cep-msg erro'; $('kCepMsg').textContent = 'CEP não encontrado. Confira os números ou escolha o bairro na lista.'; cepStatus = ''; escolheBairro(''); return; }
+    $('kCepMsg').textContent = [r.localidade, r.uf].filter(Boolean).join(' / ');
+    cidadeUf = [r.localidade, r.uf].filter(Boolean).join('/');
+    if (r.logradouro) $('kRua').value = r.logradouro;
+    bairroCep = r.bairro || '';
+    $('kBairroTxt').value = bairroCep || $('kBairroTxt').value;
+    if ((C.entrega || {}).por === 'bairro') {
+      const b = acharBairro(bairroCep, r.localidade);
+      cepStatus = b ? 'ok' : (bairroCep ? 'fora' : '');
+      if (!bairroCep) { $('kCepMsg').className = 'c-cep-msg erro'; $('kCepMsg').textContent = 'Esse CEP não informa o bairro. Escolha o bairro na lista.'; }
+      escolheBairro(b ? b.id : '');
+    }
+    guardaRascunho();
+    if (r.logradouro) $('kNum').focus(); else $('kRua').focus();
+  }
+  $('kCep').addEventListener('input', (e) => {
+    const d = digits(e.target.value).slice(0, 8);
+    e.target.value = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+    if (d.length === 8) buscarCep(); else { $('kCepMsg').textContent = ''; }
+  });
+  // lista de bairros com busca
+  function renderListaBairros() {
+    const q = chaveBairro($('bBusca').value);
+    const lista = ((C.entrega || {}).bairros || []).slice().sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'))
+      .filter((b) => !q || chaveBairro(b.bairro).includes(q));
+    const cidades = new Set(((C.entrega || {}).bairros || []).map((b) => (b.cidade_uf || '').trim()).filter(Boolean));
+    $('bList').innerHTML = lista.length ? lista.map((b) => `<button type="button" role="listitem" class="c-bitem ${b.id === $('kBairroSel').value ? 'on' : ''}" data-bairro="${b.id}">
+        <span><b>${esc(b.bairro)}</b>${cidades.size > 1 && b.cidade_uf ? `<small>${esc(b.cidade_uf)}</small>` : ''}</span>
+        <strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${Number(b.taxa) > 0 ? money(Number(b.taxa)) : 'Grátis'}</strong></button>`).join('')
+      : '<p class="muted small">Nenhum bairro com esse nome. A loja pode não entregar na sua região.</p>';
+  }
+  $('kBairroLista').addEventListener('click', () => { $('bBusca').value = ''; renderListaBairros(); abrir('bSheet'); setTimeout(() => $('bBusca').focus(), 50); });
+  $('bBusca').addEventListener('input', renderListaBairros);
+  $('bList').addEventListener('click', (e) => { const b = e.target.closest('[data-bairro]'); if (!b) return; cepStatus = 'ok'; escolheBairro(b.dataset.bairro); fechar('bSheet'); });
+  $('bClose').addEventListener('click', () => fechar('bSheet'));
   $('kTel').addEventListener('input', (e) => {
     e.target.value = maskPhone(e.target.value);
     const me = store.get(ME_KEY) || {}; me.telEm = Date.now(); store.set(ME_KEY, me);
@@ -520,7 +603,7 @@
     if (canal === 'delivery') {
       if (ent.por === 'bairro') {
         const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
-        if (!b) return err('Escolha o bairro.', $('kBairroSel'));
+        if (!b) return err(cepStatus === 'fora' ? 'A loja não entrega no bairro ' + bairroCep + '. Se o seu bairro tem outro nome, escolha na lista.' : 'Informe o CEP ou escolha o bairro na lista.', digits($('kCep').value).length === 8 ? $('kBairroLista') : $('kCep'));
         bairro = b.bairro;
       }
       if (!$('kRua').value.trim()) return err('Informe a rua.', $('kRua'));
@@ -538,7 +621,7 @@
     const pedido = {
       loja: slug, canal, mesa: canal === 'loja' ? $('kMesa').value.trim() : undefined,
       cliente: { nome, telefone: tel || undefined },
-      endereco: canal === 'delivery' ? { rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
+      endereco: canal === 'delivery' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
       entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
       forma_pagamento_id: f ? f.value : undefined, pago_com: pagoCom || undefined,
       observacoes: $('kObs').value.trim() || undefined,
@@ -554,7 +637,7 @@
       if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
       return;
     }
-    store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
+    store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
     cart = []; salvarCart();
     store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
     conferirMesa = false;

@@ -105,7 +105,14 @@
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
-            <label class="c-field" id="kBairroSelBox">Bairro<select id="kBairroSel"></select></label>
+            <label class="c-field">CEP<input id="kCep" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" placeholder="00000-000" autocomplete="postal-code"></label>
+            <p class="c-cep-msg" id="kCepMsg" role="status" aria-live="polite"></p>
+            <!-- bairro escolhido pelo CEP (a lista fica escondida e guarda o valor) -->
+            <select id="kBairroSel" hidden aria-hidden="true" tabindex="-1"></select>
+            <div class="c-bairro" id="kBairroSelBox">
+              <div id="kBairroInfo" class="c-bairro-info" role="status" aria-live="polite"></div>
+              <button type="button" class="c-linkbtn" id="kBairroLista">Não sei meu CEP: escolher o bairro na lista</button>
+            </div>
             <div class="c-two">
               <label class="c-field grow">Rua<input id="kRua" autocomplete="address-line1"></label>
               <label class="c-field short">Número<input id="kNum" type="text" inputmode="numeric" autocomplete="off"></label>
@@ -152,6 +159,18 @@
         <p id="dPasso"><b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.</p>
         <a class="c-btn full wa" id="dWa" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
         <button type="button" class="c-btn ghost full" id="dNew">Fazer outro pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- lista de bairros (quando o CEP não resolve) -->
+  <div class="c-sheet" id="bSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="bTitle">
+      <button type="button" class="c-close" id="bClose" aria-label="Fechar">×</button>
+      <div class="c-sheet-body">
+        <h2 id="bTitle">Escolha seu bairro</h2>
+        <label class="c-field">Buscar bairro<input id="bBusca" type="search" placeholder="Digite o nome do bairro" autocomplete="off"></label>
+        <div class="c-blist" id="bList" role="list"></div>
       </div>
     </div>
   </div>
