@@ -85,7 +85,9 @@
         bairros: R.entrega_bairros.filter((b) => b.loja_id === l.id).sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'))
           .map((b) => ({ id: b.id, bairro: b.bairro, cidade: b.cidade_uf || '', taxa: priceTxt(b.taxa), ativo: b.ativo })),
         faixas: R.entrega_faixas.filter((f) => f.loja_id === l.id).sort((a, b) => a.ate_km - b.ate_km).map((f) => ({ km: String(f.ate_km).replace('.', ','), taxa: priceTxt(f.taxa) })),
-        formas, licenca: l.licenca, situacao: l.situacao
+        formas, licenca: l.licenca, situacao: l.situacao,
+        // como recebe os pedidos e painel da cozinha (script 009; antes dele, só WhatsApp)
+        kdsOk: 'receber_kds' in l, recebeWa: l.receber_whatsapp !== false, recebeKds: !!l.receber_kds, kdsChave: l.kds_chave || ''
       };
     });
     db.activeTable = db.tables[0] ? db.tables[0].id : null;
@@ -191,7 +193,8 @@
         longitude: s.lng === '' || s.lng === null || s.lng === undefined ? null : Number(String(s.lng).replace(',', '.')),
         fechada_agora: !!s.closedNow, atende_na_loja: s.atendeLoja !== false, faz_delivery: s.fazDelivery !== false,
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
-        entrega_por: s.entregaPor || 'bairro', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo)
+        entrega_por: s.entregaPor || 'bairro', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
+        ...(s.kdsOk ? { receber_whatsapp: s.recebeWa !== false, receber_kds: !!s.recebeKds, kds_chave: s.kdsChave } : {})
       });
       (s.hours || []).forEach((h, j) => add('loja_horarios', { loja_id: s.id, dia_semana: +h.dia, abre: h.abre, fecha: h.fecha }, s.id + '|' + j));
       Object.keys(s.formas || {}).forEach((fid) => {

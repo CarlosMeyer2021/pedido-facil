@@ -12,6 +12,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `006_cadastros.sql` | Portal do lojista. Da conta (vale para todas as lojas): grupos, categorias, produtos (comum ou combo), ficha técnica, etapas e opções do combo, sugestões e seus itens, tabelas de preço (preço loja e delivery), formas de pagamento (as padrão Pix, Dinheiro, Crédito, Débito e Vale-refeição + as que o lojista criar) e clientes com endereços. De cada loja: link do cardápio (`slug`), tabela de preço, endereço e localização, horários da semana (vários por dia, passando da meia-noite), "fechar agora", Pix (chave, tipo, nome e cidade), formas aceitas marcando loja e/ou delivery, entrega por bairro (taxa por bairro) ou por distância (faixas "até X km"), pedido mínimo opcional. Fotos no Storage, pasta `imagens/<conta>/` |
 | `007_pedidos.sql` | Cardápio e pedidos do PWA, sem login: `cardapio_publico(link, canal)` devolve o cardápio já filtrado (preço, ativo, onde vende, combos, sugestões, formas de pagamento do canal, Pix, entrega, aberta/fechada e horários da semana). `criar_pedido(json)` confere tudo e calcula os preços no banco, taxa de entrega, pedido mínimo e troco; salva ou atualiza o cliente pelo telefone com o endereço; grava o pedido numerado por loja e devolve o texto do WhatsApp com **MESA** ou **DELIVERY** no topo. Lojista acompanha os pedidos e muda só a situação. `vw_vendas_dia`: vendas por dia, loja e canal |
 | `008_precos_combo.sql` | Preço de cada item do combo em cada tabela de preço (loja e delivery), feito na tela "Tabelas de preço" (`combo_precos`). O preço do item passa a ser: o da tabela > o promocional do combo > o do próprio produto |
+| `009_kds.sql` | Como a loja recebe os pedidos (WhatsApp, painel da cozinha ou os dois) e o painel da cozinha (KDS): chave secreta por loja (`lojas.kds_chave`), funções `loja_recebe`, `kds_pedidos` e `kds_situacao` |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 
@@ -23,6 +24,13 @@ Cada loja tem um link próprio (`slug`, gerado a partir do nome; o dono pode tro
 - QR da **loja** (único, fica na mesa): `https://<app>.vercel.app/<link>?canal=loja` (preço loja; o cliente digita o número da mesa)
 
 Entrega por distância: a conta é em linha reta, entre a localização da loja e a do cliente. O PWA precisa mandar a latitude e longitude do cliente (localização do celular ou um serviço de mapas).
+
+## Painel da cozinha (KDS)
+
+- Endereço: `/k/<link-da-loja>?chave=<chave>`. O dono copia o link em Dados da loja, depois de marcar "Painel da cozinha".
+- Quem tem o link vê os pedidos das últimas 24 horas e muda a situação (Novo → Em preparo → Pronto → Entregue / Saiu para entrega). Não vê mais nada da loja.
+- "Gerar novo link" troca a chave; ao salvar a loja, o link antigo para de funcionar.
+- O painel busca pedidos a cada 5 segundos e toca um som quando chega pedido novo.
 
 ## Regras de acesso (resumo)
 

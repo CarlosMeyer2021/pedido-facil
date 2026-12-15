@@ -1262,6 +1262,31 @@
   onMask('lSlug', (v) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 60));
   $('lCode').addEventListener('input', (e) => { e.target.value = upper(e.target.value).replace(/[^A-Z0-9-]/g, ''); });
   const cardapioUrl = (slug, canal) => new URL('c/' + slug + '?canal=' + canal, location.href).href;
+  const kdsUrl = (slug, chave) => new URL('k/' + slug + '?chave=' + chave, location.href).href;
+  function renderRecebe() {
+    $('lRecebeBox').classList.toggle('sem-009', !lForm.kdsOk);
+    $('lKdsAviso').hidden = !!lForm.kdsOk;
+    $('lRecKds').disabled = !lForm.kdsOk;
+    $('lKdsBox').hidden = !lForm.kdsOk || !$('lRecKds').checked;
+    const salvo = db.stores.find((x) => x.id === lEditing) || {};
+    $('lKdsUrl').textContent = lForm.kdsChave ? kdsUrl(salvo.slug || lForm.slug, lForm.kdsChave) : '';
+  }
+  ['lRecWa', 'lRecKds'].forEach((id) => $(id).addEventListener('change', renderRecebe));
+  $('lKdsCopy').addEventListener('click', () => {
+    const url = $('lKdsUrl').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link do painel copiado'), () => toast(url));
+  });
+  $('lKdsOpen').addEventListener('click', () => {
+    const salvo = db.stores.find((x) => x.id === lEditing) || {};
+    if (!salvo.recebeKds || salvo.kdsChave !== lForm.kdsChave) { toast('Salve a loja antes de abrir o painel', true); return; }
+    window.open($('lKdsUrl').textContent, '_blank', 'noopener');
+  });
+  $('lKdsNovo').addEventListener('click', () => {
+    if (!window.confirm('Gerar um novo link para o painel? O link atual para de funcionar quando você salvar a loja, e o aparelho da cozinha vai precisar abrir o link novo.')) return;
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    lForm.kdsChave = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    renderRecebe(); toast('Novo link gerado. Salve a loja para valer.');
+  });
   function renderBrand() {
     const s = db.stores[0];
     $('storeName').textContent = !s ? (conta ? conta.nome : 'Minha loja') : db.stores.length > 1 ? s.fantasy + ' +' + (db.stores.length - 1) : s.fantasy;
@@ -1455,10 +1480,12 @@
     $('lAtLoja').checked = lForm.atendeLoja !== false;
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
+    $('lRecWa').checked = lForm.recebeWa !== false;
+    $('lRecKds').checked = !!lForm.recebeKds;
     setLLogo(lForm.logo);
     $('lojaFormTitle').textContent = 'Loja ' + lForm.code + (lForm.situacao && lForm.situacao !== 'ativa' ? ' · ' + (ST_LOJA[lForm.situacao] || lForm.situacao) : '');
     $('lErr').textContent = '';
-    renderHours(); renderFormasLoja(); renderEntrega(); renderQr();
+    renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe();
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
@@ -1501,6 +1528,8 @@
     lForm.atendeLoja = $('lAtLoja').checked;
     lForm.fazDelivery = $('lAtDel').checked;
     lForm.closedNow = $('lClosed').checked;
+    lForm.recebeWa = $('lRecWa').checked;
+    lForm.recebeKds = $('lRecKds').checked;
     const v = lForm;
     const err = (m, el) => { $('lErr').textContent = m; if (el) el.focus(); };
     if (!v.code) return err('Informe o código da loja.', $('lCode'));
@@ -1512,6 +1541,7 @@
     if (digits(v.phone).length < 10) return err('Informe o WhatsApp que recebe os pedidos.', $('lPhone'));
     if (!/^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(v.slug)) return err('O link precisa ter de 3 a 60 letras minúsculas, números ou hífen, sem hífen no começo ou no fim.', $('lSlug'));
     if (db.stores.some((s) => s.slug === v.slug && s.id !== lEditing)) return err('Outra loja sua já usa esse link.', $('lSlug'));
+    if (!v.recebeWa && !v.recebeKds) return err('Escolha como a loja recebe os pedidos: WhatsApp, painel da cozinha ou os dois.', $('lRecWa'));
     if (!v.table) return err('Escolha a tabela de preço da loja. Sem tabela, o cardápio não abre.', $('lTable'));
     const hBad = v.hours.find((h) => !h.abre || !h.fecha);
     if (hBad) return err('Preencha a hora de abrir e de fechar de ' + DIAS[hBad.dia] + '.');

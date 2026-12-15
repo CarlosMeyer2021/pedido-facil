@@ -571,6 +571,22 @@
           </div>
         </fieldset>
 
+        <fieldset class="ficha" id="lRecebeBox">
+          <legend>Como receber os pedidos</legend>
+          <p class="muted">Escolha um ou os dois. Com o painel, os pedidos aparecem numa tela da cozinha (tablet, TV ou computador), onde a equipe dá baixa.</p>
+          <div class="fields">
+            <label class="toggle"><input type="checkbox" id="lRecWa"><span><strong>WhatsApp</strong><small>Depois de fazer o pedido, o cliente envia para o WhatsApp da loja</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lRecKds"><span><strong>Painel da cozinha (KDS)</strong><small>O pedido cai direto no painel, com som. O cliente não precisa abrir o WhatsApp.</small></span></label>
+          </div>
+          <div class="qr-card kds-card" id="lKdsBox">
+            <strong>Link do painel da cozinha</strong>
+            <small>Abra este link no aparelho da cozinha. Ele tem uma chave secreta: não divulgue. Se o link vazar, gere um novo, e o antigo para de funcionar.</small>
+            <code id="lKdsUrl"></code>
+            <span class="lic-actions"><button type="button" class="linkish small" id="lKdsCopy">Copiar link</button><button type="button" class="linkish small" id="lKdsOpen">Abrir painel</button><button type="button" class="linkish small" id="lKdsNovo">Gerar novo link</button></span>
+          </div>
+          <p class="muted small-note" id="lKdsAviso" hidden>Para usar o painel, falta rodar no banco o script 009. Fale com o Pedido Fácil.</p>
+        </fieldset>
+
         <fieldset class="ficha" id="lLinkBox">
           <legend>Link do cardápio e QR Codes</legend>
           <div class="fields">

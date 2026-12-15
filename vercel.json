@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/c/:slug", "destination": "/cardapio.html" }
+    { "source": "/c/:slug", "destination": "/cardapio.html" },
+    { "source": "/k/:slug", "destination": "/kds.html" }
   ]
 }

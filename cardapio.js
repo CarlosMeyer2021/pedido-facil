@@ -47,6 +47,7 @@
   let P = {};                // produtos por id
   let grupoSel = null, catSel = null;
   let cart = store.get(CART_KEY) || [];
+  let recebe = { whatsapp: true, kds: false };   // como a loja recebe os pedidos (script 009)
 
   function off(msg) {
     $('cLoading').hidden = true; $('cApp').hidden = true; $('cOff').hidden = false;
@@ -56,7 +57,12 @@
   async function iniciar() {
     if (!slug) return off('Link inválido.');
     try {
-      C = await SB.rpc('cardapio_publico', { p_slug: slug, p_canal: canal });
+      const [c, r] = await Promise.all([
+        SB.rpc('cardapio_publico', { p_slug: slug, p_canal: canal }),
+        SB.rpc('loja_recebe', { p_slug: slug }).catch(() => null)   // sem o script 009: só WhatsApp
+      ]);
+      C = c;
+      if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds };
     } catch (e) { return off(e.message); }
     if (!C || !C.disponivel) return off(C && C.motivo);
     P = {};
@@ -559,6 +565,13 @@
     $('dTitle').textContent = 'Pedido nº ' + r.numero + ' registrado';
     $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${Number(r.taxa_entrega) ? ' (entrega ' + money(r.taxa_entrega) + ')' : ''}${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
     $('dWa').href = 'https://wa.me/' + r.whatsapp + '?text=' + encodeURIComponent(r.texto_whatsapp);
+    // painel da cozinha: o pedido já chegou; WhatsApp só se a loja também recebe por lá
+    $('dWa').hidden = !recebe.whatsapp;
+    $('dPasso').innerHTML = !recebe.kds
+      ? '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.'
+      : (canal === 'loja' ? '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.' : '<b>Seu pedido já chegou na loja.</b>') +
+        (recebe.whatsapp ? ' Se quiser, envie também pelo WhatsApp.' : '');
+    $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
     const pix = tipo === 'pix' && C.pix ? brcode(C.pix, Number(r.total)) : '';
     $('dPix').hidden = !pix;
     if (pix) { $('dPixCode').value = pix; $('dPixQr').innerHTML = QR.svg(pix, { label: 'QR Code Pix' }); }

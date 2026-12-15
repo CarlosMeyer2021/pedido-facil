@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Painel da cozinha · Pedido Fácil</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/kds.css">
+</head>
+<body>
+  <header class="k-top">
+    <div class="k-brand"><span class="k-logo" id="kLogo" aria-hidden="true">PF</span><div><strong id="kNome">Painel da cozinha</strong><small>Painel da cozinha</small></div></div>
+    <div class="k-status"><span id="kConn" class="k-conn" role="status" aria-live="polite">Conectando…</span><span id="kRelogio" class="k-clock"></span></div>
+  </header>
+
+  <p class="k-msg" id="kMsg" hidden></p>
+
+  <main class="k-board" id="kBoard" aria-label="Pedidos">
+    <section class="k-col" aria-labelledby="hNovos"><h2 id="hNovos" class="novo">Novos <span id="cNovos">0</span></h2><div class="k-list" id="lNovos"></div></section>
+    <section class="k-col" aria-labelledby="hPreparo"><h2 id="hPreparo" class="preparo">Em preparo <span id="cPreparo">0</span></h2><div class="k-list" id="lPreparo"></div></section>
+    <section class="k-col" aria-labelledby="hProntos"><h2 id="hProntos" class="pronto">Prontos <span id="cProntos">0</span></h2><div class="k-list" id="lProntos"></div></section>
+  </main>
+
+  <div class="k-start" id="kStart">
+    <div class="k-start-box">
+      <h1>Painel da cozinha</h1>
+      <p>Toque para começar. Assim o painel pode tocar um som quando chegar pedido novo e manter a tela acesa.</p>
+      <button type="button" class="k-btn big" id="kGo">Começar</button>
+    </div>
+  </div>
+
+  <script src="/config.js"></script>
+  <script>if (window.PF_CONFIG) window.PF_CONFIG.app = 'kds';</script>
+  <script src="/sb.js"></script>
+  <script src="/kds.js"></script>
+</body>
+</html>
