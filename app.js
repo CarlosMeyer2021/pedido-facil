@@ -1004,11 +1004,11 @@
     $('sErr').textContent = '';
   }
   $('newSug').addEventListener('click', () => { sEditing = null; fillSug(null); mode('sugestoes', 'form'); $('sName').focus(); });
-  $('sDel').addEventListener('click', () => {
+  $('sDel').addEventListener('click', async () => {
     if (!sEditing) return;
     const s = db.suggestions.find((x) => x.id === sEditing);
     const n = db.products.filter((p) => (p.sugs || []).includes(sEditing)).length;
-    if (!window.confirm('Excluir a sugestão ' + s.name + '?' + (n ? ' Ela sai de ' + (n === 1 ? '1 produto' : n + ' produtos') + '.' : ''))) return;
+    if (!(await confirma({ titulo: 'Excluir a sugestão ' + s.name + '?', texto: n ? 'Ela sai de ' + (n === 1 ? '1 produto' : n + ' produtos') + '.' : '', ok: 'Excluir', perigo: true }))) return;
     db.products.forEach((p) => { p.sugs = (p.sugs || []).filter((id) => id !== sEditing); });
     db.suggestions = db.suggestions.filter((x) => x.id !== sEditing);
     sEditing = null; persist(); renderSugs(); mode('sugestoes', 'list'); toast('Sugestão excluída');
@@ -1179,12 +1179,12 @@
     }
     persist(); closeTableForm(); renderPrices();
   });
-  $('delTable').addEventListener('click', () => {
+  $('delTable').addEventListener('click', async () => {
     if (db.tables.length < 2) { toast('É preciso ter pelo menos uma tabela', true); return; }
     const t = tableById(db.activeTable);
     const usedBy = db.stores.find((s) => s.table === t.id);
     if (usedBy) { toast('A loja ' + (usedBy.code || usedBy.fantasy) + ' usa essa tabela. Troque a tabela da loja antes.', true); return; }
-    if (!window.confirm('Excluir a tabela "' + t.name + '" e todos os preços dela?')) return;
+    if (!(await confirma({ titulo: 'Excluir a tabela "' + t.name + '"?', texto: 'Todos os preços dela serão apagados.', ok: 'Excluir tabela', perigo: true }))) return;
     db.tables = db.tables.filter((x) => x.id !== t.id);
     db.activeTable = db.tables[0].id;
     persist(); renderPrices();
@@ -1282,8 +1282,8 @@
     if (!salvo.recebeKds || salvo.kdsChave !== lForm.kdsChave) { toast('Salve a loja antes de abrir o painel', true); return; }
     window.open($('lKdsUrl').textContent, '_blank', 'noopener');
   });
-  $('lKdsNovo').addEventListener('click', () => {
-    if (!window.confirm('Gerar um novo link para o painel? O link atual para de funcionar quando você salvar a loja, e o aparelho da cozinha vai precisar abrir o link novo.')) return;
+  $('lKdsNovo').addEventListener('click', async () => {
+    if (!(await confirma({ titulo: 'Gerar um novo link para o painel?', texto: 'O link atual para de funcionar quando você salvar a loja, e o aparelho da cozinha vai precisar abrir o link novo.', ok: 'Gerar novo link', perigo: true }))) return;
     const b = crypto.getRandomValues(new Uint8Array(16));
     lForm.kdsChave = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
     renderRecebe(); toast('Novo link gerado. Salve a loja para valer.');
@@ -1589,10 +1589,10 @@
     db.formas.find((f) => f.id === id).active = e.target.checked;
     persist(); renderFormas();
   });
-  $('fpList').addEventListener('click', (e) => {
+  $('fpList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-fpdel]'); if (!b) return;
     const f = db.formas.find((x) => x.id === b.dataset.fpdel);
-    if (!window.confirm('Excluir a forma de pagamento ' + f.name + '? Ela some de todas as lojas.')) return;
+    if (!(await confirma({ titulo: 'Excluir a forma de pagamento ' + f.name + '?', texto: 'Ela some de todas as lojas.', ok: 'Excluir', perigo: true }))) return;
     db.formas = db.formas.filter((x) => x.id !== f.id);
     db.stores.forEach((s) => { delete s.formas[f.id]; });
     persist(); renderFormas(); toast(f.name + ' excluída');
@@ -1662,7 +1662,7 @@
   // confirmar pagamento: o pedido sai de "aguardando" e vai para a cozinha (painel)
   async function confirmarPagamento(id, btn) {
     const p = pedidos.find((x) => x.id === id);
-    if (!window.confirm('Confirmar o pagamento do pedido nº ' + (p ? p.numero + ' (' + money(Number(p.total)) + ')' : '') + '? Ele vai para a cozinha.')) return;
+    if (!(await confirma({ titulo: 'Confirmar o pagamento do pedido nº ' + (p ? p.numero : '') + '?', texto: (p ? 'Valor: ' + money(Number(p.total)) + '. ' : '') + 'Depois de confirmar, o pedido vai para a cozinha.', ok: 'Confirmar pagamento' }))) return;
     if (btn) btn.disabled = true;
     try {
       await SB.rpc('confirmar_pagamento', { p_pedido: id });
@@ -1737,7 +1737,7 @@
     const sel = $('mesList').querySelector(`[data-mforma="${c.id}"]`);
     if (!sel.value) { toast('Escolha como a mesa pagou', true); sel.focus(); return; }
     const tot = c.pedidos.filter((p) => p.situacao !== 'cancelado').reduce((a, p) => a + Number(p.total), 0);
-    if (!window.confirm('Fechar a conta da mesa ' + c.mesa + ' (' + money(tot) + ', ' + sel.options[sel.selectedIndex].text + ')? O próximo pedido dessa mesa abre uma conta nova.')) return;
+    if (!(await confirma({ titulo: 'Fechar a conta da mesa ' + c.mesa + '?', texto: 'Total ' + money(tot) + ', pago com ' + sel.options[sel.selectedIndex].text + '. O próximo pedido dessa mesa abre uma conta nova.', ok: 'Fechar conta' }))) return;
     b.disabled = true;
     try {
       const r = await SB.rpc('fechar_conta_mesa', { p_conta: c.id, p_forma: sel.value });

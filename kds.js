@@ -161,7 +161,7 @@
   async function mudar(id, sit) {
     if (ocupado.has(id)) return;
     const p = pedidos.find((x) => x.id === id);
-    if (sit === 'cancelado' && !window.confirm('Cancelar o pedido nº ' + (p ? p.numero : '') + '?')) return;
+    if (sit === 'cancelado' && !(await confirma({ titulo: 'Cancelar o pedido nº ' + (p ? p.numero : '') + '?', texto: (p ? (p.canal === 'loja' ? 'Mesa ' + p.mesa : 'Delivery') + ' · ' + p.cliente + '. ' : '') + 'Ele vai para a aba Cancelados e pode ser reaberto de lá.', ok: 'Cancelar pedido', voltar: 'Voltar', perigo: true }))) return;
     ocupado.add(id);
     // muda na tela na hora; se o banco recusar, volta na próxima busca
     if (p) { p.situacao = sit; p.atualizado_em = new Date(Date.now() + difRelogio).toISOString(); if (!temHistorico) pedidos = pedidos.filter((x) => !FINAL.includes(x.situacao)); desenhar(); }
