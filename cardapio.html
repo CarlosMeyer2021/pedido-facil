@@ -113,6 +113,11 @@
               <div id="kBairroInfo" class="c-bairro-info" role="status" aria-live="polite"></div>
               <button type="button" class="c-linkbtn" id="kBairroLista">Não sei meu CEP: escolher o bairro na lista</button>
             </div>
+            <div id="kGeoBox" class="c-bairro">
+              <div id="kKmInfo" class="c-bairro-info" role="status" aria-live="polite"></div>
+              <button type="button" class="c-linkbtn" id="kGeo">Não sei meu CEP: usar a localização do celular</button>
+              <p class="muted small" id="kGeoMsg"></p>
+            </div>
             <div class="c-two">
               <label class="c-field grow">Rua<input id="kRua" autocomplete="address-line1"></label>
               <label class="c-field short">Número<input id="kNum" type="text" inputmode="numeric" autocomplete="off"></label>
@@ -120,10 +125,6 @@
             <label class="c-field">Complemento (opcional)<input id="kComp" autocomplete="address-line2"></label>
             <label class="c-field" id="kBairroTxtBox">Bairro<input id="kBairroTxt" autocomplete="off"></label>
             <label class="c-field">Ponto de referência (opcional)<input id="kRef" autocomplete="off"></label>
-            <div id="kGeoBox">
-              <button type="button" class="c-btn ghost" id="kGeo">Usar minha localização</button>
-              <p class="muted small" id="kGeoMsg">A taxa de entrega é calculada pela distância até a loja. Para isso, permita a localização do celular.</p>
-            </div>
           </fieldset>
           <fieldset id="kPayBox">
             <legend>Pagamento</legend>
@@ -207,6 +208,7 @@
   <script>if (window.PF_CONFIG) window.PF_CONFIG.app = 'cardapio';</script>
   <script src="/sb.js"></script>
   <script src="/qr.js"></script>
+  <script src="/geocep.js"></script>
   <script src="/cardapio.js"></script>
 </body>
 </html>

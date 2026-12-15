@@ -194,7 +194,7 @@
         longitude: s.lng === '' || s.lng === null || s.lng === undefined ? null : Number(String(s.lng).replace(',', '.')),
         fechada_agora: !!s.closedNow, atende_na_loja: s.atendeLoja !== false, faz_delivery: s.fazDelivery !== false,
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
-        entrega_por: s.entregaPor || 'bairro', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
+        entrega_por: s.entregaPor || 'distancia', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
         ...(s.mesaPagOk ? { mesa_pagamento: s.mesaPag === 'antes' ? 'antes' : 'final' } : {}),
         ...(s.kdsOk ? { receber_whatsapp: s.recebeWa !== false, receber_kds: !!s.recebeKds, kds_chave: s.kdsChave } : {})
       });

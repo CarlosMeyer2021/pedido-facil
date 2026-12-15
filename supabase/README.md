@@ -14,6 +14,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `008_precos_combo.sql` | Preço de cada item do combo em cada tabela de preço (loja e delivery), feito na tela "Tabelas de preço" (`combo_precos`). O preço do item passa a ser: o da tabela > o promocional do combo > o do próprio produto |
 | `009_kds.sql` | Como a loja recebe os pedidos (WhatsApp, painel da cozinha ou os dois) e o painel da cozinha (KDS): chave secreta por loja (`lojas.kds_chave`), funções `loja_recebe`, `kds_pedidos` e `kds_situacao` |
 | `010_pagamento_mesa.sql` | Pagamento antes da cozinha e conta aberta da mesa: Pix no delivery espera a loja confirmar (`confirmar_pagamento`); dinheiro e cartão vão direto. Mesa: "conta aberta, paga no final" (`mesa_contas`, `fechar_conta_mesa`, `conta_mesa` para o cliente ver) ou "só depois de pago". Painel da cozinha passa a mandar também os entregues e cancelados do dia |
+| `011_cep_localizacao.sql` | Entrega por distância pelo CEP: localização de cada CEP guardada (`cep_localizacoes`, funções `cep_local` e `guardar_cep_local`), taxa calculada antes de enviar (`taxa_entrega`). Lojas novas passam a entregar por distância |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 

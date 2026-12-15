@@ -684,10 +684,11 @@
             </div>
           </div>
           <div id="lFaixasBox">
-            <p class="muted">A distância é em linha reta entre a loja e o cliente. O cliente precisa permitir a localização do celular. Passou da maior faixa, a loja não entrega.</p>
+            <p class="muted">O cliente digita o CEP e a taxa aparece antes de enviar o pedido. A distância é em linha reta, do CEP da loja até o CEP do cliente. Passou da maior faixa, a loja não entrega.</p>
             <div class="two">
               <label>Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
               <label>Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
+              <button type="button" class="btn-ghost" id="lGeoCep">Achar pelo CEP da loja</button>
               <button type="button" class="btn-ghost" id="lGeo">Usar a localização deste aparelho</button>
             </div>
             <ul class="ings" id="lFaixas"></ul>
@@ -741,6 +742,7 @@
   <script src="sb.js"></script>
   <script src="confirma.js"></script>
   <script src="qr.js"></script>
+  <script src="geocep.js"></script>
   <script src="xlsx.js"></script>
   <script src="dados.js"></script>
   <script src="app.js"></script>

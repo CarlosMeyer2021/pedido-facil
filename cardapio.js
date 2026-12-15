@@ -383,6 +383,7 @@
     $('kBairroSelBox').hidden = !porBairro;
     $('kBairroTxtBox').hidden = porBairro || canal !== 'delivery';
     $('kGeoBox').hidden = !(canal === 'delivery' && ent.por === 'distancia');
+    if (canal === 'delivery' && ent.por === 'distancia' && !geo && digits($('kCep').value).length === 8) buscarCep(true);
     if (porBairro) {
       const antes = $('kBairroSel').value || me.bairro_id || '';
       $('kBairroSel').innerHTML = '<option value=""></option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}</option>`).join('');
@@ -418,7 +419,8 @@
     if (canal !== 'delivery') return 0;
     const ent = C.entrega || {};
     if (ent.por === 'bairro') { const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value); return b ? Number(b.taxa) : null; }
-    return null; // por distância: o banco calcula ao enviar
+    if (ent.por === 'distancia') return kmRes && kmRes.ok ? Number(kmRes.taxa) : null;
+    return null;
   }
   function renderCarrinho() {
     if (!cart.length) { $('kItems').innerHTML = '<li class="muted">Seu carrinho está vazio.</li>'; }
@@ -432,7 +434,7 @@
     const ent = C.entrega || {};
     const min = canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0;
     $('kSum').innerHTML = `<div><span>Subtotal</span><b>${money(sub)}</b></div>` +
-      (canal === 'delivery' ? `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'calculada ao enviar' : 'escolha o bairro') : money(tx)}</b></div>` : '') +
+      (canal === 'delivery' ? `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : 'escolha o bairro') : money(tx)}</b></div>` : '') +
       `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0))}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
       (min && sub < min ? `<p class="c-err">Pedido mínimo para delivery: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
     $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min);
@@ -482,7 +484,7 @@
   }
   function escolheBairro(id) { $('kBairroSel').value = id || ''; renderBairro(); renderCarrinho(); guardaRascunho(); }
   let cepSeq = 0;
-  async function buscarCep() {
+  async function buscarCep(silencioso) {
     const cep = digits($('kCep').value);
     if (cep.length !== 8) return;
     const seq = ++cepSeq;
@@ -500,6 +502,7 @@
     if (r.logradouro) $('kRua').value = r.logradouro;
     bairroCep = r.bairro || '';
     $('kBairroTxt').value = bairroCep || $('kBairroTxt').value;
+    if ((C.entrega || {}).por === 'distancia') localPorCep(cep, { rua: r.logradouro, cidade: r.localidade, uf: r.uf });
     if ((C.entrega || {}).por === 'bairro') {
       const b = acharBairro(bairroCep, r.localidade);
       cepStatus = b ? 'ok' : (bairroCep ? 'fora' : '');
@@ -507,7 +510,41 @@
       escolheBairro(b ? b.id : '');
     }
     guardaRascunho();
-    if (r.logradouro) $('kNum').focus(); else $('kRua').focus();
+    if (!silencioso) { if (r.logradouro) $('kNum').focus(); else $('kRua').focus(); }
+  }
+  // ---------- entrega por distância: localização do CEP e taxa antes de enviar ----------
+  let kmRes = null, kmFonte = '';
+  function renderKm(estado) {
+    const box = $('kKmInfo');
+    if (estado === 'buscando') { box.className = 'c-bairro-info'; box.innerHTML = '<span>Calculando a entrega…</span>'; return; }
+    if (!kmRes) { box.className = 'c-bairro-info'; box.innerHTML = estado ? `<span>${esc(estado)}</span>` : ''; return; }
+    const km = (n) => String(Number(n).toFixed(1)).replace('.', ',') + ' km';
+    if (kmRes.ok) {
+      box.className = 'c-bairro-info ok';
+      box.innerHTML = `<span><small>Distância até a loja</small><b>${km(kmRes.km)}</b>${kmFonte === 'osm' ? '<small>Localização © OpenStreetMap</small>' : ''}</span><strong class="${Number(kmRes.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(kmRes.taxa)}</strong>`;
+    } else if (kmRes.motivo === 'fora') {
+      box.className = 'c-bairro-info erro';
+      box.innerHTML = `<span>Seu endereço fica a ${km(kmRes.km)} da loja. A loja entrega até ${km(kmRes.max_km || 0)}.</span>`;
+    } else {
+      box.className = 'c-bairro-info'; box.innerHTML = '<span>A taxa de entrega é calculada quando você enviar o pedido.</span>';
+    }
+  }
+  async function calcularKm() {
+    if (!geo) return;
+    renderKm('buscando');
+    try { kmRes = await SB.rpc('taxa_entrega', { p_slug: slug, p_lat: geo.lat, p_lng: geo.lng }); }
+    catch (e) { kmRes = { ok: false, motivo: 'sem_011' }; }
+    renderKm(); renderCarrinho();
+  }
+  let localSeq = 0;
+  async function localPorCep(cep, end) {
+    const seq = ++localSeq;
+    geo = null; kmRes = null; renderKm('buscando'); renderCarrinho();
+    const r = await GeoCep.local(cep, end);
+    if (seq !== localSeq) return;
+    if (!r) { renderKm('Não conseguimos localizar esse CEP. Toque em "usar a localização do celular" abaixo.'); return; }
+    geo = { lat: r.lat, lng: r.lng }; kmFonte = r.fonte;
+    await calcularKm();
   }
   $('kCep').addEventListener('input', (e) => {
     const d = digits(e.target.value).slice(0, 8);
@@ -583,8 +620,8 @@
     $('kGeoMsg').textContent = 'Pegando sua localização…';
     navigator.geolocation.getCurrentPosition((p) => {
       geo = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) };
-      $('kGeoMsg').textContent = 'Localização pronta. A taxa aparece quando você enviar o pedido.';
-      $('kGeo').textContent = 'Localização pronta ✓';
+      $('kGeoMsg').textContent = 'Usando a localização do celular. Confira se você está no endereço de entrega.';
+      kmFonte = 'gps'; localSeq++; calcularKm();
     }, () => { $('kGeoMsg').textContent = 'Não foi possível pegar a localização. Permita o acesso à localização e tente de novo.'; }, { enableHighAccuracy: true, timeout: 20000 });
   });
 
@@ -609,7 +646,8 @@
       if (!$('kRua').value.trim()) return err('Informe a rua.', $('kRua'));
       if (!$('kNum').value.trim()) return err('Informe o número.', $('kNum'));
       if (!bairro) return err('Informe o bairro.', $('kBairroTxt'));
-      if (ent.por === 'distancia' && !geo) return err('Toque em "Usar minha localização" para calcular a entrega.', $('kGeo'));
+      if (ent.por === 'distancia' && !geo) return err('Informe o CEP para calcular a entrega.', $('kCep'));
+      if (ent.por === 'distancia' && kmRes && kmRes.motivo === 'fora') return err('Esse endereço fica fora da área de entrega da loja.', $('kCep'));
     }
     const f = contaAberta() ? null : document.querySelector('input[name=kForma]:checked');
     if (!f && !contaAberta()) return err('Escolha a forma de pagamento.');

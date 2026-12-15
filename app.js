@@ -1435,6 +1435,18 @@
       const f = e.target.closest('[data-fdel]'); if (f) { lForm.faixas.splice(+f.dataset.fdel, 1); renderEntrega(); }
     });
   });
+  $('lGeoCep').addEventListener('click', async () => {
+    const cep = digits($('lCep').value);
+    if (cep.length !== 8) { toast('Preencha o CEP da loja (em Endereço) primeiro', true); $('lCep').focus(); return; }
+    const b = $('lGeoCep'); b.disabled = true; b.textContent = 'Procurando…';
+    try {
+      const cid = ($('lCity').value || '').split('/');
+      const r = await GeoCep.local(cep, { rua: $('lStreet').value.trim(), cidade: (cid[0] || '').trim(), uf: (cid[1] || '').trim() });
+      if (!r) { toast('Não foi possível achar a localização desse CEP. Use a localização do aparelho estando na loja, ou digite a latitude e a longitude.', true); return; }
+      $('lLat').value = r.lat.toFixed(6); $('lLng').value = r.lng.toFixed(6);
+      toast('Localização da loja preenchida pelo CEP. Salve a loja.');
+    } finally { b.disabled = false; b.textContent = 'Achar pelo CEP da loja'; }
+  });
   $('lGeo').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Este navegador não informa a localização', true); return; }
     navigator.geolocation.getCurrentPosition((p) => {
@@ -1477,7 +1489,7 @@
     Object.keys(LF).forEach((id) => { $(id).value = lForm[LF[id]] || ''; });
     $('lTable').innerHTML = (lForm.table ? '' : '<option value="">Escolha a tabela</option>') + db.tables.map((t) => `<option value="${t.id}" ${lForm.table === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('lPixTipo').value = lForm.pixTipo || '';
-    $('lEntregaPor').value = lForm.entregaPor || 'bairro';
+    $('lEntregaPor').value = lForm.entregaPor || 'distancia';
     $('lAtLoja').checked = lForm.atendeLoja !== false;
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
