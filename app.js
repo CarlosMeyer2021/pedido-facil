@@ -180,7 +180,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['pedidos', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
+  const VIEWS = ['pedidos', 'mesas', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -198,7 +198,8 @@
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     if (view === 'formas') renderFormas();
     if (view === 'pedidos') { pedFiltros(); carregarPedidos(); }
-    vigiarPedidos(view === 'pedidos');
+    if (view === 'mesas') { mesFiltro(); carregarMesas(); }
+    vigiarPedidos(view === 'pedidos' || view === 'mesas');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.sidenav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -1480,6 +1481,8 @@
     $('lAtLoja').checked = lForm.atendeLoja !== false;
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
+    document.querySelectorAll('input[name=lMesaPag]').forEach((r) => { r.checked = r.value === (lForm.mesaPag || 'final'); r.disabled = !lForm.mesaPagOk; });
+    $('lMesaPagAviso').hidden = !!lForm.mesaPagOk;
     $('lRecWa').checked = lForm.recebeWa !== false;
     $('lRecKds').checked = !!lForm.recebeKds;
     setLLogo(lForm.logo);
@@ -1528,6 +1531,7 @@
     lForm.atendeLoja = $('lAtLoja').checked;
     lForm.fazDelivery = $('lAtDel').checked;
     lForm.closedNow = $('lClosed').checked;
+    const mp = document.querySelector('input[name=lMesaPag]:checked'); if (mp) lForm.mesaPag = mp.value;
     lForm.recebeWa = $('lRecWa').checked;
     lForm.recebeKds = $('lRecKds').checked;
     const v = lForm;
@@ -1607,7 +1611,7 @@
   async function carregarPedidos(silencioso) {
     const dia = $('pedDia').value || hojeISO();
     const ini = new Date(dia + 'T00:00:00'), fim = new Date(ini.getTime() + 86400000);
-    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em')
+    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : ''))
       .gte('criado_em', ini.toISOString()).lte('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
     if ($('pedLoja').value) q = q.eq('loja_id', $('pedLoja').value);
     try { pedidos = await q; } catch (e) { if (!silencioso) toast(e.message, true); return; }
@@ -1622,16 +1626,17 @@
       <div class="kpi"><span>Pedidos no dia</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
       <div class="kpi"><span>Delivery</span><strong>${del.length}</strong><small>${money(soma(del))}</small></div>
       <div class="kpi"><span>Na loja (mesa)</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
+      ${tem010() ? `<div class="kpi ${ativos.some((p) => p.aguarda_pagamento) ? 'alerta' : ''}"><span>Aguardando pagamento</span><strong>${ativos.filter((p) => p.aguarda_pagamento).length}</strong><small>${money(soma(ativos.filter((p) => p.aguarda_pagamento)))}</small></div>` : ''}
       <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${pedidos.length - ativos.length} cancelado(s)</small></div>`;
-    const list = pedidos.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : p.situacao === f));
+    const list = pedidos.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : f === 'aguarda' ? p.aguarda_pagamento && p.situacao !== 'cancelado' : p.situacao === f));
     if (!list.length) { $('pedList').innerHTML = '<li class="empty">Nenhum pedido ' + (f ? 'nessa situação ' : '') + 'neste dia.</li>'; return; }
     const loja = (id) => (db.stores.find((s) => s.id === id) || {}).code || '';
     $('pedList').innerHTML = list.map((p) => {
       const h = new Date(p.criado_em);
       return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
-        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span></strong>
+        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}</strong>
         <span>${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
-      </button></li>`;
+      </button>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? `<button type="button" class="btn-primary small" data-pagar="${p.id}">Confirmar pagamento</button>` : ''}</li>`;
     }).join('');
   }
   async function abrirPedido(id) {
@@ -1641,7 +1646,11 @@
     const sel = Object.keys(SIT_PED).map((k) => `<option value="${k}" ${p.situacao === k ? 'selected' : ''}>${SIT_PED[k]}</option>`).join('');
     const tel = digits(p.cliente_telefone || '');
     $('pedDetTitle').textContent = 'Pedido nº ' + p.numero + ' · ' + (p.canal === 'loja' ? 'Mesa ' + p.mesa : 'Delivery');
+    const aguarda = p.aguarda_pagamento && p.situacao !== 'cancelado';
     $('pedDet').innerHTML = `
+      ${aguarda ? `<div class="pag-aviso" role="status"><span><strong>Aguardando pagamento</strong>${p.forma_pagamento_tipo === 'pix' ? 'Confira se o Pix de ' + money(Number(p.total)) + ' caiu na conta da loja.' : 'Receba ' + money(Number(p.total)) + ' do cliente.'} Depois de confirmar, o pedido vai para a cozinha.</span><button type="button" class="btn-primary" data-pagar="${p.id}">Confirmar pagamento</button></div>` : ''}
+      ${p.pago_em ? `<p class="pag-ok">Pago${p.forma_pagamento_nome ? ' (' + esc(p.forma_pagamento_nome) + ')' : ''} · confirmado às ${new Date(p.pago_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>` : ''}
+      ${p.mesa_conta_id && !p.pago_em ? '<p class="pag-ok conta">Na conta aberta da mesa ' + esc(p.mesa) + '. O pagamento é registrado ao fechar a conta em "Mesas".</p>' : ''}
       <div class="ped-actions">
         <label>Situação <select id="pedSitSel">${sel}</select></label>
         ${tel.length >= 10 ? `<a class="btn-ghost" href="https://wa.me/55${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>` : ''}
@@ -1650,6 +1659,19 @@
     mode('pedidos', 'form');
   }
   $('pedList').addEventListener('click', (e) => { const b = e.target.closest('[data-pid]'); if (b) abrirPedido(b.dataset.pid).catch((ex) => toast(ex.message, true)); });
+  // confirmar pagamento: o pedido sai de "aguardando" e vai para a cozinha (painel)
+  async function confirmarPagamento(id, btn) {
+    const p = pedidos.find((x) => x.id === id);
+    if (!window.confirm('Confirmar o pagamento do pedido nº ' + (p ? p.numero + ' (' + money(Number(p.total)) + ')' : '') + '? Ele vai para a cozinha.')) return;
+    if (btn) btn.disabled = true;
+    try {
+      await SB.rpc('confirmar_pagamento', { p_pedido: id });
+      if (p) { p.aguarda_pagamento = false; p.pago_em = new Date().toISOString(); }
+      toast('Pagamento confirmado. Pedido enviado para a cozinha.');
+      if ($('view-pedidos').dataset.mode === 'form') await abrirPedido(id); else renderPedidos();
+    } catch (ex) { toast(ex.message, true); if (btn) btn.disabled = false; }
+  }
+  $('view-pedidos').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar]'); if (b) confirmarPagamento(b.dataset.pagar, b); });
   $('pedDet').addEventListener('change', async (e) => {
     if (e.target.id !== 'pedSitSel') return;
     try {
@@ -1663,8 +1685,68 @@
   $('pedReload').addEventListener('click', () => carregarPedidos().then(() => toast('Pedidos atualizados')));
   function vigiarPedidos(on) {
     clearInterval(pedTimer);
-    if (on) pedTimer = setInterval(() => { if (!document.hidden && $('view-pedidos').dataset.mode === 'list') carregarPedidos(true); }, 30000);
+    if (on) pedTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (!$('view-pedidos').hidden && $('view-pedidos').dataset.mode === 'list') carregarPedidos(true);
+      if (!$('view-mesas').hidden) carregarMesas(true);
+    }, 30000);
   }
+
+  // ================= MESAS (conta aberta) =================
+  const tem010 = () => db.stores.some((s) => s.mesaPagOk);
+  let mesas = [];
+  function mesFiltro() {
+    const v = $('mesLoja').value;
+    $('mesLoja').innerHTML = '<option value="">Todas as lojas</option>' + db.stores.map((s) => `<option value="${s.id}">${esc(s.code + ' · ' + s.fantasy)}</option>`).join('');
+    $('mesLoja').value = v;
+  }
+  async function carregarMesas(silencioso) {
+    if (!tem010()) { $('mesList').innerHTML = '<p class="empty">Para usar a conta aberta da mesa, falta rodar no banco o script 010. Fale com o Pedido Fácil.</p>'; return; }
+    try {
+      let q = SB.from('mesa_contas').select('*').is('fechada_em', 'null').order('aberta_em');
+      if ($('mesLoja').value) q = q.eq('loja_id', $('mesLoja').value);
+      const contas = await q;
+      const peds = contas.length ? await SB.from('pedidos').select('id,numero,mesa_conta_id,situacao,total,cliente_nome,criado_em').in('mesa_conta_id', contas.map((c) => c.id)).order('criado_em') : [];
+      mesas = contas.map((c) => ({ ...c, pedidos: peds.filter((p) => p.mesa_conta_id === c.id) }));
+    } catch (e) { if (!silencioso) toast(e.message, true); return; }
+    renderMesas();
+  }
+  function renderMesas() {
+    if (!mesas.length) { $('mesList').innerHTML = '<p class="empty">Nenhuma mesa com conta aberta agora.</p>'; return; }
+    const loja = (id) => db.stores.find((s) => s.id === id) || { formas: {} };
+    $('mesList').innerHTML = mesas.map((c) => {
+      const ok = c.pedidos.filter((p) => p.situacao !== 'cancelado');
+      const tot = ok.reduce((a, p) => a + Number(p.total), 0);
+      const min = Math.max(0, Math.round((Date.now() - new Date(c.aberta_em).getTime()) / 60000));
+      const st = loja(c.loja_id);
+      const formas = db.formas.filter((f) => f.active !== false && st.formas[f.id] && st.formas[f.id].loja);
+      return `<article class="mesa-card" aria-label="Mesa ${esc(c.mesa)}">
+        <header><strong>Mesa ${esc(c.mesa)}</strong><span class="muted">aberta há ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + pad(min % 60) + ' min'}${db.stores.length > 1 ? ' · Loja ' + esc(st.code || '') : ''}</span></header>
+        <ul>${c.pedidos.map((p) => `<li class="${p.situacao === 'cancelado' ? 'cancelado' : ''}"><span>Nº ${p.numero} · ${esc(p.cliente_nome)} · ${SIT_PED[p.situacao]}</span><b>${money(Number(p.total))}</b></li>`).join('')}</ul>
+        <p class="mesa-tot"><span>Total da conta</span><strong>${money(tot)}</strong></p>
+        <div class="mesa-fechar">
+          <label>Pago com <select data-mforma="${c.id}">${formas.length ? '<option value="">Escolha…</option>' + formas.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">Nenhuma forma aceita na loja</option>'}</select></label>
+          <button type="button" class="btn-primary" data-mfechar="${c.id}">Fechar conta</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+  $('mesList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mfechar]'); if (!b) return;
+    const c = mesas.find((x) => x.id === b.dataset.mfechar);
+    const sel = $('mesList').querySelector(`[data-mforma="${c.id}"]`);
+    if (!sel.value) { toast('Escolha como a mesa pagou', true); sel.focus(); return; }
+    const tot = c.pedidos.filter((p) => p.situacao !== 'cancelado').reduce((a, p) => a + Number(p.total), 0);
+    if (!window.confirm('Fechar a conta da mesa ' + c.mesa + ' (' + money(tot) + ', ' + sel.options[sel.selectedIndex].text + ')? O próximo pedido dessa mesa abre uma conta nova.')) return;
+    b.disabled = true;
+    try {
+      const r = await SB.rpc('fechar_conta_mesa', { p_conta: c.id, p_forma: sel.value });
+      toast('Conta da mesa ' + c.mesa + ' fechada: ' + money(Number(r.total)));
+      await carregarMesas();
+    } catch (ex) { toast(ex.message, true); b.disabled = false; }
+  });
+  $('mesLoja').addEventListener('change', () => carregarMesas());
+  $('mesReload').addEventListener('click', () => carregarMesas().then(() => toast('Mesas atualizadas')));
 
   // ---------- início ----------
   // ================= PLANILHA (exportar / importar produtos) =================

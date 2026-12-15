@@ -19,6 +19,17 @@
 
   <p class="k-msg" id="kMsg" hidden></p>
 
+  <nav class="k-tabs" role="tablist" aria-label="Telas do painel">
+    <button type="button" role="tab" class="k-tab on" data-aba="cozinha" aria-selected="true">Cozinha</button>
+    <button type="button" role="tab" class="k-tab" data-aba="entregues" aria-selected="false">Entregues <span id="cEntregues">0</span></button>
+    <button type="button" role="tab" class="k-tab" data-aba="cancelados" aria-selected="false">Cancelados <span id="cCancelados">0</span></button>
+  </nav>
+
+  <section class="k-hist" id="kHist" hidden aria-live="polite">
+    <p class="k-hist-nota" id="kHistNota"></p>
+    <div class="k-hist-list" id="lHist"></div>
+  </section>
+
   <main class="k-board" id="kBoard" aria-label="Pedidos">
     <section class="k-col" aria-labelledby="hNovos"><h2 id="hNovos" class="novo">Novos <span id="cNovos">0</span></h2><div class="k-list" id="lNovos"></div></section>
     <section class="k-col" aria-labelledby="hPreparo"><h2 id="hPreparo" class="preparo">Em preparo <span id="cPreparo">0</span></h2><div class="k-list" id="lPreparo"></div></section>

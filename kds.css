@@ -66,3 +66,17 @@ button { font: inherit; cursor: pointer; }
 .k-start-box { max-width: 460px; text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .k-start-box h1 { font-family: var(--head); font-size: 30px; margin: 0; }
 .k-start-box p { color: #CBD5E1; margin: 0; }
+
+.k-tabs { display: flex; gap: 8px; padding: 12px 16px 0; flex-wrap: wrap; }
+.k-tab { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: var(--panel); color: #CBD5E1; font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; gap: 10px; }
+.k-tab span { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: rgba(255,255,255,.12); display: inline-grid; place-items: center; font-size: 14px; }
+.k-tab.on { background: #fff; color: var(--ink); }
+.k-tab.on span { background: var(--ink); color: #fff; }
+.k-hist { padding: 14px 16px 24px; }
+.k-hist-nota { color: #94A3B8; margin: 0 0 12px; }
+.k-hist-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.k-card.hist.concluido, .k-card.hist.saiu_entrega { border-left-color: var(--pronto); }
+.k-card.hist.cancelado { border-left-color: var(--bad); opacity: .9; }
+.k-card.hist.cancelado .k-itens b { text-decoration: line-through; }
+.k-card.hist .k-tempo { background: #DCFCE7; color: #14532D; }
+.k-card.hist.cancelado .k-tempo { background: #FEE2E2; color: #991B1B; }

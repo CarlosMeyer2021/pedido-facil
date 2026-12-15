@@ -47,7 +47,9 @@
   let P = {};                // produtos por id
   let grupoSel = null, catSel = null;
   let cart = store.get(CART_KEY) || [];
-  let recebe = { whatsapp: true, kds: false };   // como a loja recebe os pedidos (script 009)
+  let recebe = { whatsapp: true, kds: false, mesaPag: null };   // como a loja recebe os pedidos (009) e como a mesa paga (010)
+  const CONTA_KEY = 'pf.conta.' + slug;
+  const contaAberta = () => canal === 'loja' && recebe.mesaPag === 'final';
 
   function off(msg) {
     $('cLoading').hidden = true; $('cApp').hidden = true; $('cOff').hidden = false;
@@ -62,7 +64,7 @@
         SB.rpc('loja_recebe', { p_slug: slug }).catch(() => null)   // sem o script 009: só WhatsApp
       ]);
       C = c;
-      if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds };
+      if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null };
     } catch (e) { return off(e.message); }
     if (!C || !C.disponivel) return off(C && C.motivo);
     P = {};
@@ -386,6 +388,8 @@
       $('kBairroSel').innerHTML = '<option value="">Escolha o bairro</option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}${b.cidade_uf ? ' · ' + esc(b.cidade_uf) : ''} · entrega ${money(b.taxa)}</option>`).join('');
       if ((ent.bairros || []).some((b) => b.id === antes)) $('kBairroSel').value = antes;
     }
+    $('kPayConta').hidden = !contaAberta();
+    $('kPay').hidden = contaAberta();
     $('kPay').innerHTML = C.formas_pagamento.length
       ? C.formas_pagamento.map((f) => `<label class="c-radio"><input type="radio" name="kForma" value="${f.id}" data-tipo="${f.tipo}"><span>${esc(f.nome)}</span></label>`).join('')
       : '<p class="c-err">A loja ainda não configurou as formas de pagamento.</p>';
@@ -524,10 +528,10 @@
       if (!bairro) return err('Informe o bairro.', $('kBairroTxt'));
       if (ent.por === 'distancia' && !geo) return err('Toque em "Usar minha localização" para calcular a entrega.', $('kGeo'));
     }
-    const f = document.querySelector('input[name=kForma]:checked');
-    if (!f) return err('Escolha a forma de pagamento.');
+    const f = contaAberta() ? null : document.querySelector('input[name=kForma]:checked');
+    if (!f && !contaAberta()) return err('Escolha a forma de pagamento.');
     let pagoCom = null;
-    if (f.dataset.tipo === 'dinheiro' && !$('kSemTroco').checked) {
+    if (f && f.dataset.tipo === 'dinheiro' && !$('kSemTroco').checked) {
       pagoCom = num($('kTroco').value);
       if (!pagoCom) return err('Informe com quanto vai pagar, ou marque "Não preciso de troco".', $('kTroco'));
     }
@@ -536,7 +540,7 @@
       cliente: { nome, telefone: tel || undefined },
       endereco: canal === 'delivery' ? { rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
       entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
-      forma_pagamento_id: f.value, pago_com: pagoCom || undefined,
+      forma_pagamento_id: f ? f.value : undefined, pago_com: pagoCom || undefined,
       observacoes: $('kObs').value.trim() || undefined,
       itens: cart.map((it) => ({ produto_id: it.produto_id, quantidade: it.quantidade, sem: it.sem, sugestoes: it.sugestoes, escolhas: it.escolhas, observacao: it.observacao }))
     };
@@ -557,7 +561,8 @@
     ['kTroco', 'kObs'].forEach((id) => { $(id).value = ''; });
     $('kSemTroco').checked = false; $('kTroco').disabled = false;
     fechar('kSheet');
-    mostrarFeito(r, f.dataset.tipo);
+    if (r.conta_token) { store.set(CONTA_KEY, r.conta_token); verConta(); }
+    mostrarFeito(r, f ? f.dataset.tipo : null);
   });
 
   // ---------- pedido feito ----------
@@ -566,11 +571,17 @@
     $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${Number(r.taxa_entrega) ? ' (entrega ' + money(r.taxa_entrega) + ')' : ''}${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
     $('dWa').href = 'https://wa.me/' + r.whatsapp + '?text=' + encodeURIComponent(r.texto_whatsapp);
     // painel da cozinha: o pedido já chegou; WhatsApp só se a loja também recebe por lá
+    // pagamento: Pix (e mesa "só depois de pago") esperam a loja confirmar; conta aberta paga no final
     $('dWa').hidden = !recebe.whatsapp;
-    $('dPasso').innerHTML = !recebe.kds
-      ? '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.'
-      : (canal === 'loja' ? '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.' : '<b>Seu pedido já chegou na loja.</b>') +
-        (recebe.whatsapp ? ' Se quiser, envie também pelo WhatsApp.' : '');
+    let m = '';
+    if (r.conta_aberta) m = '<b>Pedido na conta da mesa.</b> Pode continuar pedindo: você paga tudo no final. ';
+    else if (r.aguarda_pagamento) m = '<b>Falta o pagamento.</b> ' + (tipo === 'pix' ? 'Pague com o Pix acima. ' : 'Pague no caixa ou com o atendente. ') + 'Seu pedido vai para a cozinha assim que a loja confirmar o pagamento. ';
+    if (!recebe.kds) m += '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.';
+    else {
+      if (!r.aguarda_pagamento) m += canal === 'loja' ? (r.conta_aberta ? 'Ele já foi para a cozinha.' : '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.') : '<b>Seu pedido já chegou na loja.</b>';
+      if (recebe.whatsapp) m += ' Se quiser, envie também pelo WhatsApp.';
+    }
+    $('dPasso').innerHTML = m.trim();
     $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
     const pix = tipo === 'pix' && C.pix ? brcode(C.pix, Number(r.total)) : '';
     $('dPix').hidden = !pix;
@@ -582,6 +593,32 @@
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Código Pix copiado'), () => { $('dPixCode').select(); toast('Selecione e copie o código'); });
   });
   $('dNew').addEventListener('click', () => { fechar('dSheet'); window.scrollTo(0, 0); });
+
+  // ---------- conta da mesa (conta aberta: paga no final) ----------
+  let conta = null;
+  async function verConta() {
+    const tk = store.get(CONTA_KEY);
+    if (!tk || canal !== 'loja') { $('cContaBtn').hidden = true; return; }
+    try { conta = await SB.rpc('conta_mesa', { p_slug: slug, p_token: tk }); } catch (e) { return; }
+    // conta fechada (ou de outro dia): esquece, o próximo pedido abre uma nova
+    if (!conta || !conta.aberta) { store.del ? store.del(CONTA_KEY) : store.set(CONTA_KEY, null); $('cContaBtn').hidden = true; if (!$('mSheet').hidden && conta) desenharConta(); return; }
+    $('cContaBtn').hidden = false;
+    $('cContaTot').textContent = money(Number(conta.total));
+    if (!$('mSheet').hidden) desenharConta();
+  }
+  function desenharConta() {
+    $('mTitle').textContent = 'Conta da mesa ' + conta.mesa;
+    $('mInfo').textContent = conta.aberta ? 'Aberta às ' + new Date(conta.aberta_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Conta fechada' + (conta.forma ? ' · pago com ' + conta.forma : '') + '. Obrigado!';
+    $('mList').innerHTML = conta.pedidos.map((p) => `<div class="c-conta-ped ${p.situacao === 'cancelado' ? 'cancelado' : ''}">
+      <p><b>Pedido nº ${p.numero}</b> · ${esc(p.cliente)} · ${new Date(p.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${p.situacao === 'cancelado' ? ' · cancelado' : ''}<span>${money(Number(p.total))}</span></p>
+      <ul>${p.itens.map((i) => `<li class="${i.sugestao ? 'sug' : ''}"><span>${i.sugestao ? '+ ' : i.quantidade + 'x '}${esc(i.nome)}</span><span>${money(Number(i.total))}</span></li>`).join('')}</ul>
+    </div>`).join('');
+    $('mTotal').textContent = money(Number(conta.total));
+    $('mNota').hidden = !conta.aberta;
+  }
+  $('cContaBtn').addEventListener('click', async () => { if (conta) desenharConta(); abrir('mSheet'); await verConta(); });
+  $('mClose').addEventListener('click', () => fechar('mSheet'));
+  setInterval(() => { if (!document.hidden && store.get(CONTA_KEY)) verConta(); }, 30000);
 
   // ---------- Pix copia e cola (BR Code estático com valor) ----------
   const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 .\-]/g, '').toUpperCase().trim();
@@ -610,5 +647,5 @@
   }
   window.__brcode = brcode; // usado nos testes
 
-  iniciar();
+  iniciar().then(() => verConta());
 })();

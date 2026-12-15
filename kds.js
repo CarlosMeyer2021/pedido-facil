@@ -15,6 +15,9 @@
   let difRelogio = 0;        // relógio do servidor menos o deste aparelho
   let audio = null;
   let ocupado = new Set();   // pedidos com clique em andamento
+  let aba = 'cozinha';
+  const FINAL = ['saiu_entrega', 'concluido', 'cancelado'];
+  let temHistorico = false;  // banco com o script 010 manda entregues e cancelados do dia
 
   function msg(t) { $('kMsg').hidden = !t; $('kMsg').textContent = t || ''; }
 
@@ -63,8 +66,10 @@
     $('kNome').textContent = r.loja.nome;
     $('kLogo').innerHTML = r.loja.logo_url ? `<img src="${esc(r.loja.logo_url)}" alt="">` : 'PF';
     document.title = 'Cozinha · ' + r.loja.nome;
-    const novos = r.pedidos.filter((p) => conhecidos && !conhecidos.has(p.id));
-    conhecidos = new Set(r.pedidos.map((p) => p.id));
+    temHistorico = r.pedidos.some((p) => 'atualizado_em' in p) || temHistorico;
+    const ativos = r.pedidos.filter((p) => !FINAL.includes(p.situacao));
+    const novos = ativos.filter((p) => conhecidos && !conhecidos.has(p.id));
+    conhecidos = new Set(ativos.map((p) => p.id));
     pedidos = r.pedidos;
     desenhar(novos.map((p) => p.id));
     if (novos.length) bip();
@@ -95,7 +100,7 @@
   function desenhar(destaque) {
     destaque = destaque || [];
     const L = { lNovos: [], lPreparo: [], lProntos: [] };
-    pedidos.forEach((p) => L[coluna(p.situacao)].push(p));
+    pedidos.filter((p) => !FINAL.includes(p.situacao)).forEach((p) => L[coluna(p.situacao)].push(p));
     Object.keys(L).forEach((id) => {
       $(id).innerHTML = L[id].length ? L[id].map((p) => {
         const m = minutos(p);
@@ -110,7 +115,41 @@
       }).join('') : '<p class="k-vazio">Nenhum pedido</p>';
     });
     $('cNovos').textContent = L.lNovos.length; $('cPreparo').textContent = L.lPreparo.length; $('cProntos').textContent = L.lProntos.length;
+    desenharHistorico();
   }
+  // abas Entregues e Cancelados: pedidos de hoje, o último no topo
+  const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  function desenharHistorico() {
+    const ent = pedidos.filter((p) => p.situacao === 'concluido' || p.situacao === 'saiu_entrega');
+    const can = pedidos.filter((p) => p.situacao === 'cancelado');
+    $('cEntregues').textContent = ent.length; $('cCancelados').textContent = can.length;
+    if (aba === 'cozinha') return;
+    const lista = (aba === 'entregues' ? ent : can).slice().sort((a, b) => new Date(b.atualizado_em || b.criado_em) - new Date(a.atualizado_em || a.criado_em));
+    $('kHistNota').textContent = !temHistorico
+      ? 'Para ver os pedidos entregues e cancelados aqui, falta atualizar o banco (script 010). Fale com o Pedido Fácil.'
+      : (aba === 'entregues' ? 'Pedidos entregues hoje, do mais recente para o mais antigo.' : 'Pedidos cancelados hoje, do mais recente para o mais antigo.');
+    $('lHist').innerHTML = lista.length ? lista.map((p) => {
+      const quando = p.atualizado_em ? hora(p.atualizado_em) : '';
+      const st = p.situacao === 'cancelado' ? 'Cancelado' + (quando ? ' às ' + quando : '') : (p.situacao === 'saiu_entrega' ? 'Saiu para entrega' : 'Entregue') + (quando ? ' às ' + quando : '');
+      return `<article class="k-card hist ${p.situacao}" aria-label="Pedido ${p.numero}">
+        <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo">${esc(st)}</span></header>
+        <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''} · pedido às ${hora(p.criado_em)}</p>
+        <ul class="k-itens">${p.itens.map(itemHtml).join('')}</ul>
+        <div class="k-acoes">${p.situacao === 'cancelado'
+          ? `<button type="button" class="k-btn ghost" data-id="${p.id}" data-sit="novo">Reabrir pedido</button>`
+          : `<button type="button" class="k-btn ghost" data-id="${p.id}" data-sit="pronto">Voltar para Prontos</button>`}</div>
+      </article>`;
+    }).join('') : `<p class="k-vazio">Nenhum pedido ${aba === 'entregues' ? 'entregue' : 'cancelado'} hoje</p>`;
+  }
+  document.querySelector('.k-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-aba]'); if (!b) return;
+    aba = b.dataset.aba;
+    document.querySelectorAll('.k-tab').forEach((t) => { const on = t === b; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+    $('kBoard').hidden = aba !== 'cozinha';
+    $('kHist').hidden = aba === 'cozinha';
+    desenharHistorico();
+  });
+  $('lHist').addEventListener('click', (e) => { const b = e.target.closest('[data-sit]'); if (b) mudar(b.dataset.id, b.dataset.sit); });
   // tempo dos cartões anda a cada 30 segundos, sem esperar a próxima busca
   setInterval(() => {
     document.querySelectorAll('.k-tempo').forEach((el) => { el.textContent = minutos({ criado_em: el.dataset.t }) + ' min'; });
@@ -118,16 +157,14 @@
   }, 30000);
   $('kRelogio').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  $('kBoard').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-sit]');
-    if (!b) return;
-    const id = b.dataset.id, sit = b.dataset.sit;
+  $('kBoard').addEventListener('click', (e) => { const b = e.target.closest('[data-sit]'); if (b) mudar(b.dataset.id, b.dataset.sit); });
+  async function mudar(id, sit) {
     if (ocupado.has(id)) return;
     const p = pedidos.find((x) => x.id === id);
     if (sit === 'cancelado' && !window.confirm('Cancelar o pedido nº ' + (p ? p.numero : '') + '?')) return;
     ocupado.add(id);
     // muda na tela na hora; se o banco recusar, volta na próxima busca
-    if (p) { p.situacao = sit; pedidos = pedidos.filter((x) => !['concluido', 'saiu_entrega', 'cancelado'].includes(x.situacao)); desenhar(); }
+    if (p) { p.situacao = sit; p.atualizado_em = new Date(Date.now() + difRelogio).toISOString(); if (!temHistorico) pedidos = pedidos.filter((x) => !FINAL.includes(x.situacao)); desenhar(); }
     try {
       await SB.rpc('kds_situacao', { p_slug: slug, p_chave: chave, p_pedido: id, p_situacao: sit });
     } catch (ex) {
@@ -136,7 +173,7 @@
       ocupado.delete(id);
       buscar();
     }
-  });
+  }
 
   buscar();
   setInterval(() => { if (!document.hidden) buscar(); }, INTERVALO);

@@ -30,6 +30,7 @@
         <h1 id="cName"></h1>
         <p><span class="c-canal" id="cCanal"></span> <span class="c-open" id="cOpen"></span></p>
       </div>
+      <button type="button" class="c-conta-btn" id="cContaBtn" hidden>Minha conta<span id="cContaTot"></span></button>
     </header>
 
     <section class="c-closed" id="cClosed" hidden aria-labelledby="cClosedTitle">
@@ -117,8 +118,9 @@
               <p class="muted small" id="kGeoMsg">A taxa de entrega é calculada pela distância até a loja. Para isso, permita a localização do celular.</p>
             </div>
           </fieldset>
-          <fieldset>
+          <fieldset id="kPayBox">
             <legend>Pagamento</legend>
+            <p class="c-conta-nota" id="kPayConta" hidden>Este pedido entra na <b>conta da mesa</b>. Você pode continuar pedindo e paga tudo no final.</p>
             <div id="kPay" class="c-pay"></div>
             <div id="kTrocoBox" hidden>
               <label class="c-field">Vai pagar com quanto? (para o troco)<input id="kTroco" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Ex.: 100,00" autocomplete="off"></label>
@@ -150,6 +152,20 @@
         <p id="dPasso"><b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.</p>
         <a class="c-btn full wa" id="dWa" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
         <button type="button" class="c-btn ghost full" id="dNew">Fazer outro pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- conta da mesa -->
+  <div class="c-sheet" id="mSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <div class="c-sheet-body">
+        <h2 id="mTitle">Conta da mesa</h2>
+        <p class="muted small" id="mInfo"></p>
+        <div id="mList" class="c-conta-list"></div>
+        <p class="c-conta-total"><span>Total</span><strong id="mTotal"></strong></p>
+        <p class="muted small" id="mNota">Para pagar, chame o atendente ou vá ao caixa.</p>
+        <button type="button" class="c-btn ghost full" id="mClose">Voltar ao cardápio</button>
       </div>
     </div>
   </div>

@@ -421,3 +421,32 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .pick-filter input { flex: 1 1 220px; min-width: 0; }
 .list-filter { margin: 12px 0 4px; }
 .kds-card { margin-top: 12px; }
+
+/* pagamento antes da cozinha e conta da mesa (010) */
+.mesa-pag { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line, #E2E8F0); border-radius: 12px; }
+.radio-line { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.radio-line input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.radio-line span { display: flex; flex-direction: column; }
+.radio-line small { color: #64748B; }
+.ped-st.aguarda { background: #FEF3C7; color: #92400E; }
+.ped-st.conta { background: #E0E7FF; color: #3730A3; }
+.ped-list .pitem .btn-primary.small { flex: none; min-height: 40px; padding: 0 14px; font-size: 14px; }
+.kpi.alerta { border-color: #F59E0B; background: #FFFBEB; }
+.pag-aviso { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px; margin-bottom: 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #F59E0B; }
+.pag-aviso span { display: flex; flex-direction: column; gap: 2px; color: #78350F; }
+.pag-ok { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #DCFCE7; color: #14532D; font-weight: 600; }
+.pag-ok.conta { background: #E0E7FF; color: #312E81; }
+.mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.mesa-card { border: 1px solid var(--line, #E2E8F0); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.mesa-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mesa-card header strong { font-size: 20px; }
+.mesa-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.mesa-card li { display: flex; justify-content: space-between; gap: 8px; }
+.mesa-card li.cancelado { text-decoration: line-through; color: #94A3B8; }
+.mesa-tot { display: flex; justify-content: space-between; margin: 0; padding-top: 8px; border-top: 1px solid var(--line, #E2E8F0); }
+.mesa-tot strong { font-size: 20px; }
+.mesa-fechar { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.mesa-fechar label { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.fields .mesa-pag { flex: 1 1 100%; }
+.fields label.radio-line { flex-direction: row; font-weight: 400; font-size: 14px; }
+.mesa-fechar select { min-height: 44px; padding: 0 10px; border: 1.5px solid var(--field); border-radius: 10px; font: inherit; background: #fff; }

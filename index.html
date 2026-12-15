@@ -66,6 +66,7 @@
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
       <button type="button" data-view="pedidos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16M9 11h6M9 15h6"/></svg>Pedidos</button>
+      <button type="button" data-view="mesas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18M5 9v11M19 9v11M8 5h8"/></svg>Mesas</button>
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
       <button type="button" data-view="formas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Formas de pagamento</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
@@ -87,6 +88,19 @@
   <div class="banner" id="stopBanner" role="alert" hidden></div>
 
   <!-- PEDIDOS -->
+  <main class="wrap" id="view-mesas" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="mesTitle">
+      <div class="row-between">
+        <h2 id="mesTitle">Mesas abertas</h2>
+        <button type="button" class="btn-ghost" id="mesReload">Atualizar</button>
+      </div>
+      <p class="muted">Contas das lojas com "Conta aberta: paga no final". Os pedidos da mesma mesa vão se somando até você fechar a conta.</p>
+      <div class="table-bar ped-bar"><label>Loja <select id="mesLoja"></select></label></div>
+      <div class="mesa-grid" id="mesList"></div>
+      <p class="muted small-note">A lista atualiza sozinha a cada 30 segundos enquanto esta tela estiver aberta.</p>
+    </section>
+  </main>
+
   <main class="wrap" id="view-pedidos" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="pedTitle">
       <div class="row-between">
@@ -100,6 +114,7 @@
         <label>Situação <select id="pedSit">
           <option value="">Todas</option>
           <option value="abertos">Em andamento</option>
+          <option value="aguarda">Aguardando pagamento</option>
           <option value="novo">Novo</option><option value="confirmado">Confirmado</option><option value="em_preparo">Em preparo</option>
           <option value="pronto">Pronto</option><option value="saiu_entrega">Saiu para entrega</option><option value="concluido">Concluído</option><option value="cancelado">Cancelado</option>
         </select></label>
@@ -567,6 +582,12 @@
           <div class="fields">
             <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Recebe pedidos na loja (mesa)</strong><small>Pelo QR Code fixo na mesa, com o preço da loja</small></span></label>
             <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
+            <div class="mesa-pag" id="lMesaPagBox" role="radiogroup" aria-labelledby="lMesaPagT">
+              <strong id="lMesaPagT">Pagamento na mesa</strong>
+              <label class="radio-line"><input type="radio" name="lMesaPag" value="final"><span><strong>Conta aberta: paga no final</strong><small>O pedido vai direto para a cozinha e soma na conta da mesa. O cliente pode continuar pedindo. Você fecha a conta em "Mesas".</small></span></label>
+              <label class="radio-line"><input type="radio" name="lMesaPag" value="antes"><span><strong>Só envia para a cozinha depois de pago</strong><small>Cada pedido espera você confirmar o pagamento em "Pedidos".</small></span></label>
+              <small class="muted" id="lMesaPagAviso" hidden>Para escolher, falta rodar no banco o script 010. Fale com o Pedido Fácil.</small>
+            </div>
             <label class="toggle"><input type="checkbox" id="lClosed"><span><strong>Fechar agora</strong><small>Fecha na hora, mesmo dentro do horário (feriado, imprevisto). Desmarque para voltar a abrir.</small></span></label>
           </div>
         </fieldset>
