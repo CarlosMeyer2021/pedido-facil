@@ -685,12 +685,16 @@
           </div>
           <div id="lFaixasBox">
             <p class="muted">O cliente digita o CEP e a taxa aparece antes de enviar o pedido. A distância é em linha reta, do CEP da loja até o CEP do cliente. Passou da maior faixa, a loja não entrega.</p>
-            <div class="two">
-              <label>Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
-              <label>Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
+            <div class="fields">
+              <label class="short">Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
+              <label class="short">Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
+            </div>
+            <div class="geo-acoes">
               <button type="button" class="btn-ghost" id="lGeoCep">Achar pelo CEP da loja</button>
               <button type="button" class="btn-ghost" id="lGeo">Usar a localização deste aparelho</button>
+              <a class="btn-ghost" id="lMapa" href="#" target="_blank" rel="noopener" hidden>Conferir no mapa</a>
             </div>
+            <p class="muted small-note">Confira sempre no mapa se o ponto caiu na porta da loja. O CEP dá um ponto aproximado da rua. O mais preciso é usar a localização de um celular, estando dentro da loja (no computador, a localização costuma ser aproximada).</p>
             <ul class="ings" id="lFaixas"></ul>
             <div class="add-ing">
               <label for="lfKm" class="sr-only">Até quantos km</label><input id="lfKm" inputmode="decimal" placeholder="Até km (ex.: 3)" autocomplete="off">

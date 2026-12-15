@@ -450,3 +450,8 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .fields .mesa-pag { flex: 1 1 100%; }
 .fields label.radio-line { flex-direction: row; font-weight: 400; font-size: 14px; }
 .mesa-fechar select { min-height: 44px; padding: 0 10px; border: 1.5px solid var(--field); border-radius: 10px; font: inherit; background: #fff; }
+
+.geo-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 6px; }
+.geo-acoes a.btn-ghost { display: inline-flex; align-items: center; text-decoration: none; }
+.ped-geo { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #F1F5F9; font-size: 14px; }
+.ped-geo a { color: #1D4ED8; font-weight: 600; }

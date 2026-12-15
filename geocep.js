@@ -40,9 +40,8 @@
     let r = null;
     const a = await pegar('https://cep.awesomeapi.com.br/json/' + cep);
     if (a && valido(+a.lat, +a.lng)) r = { lat: +(+a.lat).toFixed(6), lng: +(+a.lng).toFixed(6), fonte: 'awesomeapi' };
-    // 3) OpenStreetMap: pela rua e cidade; se não achar, pelo CEP
+    // 3) OpenStreetMap pela rua e cidade (a busca só pelo CEP é pouco precisa no Brasil; nesse caso, melhor o GPS)
     if (!r && end.rua && end.cidade) r = await osm({ street: end.rua, city: end.cidade, state: end.uf || '', country: 'Brasil' });
-    if (!r) r = await osm({ postalcode: cep.slice(0, 5) + '-' + cep.slice(5) });
     if (r) { try { await SB.rpc('guardar_cep_local', { p_cep: cep, p_lat: r.lat, p_lng: r.lng, p_fonte: r.fonte }); } catch (e) { /* sem o 011 */ } }
     return r;
   }

@@ -1435,6 +1435,14 @@
       const f = e.target.closest('[data-fdel]'); if (f) { lForm.faixas.splice(+f.dataset.fdel, 1); renderEntrega(); }
     });
   });
+  const mapaUrl = (lat, lng) => 'https://www.google.com/maps?q=' + lat + ',' + lng;
+  function renderMapaLoja() {
+    const lat = dec($('lLat').value), lng = dec($('lLng').value);
+    const ok = lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng) && $('lLat').value.trim() !== '' && $('lLng').value.trim() !== '';
+    $('lMapa').hidden = !ok;
+    if (ok) $('lMapa').href = mapaUrl(lat, lng);
+  }
+  ['lLat', 'lLng'].forEach((id) => $(id).addEventListener('input', renderMapaLoja));
   $('lGeoCep').addEventListener('click', async () => {
     const cep = digits($('lCep').value);
     if (cep.length !== 8) { toast('Preencha o CEP da loja (em Endereço) primeiro', true); $('lCep').focus(); return; }
@@ -1444,7 +1452,8 @@
       const r = await GeoCep.local(cep, { rua: $('lStreet').value.trim(), cidade: (cid[0] || '').trim(), uf: (cid[1] || '').trim() });
       if (!r) { toast('Não foi possível achar a localização desse CEP. Use a localização do aparelho estando na loja, ou digite a latitude e a longitude.', true); return; }
       $('lLat').value = r.lat.toFixed(6); $('lLng').value = r.lng.toFixed(6);
-      toast('Localização da loja preenchida pelo CEP. Salve a loja.');
+      renderMapaLoja();
+      toast('Localização preenchida pelo CEP. Confira no mapa e salve a loja.');
     } finally { b.disabled = false; b.textContent = 'Achar pelo CEP da loja'; }
   });
   $('lGeo').addEventListener('click', () => {
@@ -1500,7 +1509,7 @@
     setLLogo(lForm.logo);
     $('lojaFormTitle').textContent = 'Loja ' + lForm.code + (lForm.situacao && lForm.situacao !== 'ativa' ? ' · ' + (ST_LOJA[lForm.situacao] || lForm.situacao) : '');
     $('lErr').textContent = '';
-    renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe();
+    renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja();
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
@@ -1667,6 +1676,11 @@
         <label>Situação <select id="pedSitSel">${sel}</select></label>
         ${tel.length >= 10 ? `<a class="btn-ghost" href="https://wa.me/55${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>` : ''}
       </div>
+      ${p.canal === 'delivery' && p.latitude != null ? (() => {
+        const st = db.stores.find((s) => s.id === p.loja_id) || {};
+        const temLoja = st.lat !== '' && st.lat != null && st.lng !== '' && st.lng != null;
+        return `<p class="ped-geo">${p.distancia_km != null ? 'Distância até a loja: <b>' + String(Number(p.distancia_km).toFixed(1)).replace('.', ',') + ' km</b> (linha reta) · ' : ''}<a href="https://www.google.com/maps?q=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Ver no mapa onde o cliente foi localizado</a>${temLoja ? ` · <a href="https://www.google.com/maps/dir/?api=1&origin=${dec(String(st.lat))},${dec(String(st.lng))}&destination=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Ver trajeto</a>` : ''}</p>`;
+      })() : ''}
       <div class="ped-text">${esc(p.texto_whatsapp || '')}</div>`;
     mode('pedidos', 'form');
   }

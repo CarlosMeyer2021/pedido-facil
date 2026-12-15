@@ -188,3 +188,4 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-bitem strong { white-space: nowrap; }
 .c-bitem.on { background: #F0FDF4; }
 .c-bitem.on b::after { content: ' ✓'; color: #15803D; }
+.c-mapa { font-size: 13px; color: #1D4ED8; font-weight: 600; text-decoration: underline; }

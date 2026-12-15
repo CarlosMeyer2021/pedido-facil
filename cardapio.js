@@ -521,7 +521,7 @@
     const km = (n) => String(Number(n).toFixed(1)).replace('.', ',') + ' km';
     if (kmRes.ok) {
       box.className = 'c-bairro-info ok';
-      box.innerHTML = `<span><small>Distância até a loja</small><b>${km(kmRes.km)}</b>${kmFonte === 'osm' ? '<small>Localização © OpenStreetMap</small>' : ''}</span><strong class="${Number(kmRes.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(kmRes.taxa)}</strong>`;
+      box.innerHTML = `<span><small>Distância até a loja</small><b>${km(kmRes.km)}</b><a class="c-mapa" href="https://www.google.com/maps?q=${geo.lat},${geo.lng}" target="_blank" rel="noopener">Conferir no mapa</a>${kmFonte === 'osm' ? '<small>Localização © OpenStreetMap</small>' : ''}</span><strong class="${Number(kmRes.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(kmRes.taxa)}</strong>`;
     } else if (kmRes.motivo === 'fora') {
       box.className = 'c-bairro-info erro';
       box.innerHTML = `<span>Seu endereço fica a ${km(kmRes.km)} da loja. A loja entrega até ${km(kmRes.max_km || 0)}.</span>`;
