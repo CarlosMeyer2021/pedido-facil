@@ -162,6 +162,7 @@
     neq(c, v) { this.f.push(c + '=neq.' + enc(v)); return this; }
     gte(c, v) { this.f.push(c + '=gte.' + enc(v)); return this; }
     lte(c, v) { this.f.push(c + '=lte.' + enc(v)); return this; }
+    lt(c, v) { this.f.push(c + '=lt.' + enc(v)); return this; }
     is(c, v) { this.f.push(c + '=is.' + enc(v)); return this; }
     in(c, arr) { this.f.push(c + '=in.' + encodeURIComponent(inList(arr))); return this; }
     order(c, o) { this.ord.push(c + '.' + (o && o.ascending === false ? 'desc' : 'asc')); return this; }

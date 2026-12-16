@@ -478,3 +478,10 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .cp-sem { font-weight: 700; }
 .cp-total { font-size: 15px; margin-top: 4px; }
 .cp-acoes { justify-content: center; }
+
+/* menu Relatórios e período */
+.nav-grupo { margin: 14px 12px 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--side-text); opacity: .7; }
+@media (max-width: 820px) { .nav-grupo { display: none; } }
+.periodos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.chip-per { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--field, #CBD5E1); background: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: inherit; }
+.chip-per.on { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }

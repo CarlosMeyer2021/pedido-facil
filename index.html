@@ -65,7 +65,6 @@
       </div>
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
-      <button type="button" data-view="pedidos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16M9 11h6M9 15h6"/></svg>Pedidos</button>
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
       <button type="button" data-view="formas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Formas de pagamento</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
@@ -75,6 +74,8 @@
       <button type="button" data-view="sugestoes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>Sugestões</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
       <button type="button" data-view="planilha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Planilha</button>
+      <span class="nav-grupo" aria-hidden="true">Relatórios</span>
+      <button type="button" data-view="pedidos" aria-label="Relatórios: pedidos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16M9 11h6M9 15h6"/></svg>Pedidos</button>
     </nav>
     <div class="side-foot">
       <span id="whoami"></span>
@@ -90,13 +91,22 @@
   <main class="wrap" id="view-pedidos" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="pedTitle">
       <div class="row-between">
-        <h2 id="pedTitle">Pedidos</h2>
+        <h2 id="pedTitle">Relatório de pedidos</h2>
         <button type="button" class="btn-ghost" id="pedReload">Atualizar</button>
+      </div>
+      <div class="periodos" role="group" aria-label="Período rápido">
+        <button type="button" class="chip-per" data-per="hoje">Hoje</button>
+        <button type="button" class="chip-per" data-per="ontem">Ontem</button>
+        <button type="button" class="chip-per" data-per="7">Últimos 7 dias</button>
+        <button type="button" class="chip-per" data-per="30">Últimos 30 dias</button>
+        <button type="button" class="chip-per" data-per="mes">Este mês</button>
+        <button type="button" class="chip-per" data-per="mespass">Mês passado</button>
       </div>
       <div class="kpis" id="pedKpis"></div>
       <div class="table-bar ped-bar">
         <label>Loja <select id="pedLoja"></select></label>
-        <label>Dia <input type="date" id="pedDia"></label>
+        <label>De <input type="date" id="pedDe"></label>
+        <label>Até <input type="date" id="pedAte"></label>
         <label>Situação <select id="pedSit">
           <option value="">Todas</option>
           <option value="abertos">Em andamento</option>
@@ -106,7 +116,7 @@
         </select></label>
       </div>
       <ul class="plist ped-list" id="pedList"></ul>
-      <p class="muted small-note">A lista atualiza sozinha a cada 30 segundos enquanto esta tela estiver aberta.</p>
+      <p class="muted small-note" id="pedNota">Quando o período inclui hoje, a lista atualiza sozinha a cada 30 segundos.</p>
     </section>
     <section class="card form-card" aria-labelledby="pedDetTitle">
       <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>

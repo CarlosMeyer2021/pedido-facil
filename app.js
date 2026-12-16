@@ -1714,37 +1714,67 @@
   let pedAberto = null;
   function pedFiltros() {
     $('pedLoja').innerHTML = '<option value="">Todas as lojas</option>' + db.stores.map((s) => `<option value="${s.id}">${esc(s.code + ' · ' + s.fantasy)}</option>`).join('');
-    if (!$('pedDia').value) $('pedDia').value = hojeISO();
+    if (!$('pedDe').value) { $('pedDe').value = hojeISO(); $('pedAte').value = hojeISO(); marcaPeriodo(); }
   }
   const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   async function carregarPedidos(silencioso) {
-    const dia = $('pedDia').value || hojeISO();
-    const ini = new Date(dia + 'T00:00:00'), fim = new Date(ini.getTime() + 86400000);
+    let de = $('pedDe').value || hojeISO(), ate = $('pedAte').value || de;
+    if (ate < de) { [de, ate] = [ate, de]; $('pedDe').value = de; $('pedAte').value = ate; }
+    const ini = new Date(de + 'T00:00:00'), fim = new Date(new Date(ate + 'T00:00:00').getTime() + 86400000);
     let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : ''))
-      .gte('criado_em', ini.toISOString()).lte('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
+      .gte('criado_em', ini.toISOString()).lt('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
     if ($('pedLoja').value) q = q.eq('loja_id', $('pedLoja').value);
     try { pedidos = await q; } catch (e) { if (!silencioso) toast(e.message, true); return; }
+    $('pedNota').textContent = pedidos.length >= 1000 ? 'Mostrando os 1.000 pedidos mais recentes do período. Para ver todos, escolha um período menor.'
+      : 'Quando o período inclui hoje, a lista atualiza sozinha a cada 30 segundos.';
     renderPedidos();
   }
+  // períodos rápidos
+  const isoDe = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function periodo(k) {
+    const h = new Date(); h.setHours(0, 0, 0, 0);
+    const menos = (n) => { const d = new Date(h); d.setDate(d.getDate() - n); return d; };
+    if (k === 'hoje') return [h, h];
+    if (k === 'ontem') return [menos(1), menos(1)];
+    if (k === '7') return [menos(6), h];
+    if (k === '30') return [menos(29), h];
+    if (k === 'mes') return [new Date(h.getFullYear(), h.getMonth(), 1), h];
+    if (k === 'mespass') return [new Date(h.getFullYear(), h.getMonth() - 1, 1), new Date(h.getFullYear(), h.getMonth(), 0)];
+    return [h, h];
+  }
+  function marcaPeriodo() {
+    document.querySelectorAll('.chip-per').forEach((b) => {
+      const [d, t] = periodo(b.dataset.per);
+      const on = isoDe(d) === $('pedDe').value && isoDe(t) === $('pedAte').value;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    });
+  }
+  document.querySelector('.periodos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-per]'); if (!b) return;
+    const [d, t] = periodo(b.dataset.per);
+    $('pedDe').value = isoDe(d); $('pedAte').value = isoDe(t);
+    marcaPeriodo(); carregarPedidos();
+  });
   function renderPedidos() {
     const f = $('pedSit').value;
     const ativos = pedidos.filter((p) => p.situacao !== 'cancelado');
     const soma = (rs) => rs.reduce((a, p) => a + Number(p.total), 0);
     const del = ativos.filter((p) => p.canal === 'delivery'), mesa = ativos.filter((p) => p.canal === 'loja');
     $('pedKpis').innerHTML = `
-      <div class="kpi"><span>Pedidos no dia</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
+      <div class="kpi"><span>Pedidos no período</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
       <div class="kpi"><span>Delivery</span><strong>${del.length}</strong><small>${money(soma(del))}</small></div>
       <div class="kpi"><span>Na loja (mesa)</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
       ${tem010() ? `<div class="kpi ${ativos.some((p) => p.aguarda_pagamento) ? 'alerta' : ''}"><span>Aguardando pagamento</span><strong>${ativos.filter((p) => p.aguarda_pagamento).length}</strong><small>${money(soma(ativos.filter((p) => p.aguarda_pagamento)))}</small></div>` : ''}
       <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${pedidos.length - ativos.length} cancelado(s)</small></div>`;
     const list = pedidos.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : f === 'aguarda' ? p.aguarda_pagamento && p.situacao !== 'cancelado' : p.situacao === f));
-    if (!list.length) { $('pedList').innerHTML = '<li class="empty">Nenhum pedido ' + (f ? 'nessa situação ' : '') + 'neste dia.</li>'; return; }
+    if (!list.length) { $('pedList').innerHTML = '<li class="empty">Nenhum pedido ' + (f ? 'nessa situação ' : '') + 'neste período.</li>'; return; }
+    const variosDias = $('pedDe').value !== $('pedAte').value;
     const loja = (id) => (db.stores.find((s) => s.id === id) || {}).code || '';
     $('pedList').innerHTML = list.map((p) => {
       const h = new Date(p.criado_em);
       return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
         <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}</strong>
-        <span>${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
+        <span>${variosDias ? pad(h.getDate()) + '/' + pad(h.getMonth() + 1) + ' ' : ''}${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
       </button></li>`;
     }).join('');
   }
@@ -1818,14 +1848,14 @@
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc($('pedDetTitle').textContent)}</title><style>body{margin:0;padding:8px;font-family:Inter,Arial,sans-serif}@page{margin:4mm}${css}.cupom{box-shadow:none;margin:0}</style></head><body>${document.querySelector('#pedDet .cupom').outerHTML}<script>print()<\/script></body></html>`);
     w.document.close();
   });
-  ['pedLoja', 'pedDia'].forEach((id) => $(id).addEventListener('change', () => carregarPedidos()));
+  ['pedLoja', 'pedDe', 'pedAte'].forEach((id) => $(id).addEventListener('change', () => { marcaPeriodo(); carregarPedidos(); }));
   $('pedSit').addEventListener('change', renderPedidos);
   $('pedReload').addEventListener('click', () => carregarPedidos().then(() => toast('Pedidos atualizados')));
   function vigiarPedidos(on) {
     clearInterval(pedTimer);
     if (on) pedTimer = setInterval(() => {
       if (document.hidden) return;
-      if (!$('view-pedidos').hidden && $('view-pedidos').dataset.mode === 'list') carregarPedidos(true);
+      if (!$('view-pedidos').hidden && $('view-pedidos').dataset.mode === 'list' && $('pedAte').value >= hojeISO()) carregarPedidos(true);
     }, 30000);
   }
 
