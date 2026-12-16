@@ -5,7 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1D4ED8">
   <title>Cardápio · Pedido Fácil</title>
-  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="manifest" id="pfManifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" id="pfAppTitle" content="Cardápio">
+  <script>
+    // delivery: app da loja para instalar no celular (nome da loja e abre direto no delivery)
+    (function () {
+      var p = location.pathname.split('/').filter(Boolean), q = new URLSearchParams(location.search);
+      var m = document.getElementById('pfManifest');
+      if (p[0] === 'c' && p[1] && (q.get('canal') || 'delivery') === 'delivery') m.href = '/api/manifest?loja=' + encodeURIComponent(p[1]);
+      else m.remove();   // só o delivery vira app; o cardápio da mesa não
+    })();
+  </script>
   <link rel="icon" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,9 +41,11 @@
         <h1 id="cName"></h1>
         <p><span class="c-canal" id="cCanal"></span> <span class="c-open" id="cOpen"></span></p>
       </div>
+      <button type="button" class="c-instalar" id="cInstalar" hidden>Instalar app</button>
       <button type="button" class="c-conta-btn" id="cContaBtn" hidden>Minha conta<span id="cContaTot"></span></button>
     </header>
 
+    <button type="button" class="c-meuped-bar" id="cMeuPed" hidden></button>
     <section class="c-mesaqr" id="cMesaQr" hidden role="alert">
       <strong>Leia o QR Code que está na sua mesa</strong>
       <span>Para pedir, aponte a câmera do celular para o QR Code colado na sua mesa. Assim o pedido chega na mesa certa.</span>
@@ -160,6 +173,7 @@
       <div class="c-sheet-body">
         <h2 id="dTitle">Pedido feito!</h2>
         <p id="dInfo"></p>
+        <div class="c-meuped" id="dStatus" hidden role="status" aria-live="assertive"></div>
         <div class="c-taxa-comb" id="dTaxa" hidden role="status" aria-live="polite"></div>
         <div id="dPix" hidden>
           <h3>Pague com Pix</h3>
@@ -186,6 +200,22 @@
     </div>
   </div>
 
+  <!-- instalar no iPhone -->
+  <div class="c-sheet" id="iSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="iTitle">
+      <button type="button" class="c-close" id="iClose" aria-label="Fechar">×</button>
+      <div class="c-sheet-body">
+        <h2 id="iTitle">Instalar o app no iPhone</h2>
+        <ol class="c-ios">
+          <li>Toque no botão <b>Compartilhar</b> do Safari (o quadrado com a seta para cima).</li>
+          <li>Role e toque em <b>Adicionar à Tela de Início</b>.</li>
+          <li>Toque em <b>Adicionar</b>. O ícone da loja aparece junto dos seus apps.</li>
+        </ol>
+        <button type="button" class="c-btn full" id="iOk">Entendi</button>
+      </div>
+    </div>
+  </div>
+
   <!-- conta da mesa -->
   <div class="c-sheet" id="mSheet" hidden>
     <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
@@ -195,6 +225,8 @@
         <div id="mList" class="c-conta-list"></div>
         <p class="c-conta-serv" id="mServ" hidden></p>
         <p class="c-conta-total"><span>Total</span><strong id="mTotal"></strong></p>
+        <button type="button" class="c-btn full" id="mPedir" hidden>Pedir a conta</button>
+        <p class="c-conta-pedida" id="mPedida" hidden role="status">Conta pedida. O atendente já vai até a sua mesa.</p>
         <p class="muted small" id="mNota">Para pagar, chame o atendente ou vá ao caixa.</p>
         <button type="button" class="c-btn ghost full" id="mClose">Voltar ao cardápio</button>
       </div>

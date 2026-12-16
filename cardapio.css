@@ -207,3 +207,25 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #CBD5E1; border-top-color: #1D4ED8; animation: cspin 0.9s linear infinite; flex: none; }
 @keyframes cspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .c-spin { animation: none; } }
+.c-conta-pedida { margin: 0 0 8px; padding: 12px; border-radius: 12px; background: #DBEAFE; color: #1E3A8A; font-weight: 700; text-align: center; }
+#mPedir { margin-bottom: 8px; }
+
+/* instalar app (delivery) */
+.c-instalar { margin-left: auto; flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.7); background: rgba(255,255,255,.15); color: #fff; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
+.c-instalar + .c-conta-btn { margin-left: 8px; }
+.c-ios { margin: 8px 0 16px; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; line-height: 1.45; }
+
+/* comanda: acompanhar o pedido (014) */
+.c-meuped { margin: 8px 0 12px; padding: 16px; border-radius: 16px; background: #EFF6FF; border: 2px solid #93C5FD; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.c-meuped.pronto { background: #DCFCE7; border-color: #16A34A; animation: cpisca 1.2s ease-in-out 4; }
+.c-mp-n { font-weight: 700; color: #475569; }
+.c-mp-st { font-size: 26px; line-height: 1.15; }
+.c-meuped.pronto .c-mp-st { color: #166534; font-size: 30px; }
+.c-meuped small { color: #475569; }
+.c-meuped-bar { position: sticky; top: 0; z-index: 6; width: 100%; border: 0; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #1E3A8A; color: #fff; font: inherit; cursor: pointer; }
+.c-meuped-bar .c-mp-n { color: #BFDBFE; }
+.c-meuped-bar .c-mp-st { font-size: 16px; }
+.c-meuped-bar.pronto { background: #16A34A; }
+.c-meuped-bar.pronto .c-mp-n { color: #DCFCE7; }
+@keyframes cpisca { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .c-meuped.pronto { animation: none; } }

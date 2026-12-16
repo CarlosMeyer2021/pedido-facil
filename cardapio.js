@@ -53,9 +53,10 @@
   const mesaQr = (qsMesa.get('mesa') || '').replace(/\D/g, ''), mesaK = qsMesa.get('k') || '';
   const mesaFixa = () => canal === 'loja' && recebe.modo === 'mesa' && recebe.qtdMesas > 0;
   const comanda = () => canal === 'loja' && recebe.modo === 'comanda';
-  const taxaServ = () => (canal === 'loja' && recebe.taxaPct ? Number(recebe.taxaPct) : 0);
+  const taxaServ = () => (canal === 'loja' && recebe.modo !== 'comanda' && recebe.taxaPct ? Number(recebe.taxaPct) : 0);   // comanda (balcão) não tem taxa de serviço
   const CONTA_KEY = 'pf.conta.' + slug;
-  const ACOMP_KEY = 'pf.acomp.' + slug;   // pedido com taxa a combinar esperando resposta
+  const ACOMP_KEY = 'pf.acomp.' + slug;
+  const MEUPED_KEY = 'pf.meuped.' + slug;   // comanda: acompanhar até ficar pronto   // pedido com taxa a combinar esperando resposta
   let entPub = null, combinar = false;
   const contaAberta = () => canal === 'loja' && recebe.mesaPag === 'final';
 
@@ -748,7 +749,7 @@
   // ---------- pedido feito ----------
   function mostrarFeito(r, tipo) {
     $('dTitle').textContent = 'Pedido nº ' + r.numero + ' registrado';
-    $('dTaxa').hidden = true; clearInterval(acompT);
+    $('dTaxa').hidden = true; $('dStatus').hidden = true; clearInterval(acompT);
     $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${Number(r.taxa_entrega) ? ' (entrega ' + money(r.taxa_entrega) + ')' : ''}${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
     $('dWa').href = 'https://wa.me/' + r.whatsapp + '?text=' + encodeURIComponent(r.texto_whatsapp);
     // painel da cozinha: o pedido já chegou; WhatsApp só se a loja também recebe por lá
@@ -764,6 +765,7 @@
       if (recebe.whatsapp) m += ' Se quiser, envie também pelo WhatsApp.';
     }
     if (r.retirada) m = '<b>Pedido para retirada:</b> mande o seu motoboy buscar na loja. ' + m;
+    if (r.comanda && r.token) { store.set(MEUPED_KEY, { token: r.token, numero: r.numero, mesa: r.mesa }); acompanharComanda(); }
     $('dPasso').innerHTML = m.trim();
     $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
     mostrarPix(tipo, r.total);
@@ -857,10 +859,20 @@
       <ul>${p.itens.map((i) => `<li class="${i.sugestao ? 'sug' : ''}"><span>${i.sugestao ? '+ ' : i.quantidade + 'x '}${esc(i.nome)}</span><span>${money(Number(i.total))}</span></li>`).join('')}</ul>
     </div>`).join('');
     $('mTotal').textContent = money(Number(conta.total));
-    $('mNota').hidden = !conta.aberta;
+    $('mNota').hidden = !conta.aberta || conta.tipo === 'comanda';
+    // pedir a conta (mesa)
+    const pode = conta.aberta && conta.tipo !== 'comanda';
+    $('mPedir').hidden = !pode || conta.conta_pedida;
+    $('mPedida').hidden = !pode || !conta.conta_pedida;
   }
   $('cContaBtn').addEventListener('click', async () => { if (conta) desenharConta(); abrir('mSheet'); await verConta(); });
   $('mClose').addEventListener('click', () => fechar('mSheet'));
+  $('mPedir').addEventListener('click', async () => {
+    $('mPedir').disabled = true;
+    try { await SB.rpc('conta_pedir', { p_slug: slug, p_token: store.get(CONTA_KEY) }); conta.conta_pedida = true; desenharConta(); }
+    catch (e) { toast(e.message, true); }
+    $('mPedir').disabled = false;
+  });
   setInterval(() => { if (!document.hidden && store.get(CONTA_KEY)) verConta(); }, 30000);
 
   // ---------- Pix copia e cola (BR Code estático com valor) ----------
@@ -890,7 +902,55 @@
   }
   window.__brcode = brcode; // usado nos testes
 
+  // ---------- comanda (balcão): o cliente acompanha e é avisado quando fica pronto ----------
+  let meuT = null, meuUlt = '';
+  function avisoPronto() {
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 500]); } catch (e) { /* */ }
+    try {
+      const A = new (window.AudioContext || window.webkitAudioContext)(); const t0 = A.currentTime;
+      [0, 0.3, 0.6].forEach((d) => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 988; g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.4, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.25); o.connect(g).connect(A.destination); o.start(t0 + d); o.stop(t0 + d + 0.27); });
+    } catch (e) { /* */ }
+  }
+  async function acompanharComanda() {
+    const a = store.get(MEUPED_KEY);
+    clearInterval(meuT);
+    if (!a || !a.token || canal !== 'loja') { $('cMeuPed').hidden = true; return; }
+    const passo = async () => {
+      let p; try { p = await SB.rpc('pedido_acompanhar', { p_slug: slug, p_token: a.token }); } catch (e) { return; }
+      if (!p) return;
+      const pronto = !!p.chamado && p.situacao !== 'concluido' && p.situacao !== 'cancelado';
+      const fim = p.situacao === 'concluido' || p.situacao === 'cancelado';
+      const st = fim ? (p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido retirado. Bom apetite!') : pronto ? 'PRONTO! Retire no balcão' : p.situacao === 'pronto' || p.situacao === 'em_preparo' ? 'Preparando…' : 'Na fila da cozinha';
+      const html = `<span class="c-mp-n">Pedido nº ${p.numero}${p.mesa ? ' · Comanda ' + esc(p.mesa) : ''}</span><b class="c-mp-st">${st}</b>`;
+      $('dStatus').className = 'c-meuped' + (pronto ? ' pronto' : ''); $('dStatus').innerHTML = html + (pronto || fim ? '' : '<small>Deixe esta tela aberta: o celular avisa quando ficar pronto.</small>');
+      $('dStatus').hidden = false;
+      $('cMeuPed').className = 'c-meuped-bar' + (pronto ? ' pronto' : ''); $('cMeuPed').innerHTML = html; $('cMeuPed').hidden = fim;
+      if (pronto && meuUlt !== 'pronto') avisoPronto();
+      meuUlt = pronto ? 'pronto' : st;
+      if (fim) { clearInterval(meuT); store.set(MEUPED_KEY, null); }
+    };
+    await passo();
+    meuT = setInterval(() => { if (!document.hidden) passo(); }, 5000);
+  }
+  $('cMeuPed').addEventListener('click', () => { $('dTitle').textContent = 'Seu pedido'; $('dPasso').innerHTML = ''; $('dInfo').innerHTML = ''; $('dPix').hidden = true; $('dWa').hidden = true; $('dTaxa').hidden = true; abrir('dSheet'); });
+
+  // ---------- instalar o app (delivery) ----------
+  let pedidoInstalar = null;
+  const instalado = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const ehIos = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; if (canal === 'delivery' && !instalado()) $('cInstalar').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('cInstalar').hidden = true; toast('App instalado. Agora é só abrir pelo ícone da loja.'); });
+  $('cInstalar').addEventListener('click', async () => {
+    if (pedidoInstalar) { pedidoInstalar.prompt(); try { await pedidoInstalar.userChoice; } catch (e) { /* */ } pedidoInstalar = null; $('cInstalar').hidden = true; return; }
+    abrir('iSheet');
+  });
+  ['iClose', 'iOk'].forEach((id) => $(id).addEventListener('click', () => fechar('iSheet')));
+  if ('serviceWorker' in navigator && canal === 'delivery') navigator.serviceWorker.register('/sw.js').catch(() => {});
+
   iniciar().then(() => {
+    if (C && C.loja && C.loja.nome) { const t = document.getElementById('pfAppTitle'); if (t) t.content = C.loja.nome; }
+    if (canal === 'delivery' && ehIos && !instalado()) $('cInstalar').hidden = false;   // no iPhone não há o aviso automático
+    acompanharComanda();
     verConta();
     // pedido com taxa a combinar ainda esperando: reabre o acompanhamento
     const a = store.get(ACOMP_KEY);

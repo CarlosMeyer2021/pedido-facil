@@ -81,3 +81,12 @@ button { font: inherit; cursor: pointer; }
 .k-card.hist .k-tempo { background: #DCFCE7; color: #14532D; }
 .k-card.hist.cancelado .k-tempo { background: #FEE2E2; color: #991B1B; }
 .k-aguarda { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 12px; background: #DCFCE7; color: #14532D; font-weight: 800; }
+/* item pronto separado (014) */
+.k-item { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 4px 0; color: inherit; min-height: 44px; font: inherit; }
+.k-chk { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2.5px solid #94A3B8; display: grid; place-items: center; font-weight: 900; color: #fff; margin-top: 1px; }
+.k-item-t { display: flex; flex-direction: column; gap: 2px; }
+.k-itens li.pronto .k-chk { background: var(--pronto); border-color: var(--pronto); }
+.k-itens li.pronto .k-item-t { opacity: .55; }
+.k-itens li.pronto .k-item-t b { text-decoration: line-through; }
+.k-ent { font-style: normal; font-size: 12px; font-weight: 800; color: #166534; background: #DCFCE7; padding: 1px 6px; border-radius: 999px; }
+.k-parcial { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #166534; }

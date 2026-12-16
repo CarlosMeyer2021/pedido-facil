@@ -64,10 +64,12 @@
     msg('');
     difRelogio = new Date(r.agora).getTime() - Date.now();
     // som: delivery novo ou pedido que ficou pronto (para conferir)
-    const chaves = new Set(r.pedidos.map((p) => p.id + ':' + (p.situacao === 'pronto' ? 'p' : '')));
+    const chaves = new Set(r.pedidos.map((p) => p.id + ':' + (p.situacao === 'pronto' ? 'p' : '') + (p.itens || []).filter((i) => i.pronto && !i.entregue).length)
+      .concat(r.contas.filter((c) => c.conta_pedida_em).map((c) => 'conta:' + c.id)));
     if (vistos) {
-      const novo = r.pedidos.some((p) => (p.canal === 'delivery' && !vistos.has(p.id + ':') && !vistos.has(p.id + ':p') && p.situacao !== 'cancelado')
-        || (p.situacao === 'pronto' && !vistos.has(p.id + ':p')));
+      const antes = [...vistos].map((k) => k.split(':')[0]);
+      const novo = r.pedidos.some((p) => (p.canal === 'delivery' && !antes.includes(p.id) && p.situacao !== 'cancelado'))
+        || [...chaves].some((k) => !vistos.has(k) && (k.startsWith('conta:') || /:(p\d*|[1-9]\d*)$/.test(k)));
       if (novo) bip();
     }
     vistos = chaves;
@@ -81,9 +83,21 @@
   }
 
   // ---------- itens (mesmo formato do painel da cozinha) ----------
+  // conferência por item (script 014): na mesa/comanda, cada item pronto já pode ser entregue
+  const porItem = (p) => p.canal === 'loja' && modo() !== 'comanda' && p.itens.length && p.itens[0].id !== undefined;
+  const ehComanda = (p) => p.canal === 'loja' && modo() === 'comanda';
+  const paraConferir = (p) => (porItem(p) ? p.itens.map((it, i) => [it, i]).filter(([it]) => it.pronto && !it.entregue) : p.itens.map((it, i) => [it, i]));
+  function emConferencia(p) {
+    if (p.aguarda_pagamento || taxaPend(p) || ['cancelado', 'concluido', 'saiu_entrega'].includes(p.situacao)) return false;
+    return porItem(p) ? paraConferir(p).length > 0 : p.situacao === 'pronto';
+  }
   function itensHtml(p, conferir) {
     const marc = conferidos.get(p.id) || new Set();
+    const lista = conferir ? paraConferir(p).map(([, i]) => i) : null;
     return '<ul class="a-itens">' + p.itens.map((it, i) => {
+      if (lista && !lista.includes(i)) return '';
+      if (!conferir && it.entregue) return `<li class="a-entregue"><b>${it.quantidade}x ${esc(it.nome)}</b><small>entregue</small></li>`;
+      if (!conferir && it.pronto) return `<li class="a-pronto-it"><b>${it.quantidade}x ${esc(it.nome)}</b><small>pronto, aguardando conferência</small></li>`;
       let h = `<b>${it.quantidade}x ${esc(it.nome)}</b>`;
       if (it.sem && it.sem.length) h += `<span class="a-sem">SEM ${esc(it.sem.join(', ').toUpperCase())}</span>`;
       (it.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => { h += `<span class="a-op">› ${esc(o.nome)}${o.sem && o.sem.length ? ` <em class="a-sem">SEM ${esc(o.sem.join(', ').toUpperCase())}</em>` : ''}</span>`; }));
@@ -108,6 +122,7 @@
         ...c, peds, ativos, ultimo,
         cozinha: ativos.some((p) => COZINHA.includes(p.situacao) && !p.aguarda_pagamento),
         aguarda: ativos.some((p) => p.aguarda_pagamento),
+        conta: !!c.conta_pedida_em,
         total: ativos.reduce((a, p) => a + Number(p.total), 0),
         pendente: ativos.filter((p) => !p.pago_em).reduce((a, p) => a + Number(p.subtotal), 0)
       };
@@ -116,14 +131,14 @@
   function desenharMesas() {
     const L = D.loja, contas = contasComPedidos();
     const alerta = Number(L.alerta_min || 30);
-    const cor = (c) => (!c ? 'livre' : minutos(c.ultimo) >= alerta ? 'alerta' : 'ocupada');
+    const cor = (c) => (!c ? 'livre' : c.conta ? 'conta' : minutos(c.ultimo) >= alerta ? 'alerta' : 'ocupada');
     const tile = (n, c) => {
       const st = cor(c);
       const nome = (L.modo === 'comanda' ? 'Comanda ' : 'Mesa ') + esc(n);
       return `<button type="button" class="a-mesa ${st}" data-mesa="${c ? c.id : 'livre:' + esc(n)}" aria-label="${nome}, ${st === 'livre' ? 'livre' : 'ocupada'}">
         <span class="a-mesa-n">${esc(n)}</span>
-        ${c ? `<span class="a-mesa-i">${c.cozinha ? '<span title="Pedido na cozinha" aria-label="Pedido na cozinha">🍳</span>' : ''}${c.aguarda ? '<span class="a-pagar" title="Aguardando pagamento">$</span>' : ''}</span>
-          <span class="a-mesa-t">${tempo(minutos(c.aberta_em))}${st === 'alerta' ? ' · sem pedir há ' + tempo(minutos(c.ultimo)) : ''}</span>
+        ${c ? `<span class="a-mesa-i">${c.conta ? '<span title="Pediu a conta" aria-label="Pediu a conta">💵</span>' : ''}${c.cozinha ? '<span title="Pedido na cozinha" aria-label="Pedido na cozinha">🍳</span>' : ''}${c.aguarda ? '<span class="a-pagar" title="Aguardando pagamento">$</span>' : ''}</span>
+          <span class="a-mesa-t">${st === 'conta' ? 'Pediu a conta há ' + tempo(minutos(c.conta_pedida_em)) : tempo(minutos(c.aberta_em)) + (st === 'alerta' ? ' · sem pedir há ' + tempo(minutos(c.ultimo)) : '')}</span>
           <span class="a-mesa-v">${money(c.total)}</span>` : '<span class="a-mesa-t">Livre</span>'}
       </button>`;
     };
@@ -138,7 +153,7 @@
       if (!html) html = '<p class="a-vazio">A loja ainda não informou a quantidade de mesas. Configure em Dados da loja, no portal.</p>';
     }
     $('aMapa').innerHTML = html;
-    $('aLegenda').innerHTML = `<span><i class="livre"></i>Livre</span><span><i class="ocupada"></i>Ocupada</span><span><i class="alerta"></i>Sem pedir há ${alerta} min ou mais</span><span>🍳 Pedido na cozinha</span><span><b class="a-pagar">$</b> Aguardando pagamento</span>`;
+    $('aLegenda').innerHTML = `<span><i class="livre"></i>Livre</span><span><i class="ocupada"></i>Ocupada</span><span><i class="alerta"></i>Sem pedir há ${alerta} min ou mais</span><span><i class="conta"></i>💵 Pediu a conta</span><span>🍳 Pedido na cozinha</span><span><b class="a-pagar">$</b> Aguardando pagamento</span>`;
     $('tMesasT').textContent = L.modo === 'comanda' ? 'Comandas' : 'Mesas';
     $('cMesas').textContent = contas.length;
     if (mesaAberta) desenharDetalheMesa();
@@ -166,7 +181,7 @@
         </div>
       </article>`).join('');
     const pend = c.pendente > 0;
-    $('mMesaBody').innerHTML = peds + `
+    $('mMesaBody').innerHTML = (c.conta ? `<p class="a-conta-ped">💵 O cliente pediu a conta às ${hora(c.conta_pedida_em)}.</p>` : '') + peds + `
       <div class="a-fecha">
         ${linhaV('Itens', money(c.ativos.reduce((a, p) => a + Number(p.subtotal), 0)))}
         ${c.ativos.some((p) => Number(p.taxa_servico)) ? linhaV('Taxa de serviço (já nos pedidos)', money(c.ativos.reduce((a, p) => a + Number(p.taxa_servico || 0), 0))) : ''}
@@ -229,20 +244,31 @@
 
   // ---------- conferência ----------
   function desenharConferencia() {
-    const prontos = D.pedidos.filter((p) => p.situacao === 'pronto' && !p.aguarda_pagamento && !taxaPend(p)).sort((a, b) => new Date(a.atualizado_em) - new Date(b.atualizado_em));
+    const prontos = D.pedidos.filter(emConferencia).sort((a, b) => new Date(a.atualizado_em) - new Date(b.atualizado_em));
     $('aConf').innerHTML = prontos.length ? prontos.map((p) => {
       const marc = conferidos.get(p.id) || new Set();
-      const tudo = marc.size >= p.itens.length;
+      const conf = paraConferir(p);
+      const tudo = conf.every(([, i]) => marc.has(i));
+      const faltam = conf.filter(([, i]) => !marc.has(i)).length;
+      const naCozinha = porItem(p) ? p.itens.filter((it) => !it.pronto && !it.entregue) : [];
+      const parcial = porItem(p) && naCozinha.length > 0;
       return `<article class="a-ped conf" aria-label="Pedido ${p.numero}">
         <header><strong class="a-rot ${p.canal}">${rotulo(p)}</strong><span>Nº ${p.numero} · ${esc(p.cliente)}</span><span class="a-pronto">pronto há ${tempo(minutos(p.atualizado_em))}</span></header>
         ${p.canal === 'delivery' ? `<p class="a-cli">${p.retirada ? 'Retirada' + (p.retirada_por ? ': ' + esc(p.retirada_por) : '') : esc(p.endereco || '')}</p>` : ''}
         ${itensHtml(p, true)}
+        ${parcial ? `<p class="a-cozinha-ainda">Ainda na cozinha: ${naCozinha.map((it) => it.quantidade + 'x ' + esc(it.nome)).join(', ')}</p>` : ''}
         ${p.observacoes ? `<p class="a-obs">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
         <div class="a-acoes">
-          ${btn('voltar', p.id, 'Voltar para a cozinha', 'ghost')}
-          ${btn(p.canal === 'delivery' && !p.retirada ? 'despachar' : 'entregar', p.id, p.retirada ? 'Entregue ao motoboy' : p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
+          ${parcial ? '' : btn('voltar', p.id, 'Voltar para a cozinha', 'ghost')}
+          ${ehComanda(p)
+            ? (p.chamado_em
+              ? btn('entregar', p.id, 'Cliente retirou', 'ok grow') + '<span class="a-chamado">Cliente avisado às ' + hora(p.chamado_em) + '</span>'
+              : btn('chamar', p.id, 'Pronto: avisar o cliente (comanda ' + esc(p.mesa) + ')', 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"'))
+            : porItem(p)
+            ? btn('entregaritens', p.id, (parcial ? 'Entregar ' + conf.length + ' item(ns) na ' : 'Entregue na ') + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')
+            : btn(p.canal === 'delivery' && !p.retirada ? 'despachar' : 'entregar', p.id, p.retirada ? 'Entregue ao motoboy' : p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
         </div>
-        ${tudo ? '' : `<p class="a-falta">Marque os ${p.itens.length - marc.size} item(ns) que faltam conferir.</p>`}
+        ${tudo ? '' : `<p class="a-falta">Marque os ${faltam} item(ns) que faltam conferir.</p>`}
       </article>`;
     }).join('') : '<p class="a-vazio">Nenhum pedido pronto para conferir.</p>';
     $('cConf').textContent = prontos.length;
@@ -274,7 +300,7 @@
   function desenhar() {
     if (!D) { ['aMapa', 'aDel', 'aConf', 'aCoz'].forEach((id) => { $(id).innerHTML = ''; }); return; }
     // conferências de pedidos que já saíram da lista
-    const prontos = new Set(D.pedidos.filter((p) => p.situacao === 'pronto').map((p) => p.id));
+    const prontos = new Set(D.pedidos.filter(emConferencia).map((p) => p.id));
     [...conferidos.keys()].forEach((k) => { if (!prontos.has(k)) conferidos.delete(k); });
     const digitando = $('aDel').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
     desenharMesas(); if (!digitando) desenharDelivery(); desenharConferencia(); desenharCozinha();
@@ -324,6 +350,16 @@
     if (acao === 'recusartaxa') {
       if (!(await confirma({ titulo: 'Não entregar no bairro ' + (p ? p.bairro || '' : '') + '?', texto: 'O pedido ' + nome + ' é cancelado e o cliente vê que a loja não entrega no endereço dele.', ok: 'Cancelar pedido', voltar: 'Voltar', perigo: true }))) return;
       b.disabled = true; return rpc('atend_recusar_taxa', { p_pedido: id }, 'Pedido cancelado.');
+    }
+    if (acao === 'chamar') {
+      b.disabled = true;
+      return rpc('atend_chamar', { p_pedido: id }, 'Cliente da comanda ' + (p ? p.mesa : '') + ' avisado no celular.');
+    }
+    if (acao === 'entregaritens') {
+      const marc = conferidos.get(id) || new Set();
+      const ids = p ? paraConferir(p).filter(([, i]) => marc.has(i)).map(([it]) => it.id) : [];
+      b.disabled = true; conferidos.delete(id);
+      return rpc('atend_entregar_itens', { p_pedido: id, p_itens: ids }, ids.length + ' item(ns) entregue(s) na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + (p ? p.mesa : '') + '.');
     }
     if (acao === 'entregar') { b.disabled = true; return rpc('atend_situacao', { p_pedido: id, p_situacao: 'concluido' }, 'Pedido ' + nome + ' entregue.'); }
     if (acao === 'despachar') { b.disabled = true; return rpc('atend_situacao', { p_pedido: id, p_situacao: 'saiu_entrega' }, 'Pedido ' + nome + ' saiu para entrega.'); }

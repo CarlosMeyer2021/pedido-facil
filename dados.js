@@ -209,7 +209,7 @@
         ...(s.atendOk ? {
           atend_chave: s.atendChave, atendimento_modo: s.modo === 'comanda' ? 'comanda' : 'mesa',
           qtd_mesas: Math.max(0, Math.min(300, parseInt(s.qtdMesas, 10) || 0)),
-          taxa_servico_ativa: !!s.taxaServ, taxa_servico_pct: Math.max(0, Math.min(30, parseFloat(String(s.taxaPct ?? '').replace(',', '.')) || 0)),
+          taxa_servico_ativa: !!s.taxaServ && s.modo !== 'comanda', taxa_servico_pct: Math.max(0, Math.min(30, parseFloat(String(s.taxaPct ?? '').replace(',', '.')) || 0)),
           alerta_mesa_min: Math.max(5, Math.min(600, parseInt(s.alertaMin, 10) || 30)),
           virada_hora: Math.max(0, Math.min(23, parseInt(s.virada, 10) || 0)),
           delivery_pagamento: s.delivPag === 'direto' ? 'direto' : 'pix_antes'

@@ -6,6 +6,8 @@
   <title>Pedido Fácil · Portal do lojista</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -639,12 +641,8 @@
 
         <fieldset class="ficha" id="lLinkBox">
           <legend>Link do cardápio e QR Codes</legend>
-          <div class="fields">
-            <!-- o link é criado sozinho pelo nome da loja e não muda depois (para não estragar QR Codes impressos) -->
-            <label hidden>Link da loja
-              <input id="lSlug" autocomplete="off" spellcheck="false" tabindex="-1">
-            </label>
-          </div>
+          <!-- o link é criado sozinho pelo nome da loja e não muda depois (para não estragar QR Codes impressos) -->
+          <input type="hidden" id="lSlug">
           <div class="qr-grid">
             <div class="qr-card"><strong>Delivery</strong><small>Mande para o cliente pelo WhatsApp ou redes sociais</small><div class="qr-img" id="qrDel"></div><code id="urlDel"></code>
               <span class="lic-actions"><button type="button" class="linkish small" data-copy="del">Copiar link</button><button type="button" class="linkish small" data-png="del">Baixar QR Code</button></span></div>

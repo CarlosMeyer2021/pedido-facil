@@ -73,7 +73,8 @@
     t.classList.toggle('warn', !!warn);
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
+    // erro fica mais tempo na tela (e some ao tocar)
+    toastTimer = setTimeout(() => { t.hidden = true; }, warn ? 9000 : 3500);
   }
 
   // ---------- dados (banco) ----------
@@ -1773,6 +1774,8 @@
     $('lSalaoBox').hidden = !$('lAtLoja').checked;
     $('lDelivPagBox').hidden = !$('lAtDel').checked;
     $('lQtdBox').querySelector('label').hidden = modo === 'comanda';
+    // comanda (balcão) não tem taxa de serviço
+    $('lTaxaServ').closest('.inline-fields').hidden = modo === 'comanda';
     $('lTaxaPctBox').hidden = !$('lTaxaServ').checked;
     $('lAtBox').hidden = !lForm.atendOk;
     const salvo = db.stores.find((x) => x.id === lEditing) || {};

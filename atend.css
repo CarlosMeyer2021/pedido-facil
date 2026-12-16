@@ -141,3 +141,12 @@ main { padding: 14px 16px 32px; }
 .a-taxa-salvar input { width: 20px; height: 20px; }
 a.a-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .a-grupo.taxa h2 span { background: #D97706; }
+/* item pronto separado e pedir a conta (014) */
+.a-mesa.conta { background: #2563EB; color: #fff; animation: pisca 1.6s ease-in-out infinite; }
+.a-legenda i.conta { background: #2563EB; }
+.a-conta-ped { margin: 0; padding: 10px 12px; border-radius: 10px; background: #DBEAFE; color: #1E3A8A; font-weight: 700; }
+.a-cozinha-ainda { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; background: #EFF6FF; color: #1E40AF; font-size: 14px; }
+.a-itens li.a-entregue, .a-itens li.a-pronto-it { flex-direction: row; justify-content: space-between; gap: 8px; }
+.a-itens li.a-entregue { opacity: .55; }
+.a-itens li small { color: #166534; font-weight: 700; font-size: 12px; }
+.a-chamado { align-self: center; font-size: 13px; font-weight: 700; color: #1E40AF; }

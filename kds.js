@@ -81,14 +81,21 @@
   // ---------- desenho ----------
   const coluna = (s) => (s === 'novo' || s === 'confirmado' ? 'lNovos' : s === 'em_preparo' ? 'lPreparo' : 'lProntos');
   const minutos = (p) => Math.max(0, Math.floor((Date.now() + difRelogio - new Date(p.criado_em).getTime()) / 60000));
+  // cada item pode ser marcado como pronto (combo é um item só: sai completo) — script 014
+  let pedAtual = null;
   function itemHtml(it) {
-    let h = `<li><b>${it.quantidade}x ${esc(it.nome)}</b>`;
+    const marcavel = it.id && pedAtual && ['novo', 'confirmado', 'em_preparo'].includes(pedAtual.situacao);
+    let h = `<li class="${it.pronto ? 'pronto' : ''} ${it.entregue ? 'entregue' : ''}">`;
+    if (marcavel) h += `<button type="button" class="k-item" data-item="${it.id}" data-pr="${it.pronto ? '0' : '1'}" aria-pressed="${!!it.pronto}" aria-label="${esc(it.nome)}: ${it.pronto ? 'pronto, tocar para desfazer' : 'marcar como pronto'}"><span class="k-chk" aria-hidden="true">${it.pronto ? '✓' : ''}</span><span class="k-item-t">`;
+    else if (it.pronto) h += '<span class="k-item-t">';
+    h += `<b>${it.quantidade}x ${esc(it.nome)}</b>${it.entregue ? ' <em class="k-ent">entregue</em>' : it.pronto && !marcavel ? '' : ''}`;
     if (it.sem && it.sem.length) h += `<span class="k-sem">SEM ${esc(it.sem.join(', ').toUpperCase())}</span>`;
     (it.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => {
       h += `<span class="k-op">› ${esc(o.nome)}${o.sem && o.sem.length ? ` <em class="k-sem">SEM ${esc(o.sem.join(', ').toUpperCase())}</em>` : ''}</span>`;
     }));
     (it.sugestoes || []).forEach((s) => { h += `<span class="k-op">+ ${esc(s.nome)}${s.itens && s.itens.length ? ' (' + esc(s.itens.join(' + ')) + ')' : ''}</span>`; });
     if (it.observacao) h += `<span class="k-obs">Obs.: ${esc(it.observacao)}</span>`;
+    if (marcavel) h += '</span></button>'; else if (it.pronto) h += '</span>';
     return h + '</li>';
   }
   function acoes(p) {
@@ -109,7 +116,8 @@
         return `<article class="k-card ${atraso} ${destaque.includes(p.id) ? 'chegou' : ''}" aria-label="Pedido ${p.numero}">
           <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo" data-t="${esc(p.criado_em)}">${m} min</span></header>
           <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''}</p>
-          <ul class="k-itens">${p.itens.map(itemHtml).join('')}</ul>
+          <ul class="k-itens">${(pedAtual = p, p.itens.map(itemHtml).join(''))}</ul>
+          ${p.itens.some((i) => i.pronto) && p.situacao !== 'pronto' ? `<p class="k-parcial">${p.itens.filter((i) => i.pronto).length} de ${p.itens.length} item(ns) pronto(s)</p>` : ''}
           ${p.observacoes ? `<p class="k-obs pedido">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
           <div class="k-acoes">${acoes(p)}</div>
         </article>`;
@@ -135,7 +143,7 @@
       return `<article class="k-card hist ${p.situacao}" aria-label="Pedido ${p.numero}">
         <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo">${esc(st)}</span></header>
         <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''} · pedido às ${hora(p.criado_em)}</p>
-        <ul class="k-itens">${p.itens.map(itemHtml).join('')}</ul>
+        <ul class="k-itens">${(pedAtual = p, p.itens.map(itemHtml).join(''))}</ul>
         <div class="k-acoes">${p.situacao === 'cancelado'
           ? `<button type="button" class="k-btn ghost" data-id="${p.id}" data-sit="novo">Reabrir pedido</button>`
           : ''}</div>
@@ -158,7 +166,22 @@
   }, 30000);
   $('kRelogio').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  $('kBoard').addEventListener('click', (e) => { const b = e.target.closest('[data-sit]'); if (b) mudar(b.dataset.id, b.dataset.sit); });
+  $('kBoard').addEventListener('click', async (e) => {
+    const bi = e.target.closest('[data-item]');
+    if (bi) {
+      if (bi.disabled) return;
+      bi.disabled = true;
+      // muda na tela na hora
+      const pr = bi.dataset.pr === '1';
+      pedidos.forEach((p) => p.itens.forEach((i) => { if (i.id === bi.dataset.item) i.pronto = pr; }));
+      desenhar();
+      try { await SB.rpc('kds_item', { p_slug: slug, p_chave: chave, p_item: bi.dataset.item, p_pronto: pr }); }
+      catch (ex) { msg('Não foi possível marcar o item: ' + ex.message); }
+      buscar();
+      return;
+    }
+    const b = e.target.closest('[data-sit]'); if (b) mudar(b.dataset.id, b.dataset.sit);
+  });
   async function mudar(id, sit) {
     if (ocupado.has(id)) return;
     const p = pedidos.find((x) => x.id === id);
