@@ -1659,7 +1659,7 @@
     renderMapaLoja(); mapaLoja();
     $('lEndRes').hidden = true;
     $('lEndMsg').className = 'end-msg ' + (r.casa ? 'ok' : 'aviso');
-    $('lEndMsg').textContent = (r.casa ? 'Achamos o número da loja: ' : 'Achamos a rua, mas não o número exato: o alfinete ficou num ponto da rua. Arraste até a porta da loja. ') + r.nome;
+    $('lEndMsg').textContent = (r.casa ? 'Achamos o número da loja (' + r.nome + ').' : 'Achamos a rua (' + r.nome + '), mas o mapa gratuito não tem o número: o alfinete ficou num ponto da rua. Arraste até a porta da loja.') + ' O endereço cadastrado da loja não muda: só a posição no mapa.';
   }
   $('lEndBuscar').addEventListener('click', async () => {
     const q = $('lEndBusca').value.trim() || enderecoLoja();
@@ -1703,7 +1703,9 @@
     b.disabled = false; b.textContent = 'Localizar no mapa';
     if (!j && !peloCep) { $('lEndMsg').className = 'end-msg erro'; $('lEndMsg').textContent = 'Não foi possível procurar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns segundos, ou clique no mapa no lugar da loja.'; return; }
     endAchados = (j || []).filter((x) => isFinite(+x.lat) && isFinite(+x.lon)).map((x) => ({
-      lat: +x.lat, lng: +x.lon, nome: x.display_name,
+      // mostra só rua e cidade: bairro e CEP do OpenStreetMap costumam ser diferentes dos Correios e confundem
+      lat: +x.lat, lng: +x.lon,
+      nome: x.address && (x.address.road || x.address.pedestrian) ? [x.address.road || x.address.pedestrian, x.address.house_number, x.address.city || x.address.town || x.address.village, x.address['ISO3166-2-lvl4'] ? x.address['ISO3166-2-lvl4'].replace('BR-', '') : ''].filter(Boolean).join(', ') : x.display_name,
       casa: !!(x.address && x.address.house_number) || x.type === 'house' || x.addresstype === 'building'
     }));
     if (!endAchados.length && peloCep) {
