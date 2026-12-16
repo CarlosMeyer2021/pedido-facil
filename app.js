@@ -1872,6 +1872,7 @@
     $('lErr').textContent = '';
     renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja(); renderAtend();
     carregarNaoAt();
+    guardaEstado();
     achados = []; $('locRes').hidden = true;
     $('lEndBusca').value = enderecoLoja(); $('lEndMsg').textContent = ''; $('lEndRes').hidden = true;
   }
@@ -1906,6 +1907,60 @@
     await recarregar();
     show('lojas');
   });
+  // ---------- confirmação ao mudar opções que mudam como a loja trabalha ----------
+  const nomeOpcao = (el) => {
+    if (el.tagName === 'SELECT') return el.options[el.selectedIndex].text;
+    const st = el.closest('label') && el.closest('label').querySelector('strong');
+    return st ? st.textContent.trim() : '';
+  };
+  const CONFIRMAR = {
+    lAtLoja: (el) => [el.checked ? 'Passar a receber pedidos na loja (mesa)?' : 'Parar de receber pedidos na loja (mesa)?', el.checked ? '' : 'O cardápio de mesa deixa de aceitar pedidos.'],
+    lAtDel: (el) => [el.checked ? 'Passar a fazer delivery?' : 'Parar de fazer delivery?', el.checked ? '' : 'O cardápio de delivery deixa de aceitar pedidos.'],
+    lClosed: (el) => [el.checked ? 'Fechar a loja agora?' : 'Reabrir a loja?', el.checked ? 'Os clientes não conseguem fazer pedidos até você desmarcar, mesmo dentro do horário.' : 'A loja volta a seguir o horário de funcionamento.'],
+    lModo: (el) => ['Trocar o atendimento na loja para "' + nomeOpcao(el) + '"?', el.value === 'comanda' ? 'Os QR Codes das mesas deixam de ser usados: cada cliente recebe um número de comanda.' : 'Cada mesa vai precisar do seu QR Code (imprima a folha depois de salvar).'],
+    lMesaPag: (el) => ['Trocar o pagamento na loja para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
+    lDelivPag: (el) => ['Trocar o pagamento no delivery para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
+    lEntregaPor: (el) => ['Trocar a forma de cobrar a entrega para "' + nomeOpcao(el) + '"?', 'Muda o que o cliente informa e quanto paga de entrega.'],
+    lTaxaServ: (el) => [el.checked ? 'Passar a cobrar taxa de serviço?' : 'Parar de cobrar a taxa de serviço?', 'Vale para os pedidos feitos na loja (mesa e comanda).'],
+    lCombinar: (el) => [el.checked ? 'Aceitar pedidos de bairros não cadastrados?' : 'Parar de aceitar pedidos de bairros não cadastrados?', el.checked ? 'Você vai informar a taxa desses pedidos no Painel de atendimento.' : 'O cliente de bairro fora da lista vê que a loja não entrega no endereço dele.'],
+    lRecWa: (el) => [el.checked ? 'Passar a receber os pedidos pelo WhatsApp?' : 'Parar de receber os pedidos pelo WhatsApp?', ''],
+    lRecKds: (el) => [el.checked ? 'Passar a receber os pedidos no painel da cozinha?' : 'Parar de receber os pedidos no painel da cozinha?', '']
+  };
+  const chaveCampo = (el) => (el.type === 'radio' ? el.name : el.id);
+  let estado = {};
+  function valorCampo(el) {
+    if (el.type === 'radio') { const c = document.querySelector(`input[name="${el.name}"]:checked`); return c ? c.value : ''; }
+    return el.type === 'checkbox' ? el.checked : el.value;
+  }
+  function guardaEstado() {
+    estado = {};
+    Object.keys(CONFIRMAR).forEach((k) => { const el = $(k) || document.querySelector(`input[name="${k}"]`); if (el) estado[k] = valorCampo(el); });
+  }
+  let liberado = false;
+  $('lojaForm').addEventListener('change', async (e) => {
+    const el = e.target, k = chaveCampo(el);
+    if (!CONFIRMAR[k] || liberado) return;
+    e.stopImmediatePropagation();
+    const novo = valorCampo(el);
+    if (novo === estado[k]) return;
+    // volta ao valor anterior enquanto pergunta
+    const voltar = () => {
+      if (el.type === 'checkbox') el.checked = estado[k];
+      else if (el.type === 'radio') document.querySelectorAll(`input[name="${el.name}"]`).forEach((r) => { r.checked = r.value === estado[k]; });
+      else el.value = estado[k];
+    };
+    const [titulo, texto] = CONFIRMAR[k](el);
+    voltar();
+    const ok = await confirma({ titulo, texto: (texto ? texto + ' ' : '') + 'A mudança só vale depois de salvar a loja.', ok: 'Sim, trocar', voltar: 'Não, manter' });
+    if (!ok) return;
+    if (el.type === 'checkbox') el.checked = novo;
+    else if (el.type === 'radio') document.querySelectorAll(`input[name="${el.name}"]`).forEach((r) => { r.checked = r.value === novo; });
+    else el.value = novo;
+    estado[k] = novo;
+    liberado = true;
+    try { el.dispatchEvent(new Event('change', { bubbles: true })); } finally { liberado = false; }
+  }, true);
+
   $('lojaForm').addEventListener('submit', (e) => {
     e.preventDefault();
     if ($('lEntregaPor').value === 'bairro' && !incluirAchados(true)) return;   // bairros marcados na busca entram ao salvar
@@ -1933,8 +1988,7 @@
     if (!v.legal) return err('Informe o nome oficial (razão social).', $('lLegal'));
     if (v.cnpj && !cnpjValido(v.cnpj)) return err('CNPJ inválido. Confira ou deixe em branco.', $('lCnpj'));
     if (digits(v.phone).length < 10) return err('Informe o WhatsApp que recebe os pedidos.', $('lPhone'));
-    if (!/^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(v.slug)) return err('O link precisa ter de 3 a 60 letras minúsculas, números ou hífen, sem hífen no começo ou no fim.', $('lSlug'));
-    if (db.stores.some((s) => s.slug === v.slug && s.id !== lEditing)) return err('Outra loja sua já usa esse link.', $('lSlug'));
+    // o link (slug) é gerado pelo banco a partir do nome da loja na primeira vez e não é editado aqui
     if (v.atendOk && v.atendeLoja && v.modo !== 'comanda' && !(parseInt(v.qtdMesas, 10) > 0)) return err('Informe a quantidade de mesas da loja (ou escolha Comanda).', $('lQtdMesas'));
     if (v.atendOk && v.taxaServ) { const pc = parseFloat(String(v.taxaPct).replace(',', '.')); if (!(pc > 0 && pc <= 30)) return err('Taxa de serviço: informe um percentual entre 0,1 e 30.', $('lTaxaPct')); }
     if (!v.recebeWa && !v.recebeKds) return err('Escolha como a loja recebe os pedidos: WhatsApp, painel da cozinha ou os dois.', $('lRecWa'));

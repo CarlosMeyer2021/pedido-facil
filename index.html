@@ -640,9 +640,9 @@
         <fieldset class="ficha" id="lLinkBox">
           <legend>Link do cardápio e QR Codes</legend>
           <div class="fields">
-            <label>Link da loja
-              <input id="lSlug" autocomplete="off" spellcheck="false" aria-describedby="lSlugHelp">
-              <small id="lSlugHelp" class="help">Letras minúsculas, números e hífen. Se trocar, os QR Codes já impressos deixam de funcionar.</small>
+            <!-- o link é criado sozinho pelo nome da loja e não muda depois (para não estragar QR Codes impressos) -->
+            <label hidden>Link da loja
+              <input id="lSlug" autocomplete="off" spellcheck="false" tabindex="-1">
             </label>
           </div>
           <div class="qr-grid">
