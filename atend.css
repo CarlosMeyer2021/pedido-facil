@@ -150,3 +150,10 @@ a.a-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .a-itens li.a-entregue { opacity: .55; }
 .a-itens li small { color: #166534; font-weight: 700; font-size: 12px; }
 .a-chamado { align-self: center; font-size: 13px; font-weight: 700; color: #1E40AF; }
+.a-grupo h2 .a-verfim { margin-left: 8px; padding: 4px 12px; font-size: 13px; }
+.a-xit { margin-left: auto; border: 1px solid #FCA5A5; background: #fff; color: #B91C1C; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.a-xit:hover { background: #FEF2F2; }
+.a-cancel-it { color: #64748B; }
+.a-cancel-it small { color: #B91C1C; }
+.a-todos { align-self: flex-start; margin: 2px 0 6px; border: 2px solid #1D4ED8; background: #EFF6FF; color: #1D4ED8; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 800; cursor: pointer; }
+.a-todos:hover { background: #DBEAFE; }

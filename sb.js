@@ -198,7 +198,7 @@
     publicUrl: (bucket, path) => URL_ + '/storage/v1/object/public/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'),
     async upload(bucket, path, blob) {
       await call('POST', '/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'),
-        { body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'cache-control': '3600' } });
+        { body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'cache-control': '31536000' } });
       return storage.publicUrl(bucket, path);
     },
     async remove(bucket, paths) {

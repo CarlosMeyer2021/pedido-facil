@@ -55,7 +55,9 @@
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
-      done(c.toDataURL('image/jpeg', 0.85));
+      // WebP é bem menor que JPEG na mesma qualidade; navegador que não gera WebP devolve PNG, aí usa JPEG
+      const w = c.toDataURL('image/webp', 0.8);
+      done(w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', 0.82));
     };
     reader.readAsDataURL(file);
   }

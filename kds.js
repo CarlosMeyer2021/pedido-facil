@@ -50,11 +50,41 @@
   });
 
   // ---------- dados ----------
+  // ---------- economia de internet (script 015) ----------
+  // a cada poucos segundos só pergunta a "versão" da loja (resposta minúscula); a lista só é baixada quando algo mudou.
+  // sem movimento há um tempo, pergunta com menos frequência; qualquer mudança volta ao ritmo normal.
+  let novo015 = true, versao = null, ultCheio = 0, ultMudanca = Date.now();
+  async function lista(hist) {
+    if (novo015) {
+      try { return await SB.rpc('kds_lista', { p_slug: slug, p_chave: chave, p_historico: hist }); }
+      catch (e) { if (e.status !== 404) throw e; novo015 = false; }
+    }
+    return SB.rpc('kds_pedidos', { p_slug: slug, p_chave: chave });
+  }
+  const espera = () => { const q = Date.now() - ultMudanca; return q < 180000 ? INTERVALO : q < 1200000 ? 10000 : 15000; };
+  async function ciclo() {
+    if (!document.hidden && slug && chave) {
+      let mudou = true;
+      if (novo015 && versao !== null && Date.now() - ultCheio < 600000) {
+        try {
+          const v = await SB.rpc('painel_versao', { p_slug: slug, p_chave: chave });
+          mudou = v === null || Number(v) !== Number(versao);
+          if (!mudou) { $('kConn').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('kConn').className = 'k-conn on'; }
+        } catch (e) { mudou = false; $('kConn').textContent = 'Sem conexão. Tentando de novo…'; $('kConn').className = 'k-conn off'; }
+      }
+      if (mudou) await buscar();
+    }
+    setTimeout(ciclo, espera());
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) buscar(); });
+
   async function buscar() {
     if (!slug || !chave) { msg('Link do painel incompleto. Copie o link do painel em Dados da loja, no portal.'); $('kConn').textContent = ''; return; }
     let r;
     try {
-      r = await SB.rpc('kds_pedidos', { p_slug: slug, p_chave: chave });
+      r = await lista(false);
+      // aba Entregues/Cancelados aberta: busca também o histórico (só nesse caso, para gastar menos internet)
+      if (r && r.ok && novo015 && aba !== 'cozinha') { const h = await lista(true); if (h && h.ok) r.pedidos = r.pedidos.concat(h.pedidos); }
     } catch (e) {
       $('kConn').textContent = 'Sem conexão. Tentando de novo…';
       $('kConn').className = 'k-conn off';
@@ -62,6 +92,8 @@
     }
     if (!r || !r.ok) { msg((r && r.motivo) || 'Link do painel inválido.'); pedidos = []; desenhar(); $('kConn').textContent = ''; return; }
     msg('');
+    if (r.versao !== undefined) { if (r.versao !== versao) ultMudanca = Date.now(); versao = r.versao; }
+    ultCheio = Date.now();
     difRelogio = new Date(r.agora).getTime() - Date.now();
     $('kNome').textContent = r.loja.nome;
     $('kLogo').innerHTML = r.loja.logo_url ? `<img src="${esc(r.loja.logo_url)}" alt="">` : 'PF';
@@ -100,7 +132,8 @@
   }
   function acoes(p) {
     const b = (sit, txt, cls) => `<button type="button" class="k-btn ${cls || ''}" data-id="${p.id}" data-sit="${sit}">${txt}</button>`;
-    if (p.situacao === 'novo' || p.situacao === 'confirmado') return b('em_preparo', 'Começar preparo', 'go') + b('cancelado', 'Cancelar', 'ghost');
+    const entregouParte = p.itens.some((i) => i.entregue);   // parte já foi para a mesa: só dá para cancelar item, no atendimento
+    if (p.situacao === 'novo' || p.situacao === 'confirmado') return b('em_preparo', 'Começar preparo', 'go') + (entregouParte ? '' : b('cancelado', 'Cancelar', 'ghost'));
     if (p.situacao === 'em_preparo') return b('pronto', 'Pronto', 'ok') + b('novo', 'Voltar', 'ghost');
     // pronto: quem dá baixa é a conferência, no Painel de atendimento
     return '<span class="k-aguarda">Aguardando conferência</span>' + b('em_preparo', 'Voltar', 'ghost');
@@ -157,6 +190,7 @@
     $('kBoard').hidden = aba !== 'cozinha';
     $('kHist').hidden = aba === 'cozinha';
     desenharHistorico();
+    if (aba !== 'cozinha' && novo015) buscar();
   });
   $('lHist').addEventListener('click', (e) => { const b = e.target.closest('[data-sit]'); if (b) mudar(b.dataset.id, b.dataset.sit); });
   // tempo dos cartões anda a cada 30 segundos, sem esperar a próxima busca
@@ -199,6 +233,5 @@
     }
   }
 
-  buscar();
-  setInterval(() => { if (!document.hidden) buscar(); }, INTERVALO);
+  buscar().then(() => setTimeout(ciclo, espera()));
 })();

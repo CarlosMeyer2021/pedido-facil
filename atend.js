@@ -55,13 +55,48 @@
   });
 
   // ---------- dados ----------
+  // ---------- economia de internet (script 015) ----------
+  // só pergunta a "versão" da loja a cada poucos segundos e baixa a lista quando algo mudou;
+  // entregues e cancelados do dia só vêm quando alguém pede para ver.
+  let novo015 = true, versao = null, ultCheio = 0, ultMudanca = Date.now(), verFim = false;
+  async function lista(hist) {
+    if (novo015) {
+      try { return await SB.rpc('atend_lista', { p_slug: slug, p_chave: chave, p_historico: hist }); }
+      catch (e) { if (e.status !== 404) throw e; novo015 = false; }
+    }
+    return SB.rpc('atend_dados', { p_slug: slug, p_chave: chave });
+  }
+  const espera = () => { const q = Date.now() - ultMudanca; return q < 180000 ? INTERVALO : q < 1200000 ? 10000 : 15000; };
+  async function ciclo() {
+    if (!document.hidden && slug && chave) {
+      let mudou = true;
+      if (novo015 && versao !== null && Date.now() - ultCheio < 600000) {
+        try {
+          const v = await SB.rpc('painel_versao', { p_slug: slug, p_chave: chave });
+          mudou = v === null || Number(v) !== Number(versao);
+          if (!mudou) { $('aConn').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('aConn').className = 'a-conn on'; }
+        } catch (e) { mudou = false; $('aConn').textContent = 'Sem conexão. Tentando de novo…'; $('aConn').className = 'a-conn off'; }
+      }
+      if (mudou) await buscar();
+    }
+    setTimeout(ciclo, espera());
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) buscar(); });
+
   async function buscar() {
     if (!slug || !chave) { msg('Link do painel incompleto. Copie o link do Painel de atendimento em Dados da loja, no portal.'); $('aConn').textContent = ''; return; }
     let r;
-    try { r = await SB.rpc('atend_dados', { p_slug: slug, p_chave: chave }); }
+    try {
+      r = await lista(false);
+      if (r && r.ok && novo015 && verFim) { const h = await lista(true); if (h && h.ok) r.pedidos = r.pedidos.concat(h.pedidos); }
+    }
     catch (e) { $('aConn').textContent = 'Sem conexão. Tentando de novo…'; $('aConn').className = 'a-conn off'; return; }
     if (!r || !r.ok) { msg((r && r.motivo) || 'Link do painel inválido.'); D = null; desenhar(); $('aConn').textContent = ''; return; }
     msg('');
+    // itens cancelados saem da conta e da conferência; ficam só riscados no detalhe da mesa
+    r.pedidos.forEach((p) => { const its = p.itens || []; p.cancelados = its.filter((i) => i.cancelado); p.itens = its.filter((i) => !i.cancelado); });
+    if (r.versao !== undefined) { if (r.versao !== versao) ultMudanca = Date.now(); versao = r.versao; }
+    ultCheio = Date.now();
     difRelogio = new Date(r.agora).getTime() - Date.now();
     // som: delivery novo ou pedido que ficou pronto (para conferir)
     const chaves = new Set(r.pedidos.map((p) => p.id + ':' + (p.situacao === 'pronto' ? 'p' : '') + (p.itens || []).filter((i) => i.pronto && !i.entregue).length)
@@ -86,27 +121,35 @@
   // conferência por item (script 014): na mesa/comanda, cada item pronto já pode ser entregue
   const porItem = (p) => p.canal === 'loja' && modo() !== 'comanda' && p.itens.length && p.itens[0].id !== undefined;
   const ehComanda = (p) => p.canal === 'loja' && modo() === 'comanda';
-  const paraConferir = (p) => (porItem(p) ? p.itens.map((it, i) => [it, i]).filter(([it]) => it.pronto && !it.entregue) : p.itens.map((it, i) => [it, i]));
+  const paraConferir = (p) => {
+    if (!porItem(p)) return p.itens.map((it, i) => [it, i]);
+    const prontos = p.itens.map((it, i) => [it, i]).filter(([it]) => it.pronto && !it.entregue);
+    // pedido inteiro pronto sem os itens marcados (marcado antes do item a item): confere tudo o que falta
+    return prontos.length || p.situacao !== 'pronto' ? prontos : p.itens.map((it, i) => [it, i]).filter(([it]) => !it.entregue);
+  };
   function emConferencia(p) {
     if (p.aguarda_pagamento || taxaPend(p) || ['cancelado', 'concluido', 'saiu_entrega'].includes(p.situacao)) return false;
     return porItem(p) ? paraConferir(p).length > 0 : p.situacao === 'pronto';
   }
-  function itensHtml(p, conferir) {
+  function itensHtml(p, conferir, cancelar) {
+    const podeCancelar = cancelar && !['cancelado', 'concluido', 'saiu_entrega'].includes(p.situacao) && p.itens.length && p.itens[0].id !== undefined;
+    const xit = (it) => (podeCancelar && !it.entregue ? `<button type="button" class="a-xit" data-acao="cancitem" data-id="${p.id}" data-item="${it.id}" aria-label="Cancelar ${esc(it.nome)}">Cancelar item</button>` : '');
+    const risc = !conferir && p.cancelados && p.cancelados.length ? p.cancelados.map((it) => `<li class="a-cancel-it"><s>${it.quantidade}x ${esc(it.nome)}</s><small>cancelado</small></li>`).join('') : '';
     const marc = conferidos.get(p.id) || new Set();
     const lista = conferir ? paraConferir(p).map(([, i]) => i) : null;
     return '<ul class="a-itens">' + p.itens.map((it, i) => {
       if (lista && !lista.includes(i)) return '';
       if (!conferir && it.entregue) return `<li class="a-entregue"><b>${it.quantidade}x ${esc(it.nome)}</b><small>entregue</small></li>`;
-      if (!conferir && it.pronto) return `<li class="a-pronto-it"><b>${it.quantidade}x ${esc(it.nome)}</b><small>pronto, aguardando conferência</small></li>`;
+      if (!conferir && it.pronto) return `<li class="a-pronto-it"><b>${it.quantidade}x ${esc(it.nome)}</b><small>pronto, aguardando conferência</small>${xit(it)}</li>`;
       let h = `<b>${it.quantidade}x ${esc(it.nome)}</b>`;
       if (it.sem && it.sem.length) h += `<span class="a-sem">SEM ${esc(it.sem.join(', ').toUpperCase())}</span>`;
       (it.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => { h += `<span class="a-op">› ${esc(o.nome)}${o.sem && o.sem.length ? ` <em class="a-sem">SEM ${esc(o.sem.join(', ').toUpperCase())}</em>` : ''}</span>`; }));
       (it.sugestoes || []).forEach((s) => { h += `<span class="a-op">+ ${esc(s.nome)}${s.itens && s.itens.length ? ' (' + esc(s.itens.join(' + ')) + ')' : ''}</span>`; });
       if (it.observacao) h += `<span class="a-obs">Obs.: ${esc(it.observacao)}</span>`;
-      if (!conferir) return `<li>${h}</li>`;
+      if (!conferir) return `<li>${h}${xit(it)}</li>`;
       const ok = marc.has(i);
       return `<li><button type="button" class="a-chk ${ok ? 'on' : ''}" data-chk="${p.id}" data-i="${i}" aria-pressed="${ok}"><span class="a-box" aria-hidden="true">${ok ? '✓' : ''}</span><span class="a-chk-t">${h}</span></button></li>`;
-    }).join('') + '</ul>';
+    }).join('') + risc + '</ul>';
   }
   const chip = (p) => (taxaPend(p) ? '<span class="a-sit aguarda">Taxa a combinar</span>'
     : `<span class="a-sit ${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'aguarda' : p.situacao}">${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'Aguardando pagamento' : SIT[p.situacao]}</span>`);
@@ -174,7 +217,7 @@
     const pctTxt = String(Number(L.taxa_servico || 0)).replace('.', ',') + '%';
     const peds = c.peds.map((p) => `<article class="a-ped ${p.situacao === 'cancelado' ? 'cancelado' : ''}">
         <header><strong>Nº ${p.numero}</strong><span>${hora(p.criado_em)} · ${esc(p.cliente)}</span>${chip(p)}<b class="a-ped-v">${money(p.total)}</b></header>
-        ${itensHtml(p, false)}
+        ${itensHtml(p, false, true)}
         <div class="a-acoes">
           ${p.aguarda_pagamento && p.situacao !== 'cancelado' ? btn('pagar', p.id, 'Confirmar pagamento (' + esc(p.pagamento) + ')', 'ok') : ''}
           ${['novo', 'confirmado'].includes(p.situacao) || (p.aguarda_pagamento && p.situacao !== 'cancelado') ? btn('cancelar', p.id, 'Cancelar pedido', 'ghost') : ''}
@@ -236,8 +279,15 @@
           ${g === 'saiu' ? btn('entregue', p.id, 'Entregue', 'ok') : ''}
         </div>
       </article>`;
-    $('aDel').innerHTML = grupos.map(([t, lista, g]) => (lista.length || g !== 'fim'
-      ? `<section class="a-grupo ${g}"><h2>${t} <span>${lista.length}</span></h2>${lista.length ? `<div class="a-grid">${lista.map((p) => card(p, g)).join('')}</div>` : '<p class="a-vazio">Nenhum</p>'}</section>` : '')).join('');
+    const fimQtd = (t, n) => (D.fim ? (t.startsWith('Entregues') ? D.fim.concluido : D.fim.cancelado) : n);
+    $('aDel').innerHTML = grupos.map(([t, lista, g]) => {
+      if (g === 'fim' && D.fim && !verFim) {   // recolhido: só a contagem (economiza internet)
+        const n = fimQtd(t, 0);
+        return n ? `<section class="a-grupo fim"><h2>${t} <span>${n}</span> <button type="button" class="a-btn ghost a-verfim" data-acao="verfim">Mostrar</button></h2></section>` : '';
+      }
+      if (g === 'fim' && !lista.length) return '';
+      return `<section class="a-grupo ${g}"><h2>${t} <span>${lista.length}</span>${g === 'fim' && D.fim ? ' <button type="button" class="a-btn ghost a-verfim" data-acao="verfim">Esconder</button>' : ''}</h2>${lista.length ? `<div class="a-grid">${lista.map((p) => card(p, g)).join('')}</div>` : '<p class="a-vazio">Nenhum</p>'}</section>`;
+    }).join('');
     $('cDelivery').textContent = ds.filter((p) => !['concluido', 'cancelado'].includes(p.situacao)).length;
     $('cDelivery').classList.toggle('alerta', ds.some((p) => p.taxa_status === 'aguardando_loja' && p.situacao !== 'cancelado'));
   }
@@ -255,6 +305,7 @@
       return `<article class="a-ped conf" aria-label="Pedido ${p.numero}">
         <header><strong class="a-rot ${p.canal}">${rotulo(p)}</strong><span>Nº ${p.numero} · ${esc(p.cliente)}</span><span class="a-pronto">pronto há ${tempo(minutos(p.atualizado_em))}</span></header>
         ${p.canal === 'delivery' ? `<p class="a-cli">${p.retirada ? 'Retirada' + (p.retirada_por ? ': ' + esc(p.retirada_por) : '') : esc(p.endereco || '')}</p>` : ''}
+        ${conf.length > 1 ? `<button type="button" class="a-todos" data-todos="${p.id}">${tudo ? 'Desmarcar todos' : 'Marcar todos (' + conf.length + ')'}</button>` : ''}
         ${itensHtml(p, true)}
         ${parcial ? `<p class="a-cozinha-ainda">Ainda na cozinha: ${naCozinha.map((it) => it.quantidade + 'x ' + esc(it.nome)).join(', ')}</p>` : ''}
         ${p.observacoes ? `<p class="a-obs">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
@@ -276,6 +327,16 @@
   }
   $('aDel').addEventListener('input', (e) => { const id = e.target.dataset.taxa; if (id) taxaIn[id] = e.target.value; });
   $('aConf').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-todos]');
+    if (t) {
+      const p = ped(t.dataset.todos); if (!p) return;
+      const idx = paraConferir(p).map(([, i]) => i), s = conferidos.get(p.id) || new Set();
+      const todos = idx.every((i) => s.has(i));
+      conferidos.set(p.id, todos ? new Set() : new Set(idx));
+      desenharConferencia();
+      const nb = document.querySelector(`[data-todos="${p.id}"]`); if (nb) nb.focus();
+      return;
+    }
     const b = e.target.closest('[data-chk]'); if (!b) return;
     const id = b.dataset.chk, i = Number(b.dataset.i);
     const s = conferidos.get(id) || new Set();
@@ -351,6 +412,19 @@
       if (!(await confirma({ titulo: 'Não entregar no bairro ' + (p ? p.bairro || '' : '') + '?', texto: 'O pedido ' + nome + ' é cancelado e o cliente vê que a loja não entrega no endereço dele.', ok: 'Cancelar pedido', voltar: 'Voltar', perigo: true }))) return;
       b.disabled = true; return rpc('atend_recusar_taxa', { p_pedido: id }, 'Pedido cancelado.');
     }
+    if (acao === 'cancitem') {
+      const it = p && p.itens.find((x) => x.id === b.dataset.item); if (!it) return;
+      if (!(await confirma({ titulo: 'Cancelar ' + it.quantidade + 'x ' + it.nome + '?', texto: 'Sai do pedido ' + nome + ' e da conta' + (p.canal === 'loja' ? ' da ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + p.mesa : '') + '. Se a cozinha ainda não fez, ele some do painel da cozinha.', ok: 'Cancelar item', voltar: 'Voltar', perigo: true }))) return;
+      b.disabled = true;
+      try {
+        const r = await SB.rpc('atend_cancelar_item', { p_slug: slug, p_chave: chave, p_item: it.id });
+        toast(r && r.pago ? 'Item cancelado. Este pedido já estava pago: devolva ' + money(r.valor) + ' ao cliente.' : 'Item cancelado. ' + money(r ? r.valor : 0) + ' saiu da conta.' + (r && r.pedido_cancelado ? ' Era o único item: o pedido foi cancelado.' : ''));
+      } catch (ex) { toast(ex.message, true); b.disabled = false; }
+      await buscar();
+      if (!$('mMesa').hidden) desenharDetalheMesa();
+      return;
+    }
+    if (acao === 'verfim') { verFim = !verFim; b.disabled = true; await buscar(); return; }
     if (acao === 'chamar') {
       b.disabled = true;
       return rpc('atend_chamar', { p_pedido: id }, 'Cliente da comanda ' + (p ? p.mesa : '') + ' avisado no celular.');
@@ -371,7 +445,9 @@
       const serv = L.taxa_servico && L.mesa_pagamento === 'final' && fechar.taxa && pend ? Math.round(c.pendente * Number(L.taxa_servico)) / 100 : 0;
       const forma = pend ? (D.formas.find((f) => f.id === fechar.forma) || {}).nome : '';
       const nomeM = (L.modo === 'comanda' ? 'comanda ' : 'mesa ') + c.mesa;
-      if (!(await confirma({ titulo: (pend ? 'Fechar a conta da ' : 'Liberar a ') + nomeM + '?', texto: pend ? 'Total ' + money(c.total + serv) + (serv ? ' (com taxa de serviço de ' + money(serv) + ')' : '') + ', pago com ' + forma + '. A mesa fica livre.' : 'Todos os pedidos já foram pagos. A mesa fica livre.', ok: pend ? 'Fechar conta' : 'Liberar mesa' }))) return;
+      const abertos = c.peds.filter((x) => !['cancelado', 'concluido'].includes(x.situacao)).length;
+      const avisoAb = abertos ? ' ' + abertos + ' pedido(s) ainda não conferido(s) ou na cozinha serão dados como entregues.' : '';
+      if (!(await confirma({ titulo: (pend ? 'Fechar a conta da ' : 'Liberar a ') + nomeM + '?', texto: (pend ? 'Total ' + money(c.total + serv) + (serv ? ' (com taxa de serviço de ' + money(serv) + ')' : '') + ', pago com ' + forma + '. A mesa fica livre.' : 'Todos os pedidos já foram pagos. A mesa fica livre.') + avisoAb, ok: pend ? 'Fechar conta' : 'Liberar mesa' }))) return;
       b.disabled = true;
       try {
         await SB.rpc('atend_fechar_conta', { p_slug: slug, p_chave: chave, p_conta: id, p_forma: fechar.forma || null, p_cobrar_taxa: !!fechar.taxa });
@@ -385,6 +461,5 @@
   // relógio e tempos andando sem esperar a busca
   function relogio() { $('aRelogio').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
   relogio(); setInterval(relogio, 15000);
-  buscar();
-  setInterval(() => { if (!document.hidden) buscar(); }, INTERVALO);
+  buscar().then(() => setTimeout(ciclo, espera()));
 })();

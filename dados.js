@@ -242,7 +242,8 @@
       const v = obj[campo];
       if (!v || !String(v).startsWith('data:')) continue;
       const blob = await (await fetch(v)).blob();
-      obj[campo] = await SB.storage.upload('imagens', contaId + '/' + SB.uuid() + '.jpg', blob);
+      const ext = blob.type === 'image/webp' ? '.webp' : blob.type === 'image/png' ? '.png' : '.jpg';
+      obj[campo] = await SB.storage.upload('imagens', contaId + '/' + SB.uuid() + ext, blob);
     }
   }
 
