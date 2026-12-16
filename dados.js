@@ -88,6 +88,10 @@
         formas, licenca: l.licenca, situacao: l.situacao,
         // como recebe os pedidos e painel da cozinha (script 009; antes dele, só WhatsApp)
         mesaPagOk: 'mesa_pagamento' in l, mesaPag: l.mesa_pagamento || 'final',
+        // atendimento (script 012)
+        atendOk: 'atend_chave' in l, atendChave: l.atend_chave || '', modo: l.atendimento_modo || 'mesa',
+        qtdMesas: l.qtd_mesas ?? 0, taxaServ: !!l.taxa_servico_ativa, taxaPct: l.taxa_servico_pct ?? 10,
+        alertaMin: l.alerta_mesa_min ?? 30, virada: l.virada_hora ?? 5, delivPag: l.delivery_pagamento || 'pix_antes',
         kdsOk: 'receber_kds' in l, recebeWa: l.receber_whatsapp !== false, recebeKds: !!l.receber_kds, kdsChave: l.kds_chave || ''
       };
     });
@@ -196,6 +200,14 @@
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
         entrega_por: s.entregaPor || 'distancia', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
         ...(s.mesaPagOk ? { mesa_pagamento: s.mesaPag === 'antes' ? 'antes' : 'final' } : {}),
+        ...(s.atendOk ? {
+          atend_chave: s.atendChave, atendimento_modo: s.modo === 'comanda' ? 'comanda' : 'mesa',
+          qtd_mesas: Math.max(0, Math.min(300, parseInt(s.qtdMesas, 10) || 0)),
+          taxa_servico_ativa: !!s.taxaServ, taxa_servico_pct: Math.max(0, Math.min(30, parseFloat(String(s.taxaPct ?? '').replace(',', '.')) || 0)),
+          alerta_mesa_min: Math.max(5, Math.min(600, parseInt(s.alertaMin, 10) || 30)),
+          virada_hora: Math.max(0, Math.min(23, parseInt(s.virada, 10) || 0)),
+          delivery_pagamento: s.delivPag === 'direto' ? 'direto' : 'pix_antes'
+        } : {}),
         ...(s.kdsOk ? { receber_whatsapp: s.recebeWa !== false, receber_kds: !!s.recebeKds, kds_chave: s.kdsChave } : {})
       });
       (s.hours || []).forEach((h, j) => add('loja_horarios', { loja_id: s.id, dia_semana: +h.dia, abre: h.abre, fecha: h.fecha }, s.id + '|' + j));

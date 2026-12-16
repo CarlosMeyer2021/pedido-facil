@@ -47,7 +47,13 @@
   let P = {};                // produtos por id
   let grupoSel = null, catSel = null;
   let cart = store.get(CART_KEY) || [];
-  let recebe = { whatsapp: true, kds: false, mesaPag: null };   // como a loja recebe os pedidos (009) e como a mesa paga (010)
+  let recebe = { whatsapp: true, kds: false, mesaPag: null, modo: 'mesa', qtdMesas: 0, taxaPct: null, mesaOk: false };   // 009, 010 e 012
+  // mesa vem do QR Code da própria mesa (?mesa=7&k=...), o cliente não digita
+  const qsMesa = new URLSearchParams(location.search);
+  const mesaQr = (qsMesa.get('mesa') || '').replace(/\D/g, ''), mesaK = qsMesa.get('k') || '';
+  const mesaFixa = () => canal === 'loja' && recebe.modo === 'mesa' && recebe.qtdMesas > 0;
+  const comanda = () => canal === 'loja' && recebe.modo === 'comanda';
+  const taxaServ = () => (canal === 'loja' && recebe.taxaPct ? Number(recebe.taxaPct) : 0);
   const CONTA_KEY = 'pf.conta.' + slug;
   const contaAberta = () => canal === 'loja' && recebe.mesaPag === 'final';
 
@@ -61,10 +67,12 @@
     try {
       const [c, r] = await Promise.all([
         SB.rpc('cardapio_publico', { p_slug: slug, p_canal: canal }),
-        SB.rpc('loja_recebe', { p_slug: slug }).catch(() => null)   // sem o script 009: só WhatsApp
+        SB.rpc('loja_recebe', { p_slug: slug, p_mesa: mesaQr || null, p_chave: mesaK || null })
+          .catch(() => SB.rpc('loja_recebe', { p_slug: slug })).catch(() => null)   // antes do 012 / sem o 009: só WhatsApp
       ]);
       C = c;
-      if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null };
+      if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null,
+        modo: r.atendimento_modo || 'mesa', qtdMesas: Number(r.qtd_mesas || 0), taxaPct: r.taxa_servico, mesaOk: !!r.mesa_ok };
     } catch (e) { return off(e.message); }
     if (!C || !C.disponivel) return off(C && C.motivo);
     P = {};
@@ -74,7 +82,9 @@
     document.title = C.loja.nome + ' · Cardápio';
     $('cName').textContent = C.loja.nome;
     $('cLogo').innerHTML = C.loja.logo_url ? `<img src="${esc(C.loja.logo_url)}" alt="">` : esc((C.loja.nome || 'PF').slice(0, 2).toUpperCase());
-    $('cCanal').textContent = canal === 'loja' ? 'Pedido na mesa' : 'Delivery';
+    $('cCanal').textContent = canal !== 'loja' ? 'Delivery' : mesaFixa() ? (recebe.mesaOk ? 'Mesa ' + Number(mesaQr) : 'Pedido na mesa') : comanda() ? 'Pedido no balcão' : 'Pedido na mesa';
+    // QR de mesa inválido (ou o QR geral da loja numa loja com QR por mesa): avisa antes de montar o pedido
+    $('cMesaQr').hidden = !(mesaFixa() && !recebe.mesaOk);
     $('cOpen').textContent = C.loja.aberta ? 'Aberto agora' : 'Fechado agora';
     $('cOpen').className = 'c-open ' + (C.loja.aberta ? 'on' : 'off');
     $('cClosed').hidden = C.loja.aberta;
@@ -374,7 +384,8 @@
     if (!$('kNome').value) $('kNome').value = me.nome || '';
     if (!$('kTel').value) $('kTel').value = me.tel || '';
     if (!$('kRua').value) { $('kCep').value = me.cep || ''; cidadeUf = me.cidade_uf || ''; $('kRua').value = me.rua || ''; $('kNum').value = me.num || ''; $('kComp').value = me.comp || ''; $('kRef').value = me.ref || ''; $('kBairroTxt').value = me.bairro || ''; }
-    $('kMesaBox').hidden = canal !== 'loja';
+    $('kMesaBox').hidden = canal !== 'loja' || mesaFixa() || comanda();
+    if (mesaFixa() && recebe.mesaOk) $('kMesa').value = String(Number(mesaQr));
     $('kTelBox').querySelector('input').placeholder = '(11) 90000-0000';
     $('kTelBox').firstChild.textContent = canal === 'loja' ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
     $('kEndBox').hidden = canal !== 'delivery';
@@ -433,11 +444,17 @@
     const sub = subtotal(), tx = taxaEntrega();
     const ent = C.entrega || {};
     const min = canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0;
+    // taxa de serviço: na conta aberta é cobrada no fechamento; na mesa "só depois de pago" entra neste pedido
+    const pct = taxaServ(), noPedido = pct && recebe.mesaPag === 'antes';
+    const serv = noPedido ? Math.round(sub * pct) / 100 : 0;
+    const pctTxt = String(pct).replace('.', ',') + '%';
     $('kSum').innerHTML = `<div><span>Subtotal</span><b>${money(sub)}</b></div>` +
       (canal === 'delivery' ? `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : 'escolha o bairro') : money(tx)}</b></div>` : '') +
-      `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0))}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
+      (noPedido ? `<div><span>Taxa de serviço (${pctTxt})</span><b>${money(serv)}</b></div>` : '') +
+      `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0) + serv)}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
+      (pct && !noPedido ? `<p class="muted small">Taxa de serviço de ${pctTxt} cobrada no fechamento da conta.</p>` : '') +
       (min && sub < min ? `<p class="c-err">Pedido mínimo para delivery: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
-    $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min);
+    $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min) || (mesaFixa() && !recebe.mesaOk);
     $('kSend').textContent = C.loja.aberta ? 'Fazer pedido' : 'Loja fechada agora';
     renderTroco();
   }
@@ -632,7 +649,8 @@
     if (!cart.length) return err('Seu carrinho está vazio.');
     const nome = $('kNome').value.trim(), tel = telReal || digits($('kTel').value);
     if (!nome) return err('Informe seu nome.', $('kNome'));
-    if (canal === 'loja' && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
+    if (mesaFixa() && !recebe.mesaOk) return err('Mesa não identificada. Leia o QR Code que está na sua mesa.');
+    if (canal === 'loja' && !mesaFixa() && !comanda() && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
     if (canal === 'delivery' && tel.length < 10) return err('Informe seu WhatsApp com DDD.', $('kTel'));
     if (tel && tel.length < 10) return err('WhatsApp incompleto: informe com DDD.', $('kTel'));
     const ent = C.entrega || {};
@@ -657,7 +675,8 @@
       if (!pagoCom) return err('Informe com quanto vai pagar, ou marque "Não preciso de troco".', $('kTroco'));
     }
     const pedido = {
-      loja: slug, canal, mesa: canal === 'loja' ? $('kMesa').value.trim() : undefined,
+      loja: slug, canal, mesa: canal === 'loja' ? (mesaFixa() ? String(Number(mesaQr)) : $('kMesa').value.trim()) : undefined,
+      mesa_chave: mesaFixa() ? mesaK : undefined, conta_token: comanda() ? (store.get(CONTA_KEY) || undefined) : undefined,
       cliente: { nome, telefone: tel || undefined },
       endereco: canal === 'delivery' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
       entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
@@ -695,7 +714,8 @@
     // pagamento: Pix (e mesa "só depois de pago") esperam a loja confirmar; conta aberta paga no final
     $('dWa').hidden = !recebe.whatsapp;
     let m = '';
-    if (r.conta_aberta) m = '<b>Pedido na conta da mesa.</b> Pode continuar pedindo: você paga tudo no final. ';
+    if (r.comanda) m = `<span class="c-comanda">Sua comanda: <b>${esc(r.mesa)}</b></span>Guarde este número: a loja chama por ele. `;
+    if (r.conta_aberta) m += (r.comanda ? 'Pode continuar pedindo pela mesma comanda: você paga tudo no final. ' : '<b>Pedido na conta da mesa.</b> Pode continuar pedindo: você paga tudo no final. ');
     else if (r.aguarda_pagamento) m = '<b>Falta o pagamento.</b> ' + (tipo === 'pix' ? 'Pague com o Pix acima. ' : 'Pague no caixa ou com o atendente. ') + 'Seu pedido vai para a cozinha assim que a loja confirmar o pagamento. ';
     if (!recebe.kds) m += '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.';
     else {
@@ -724,11 +744,15 @@
     // conta fechada (ou de outro dia): esquece, o próximo pedido abre uma nova
     if (!conta || !conta.aberta) { store.del ? store.del(CONTA_KEY) : store.set(CONTA_KEY, null); $('cContaBtn').hidden = true; if (!$('mSheet').hidden && conta) desenharConta(); return; }
     $('cContaBtn').hidden = false;
+    $('cContaBtn').childNodes[0].nodeValue = conta.tipo === 'comanda' ? 'Minha comanda' : 'Minha conta';
     $('cContaTot').textContent = money(Number(conta.total));
     if (!$('mSheet').hidden) desenharConta();
   }
   function desenharConta() {
-    $('mTitle').textContent = 'Conta da mesa ' + conta.mesa;
+    $('mTitle').textContent = (conta.tipo === 'comanda' ? 'Comanda ' : 'Conta da mesa ') + conta.mesa;
+    const sv = Number(conta.taxa_servico || 0);
+    $('mServ').hidden = !sv;
+    if (sv) $('mServ').innerHTML = `<span>Itens</span><b>${money(Number(conta.subtotal))}</b><span>Taxa de serviço${conta.taxa_servico_pct ? ' (' + String(Number(conta.taxa_servico_pct)).replace('.', ',') + '%)' : ''}</span><b>${money(sv)}</b>`;
     $('mInfo').textContent = conta.aberta ? 'Aberta às ' + new Date(conta.aberta_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Conta fechada' + (conta.forma ? ' · pago com ' + conta.forma : '') + '. Obrigado!';
     $('mList').innerHTML = conta.pedidos.map((p) => `<div class="c-conta-ped ${p.situacao === 'cancelado' ? 'cancelado' : ''}">
       <p><b>Pedido nº ${p.numero}</b> · ${esc(p.cliente)} · ${new Date(p.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${p.situacao === 'cancelado' ? ' · cancelado' : ''}<span>${money(Number(p.total))}</span></p>

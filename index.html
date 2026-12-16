@@ -66,7 +66,6 @@
     </div>
     <nav class="sidenav" aria-label="Menu do portal">
       <button type="button" data-view="pedidos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 6h16M9 11h6M9 15h6"/></svg>Pedidos</button>
-      <button type="button" data-view="mesas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18M5 9v11M19 9v11M8 5h8"/></svg>Mesas</button>
       <button type="button" data-view="lojas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>Dados da loja</button>
       <button type="button" data-view="formas"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Formas de pagamento</button>
       <button type="button" data-view="clientes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>Clientes</button>
@@ -88,19 +87,6 @@
   <div class="banner" id="stopBanner" role="alert" hidden></div>
 
   <!-- PEDIDOS -->
-  <main class="wrap" id="view-mesas" data-mode="list" hidden>
-    <section class="card list-card" aria-labelledby="mesTitle">
-      <div class="row-between">
-        <h2 id="mesTitle">Mesas abertas</h2>
-        <button type="button" class="btn-ghost" id="mesReload">Atualizar</button>
-      </div>
-      <p class="muted">Contas das lojas com "Conta aberta: paga no final". Os pedidos da mesma mesa vão se somando até você fechar a conta.</p>
-      <div class="table-bar ped-bar"><label>Loja <select id="mesLoja"></select></label></div>
-      <div class="mesa-grid" id="mesList"></div>
-      <p class="muted small-note">A lista atualiza sozinha a cada 30 segundos enquanto esta tela estiver aberta.</p>
-    </section>
-  </main>
-
   <main class="wrap" id="view-pedidos" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="pedTitle">
       <div class="row-between">
@@ -582,12 +568,32 @@
           <div class="fields">
             <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Recebe pedidos na loja (mesa)</strong><small>Pelo QR Code fixo na mesa, com o preço da loja</small></span></label>
             <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
-            <div class="mesa-pag" id="lMesaPagBox" role="radiogroup" aria-labelledby="lMesaPagT">
-              <strong id="lMesaPagT">Pagamento na mesa</strong>
-              <label class="radio-line"><input type="radio" name="lMesaPag" value="final"><span><strong>Conta aberta: paga no final</strong><small>O pedido vai direto para a cozinha e soma na conta da mesa. O cliente pode continuar pedindo. Você fecha a conta em "Mesas".</small></span></label>
-              <label class="radio-line"><input type="radio" name="lMesaPag" value="antes"><span><strong>Só envia para a cozinha depois de pago</strong><small>Cada pedido espera você confirmar o pagamento em "Pedidos".</small></span></label>
-              <small class="muted" id="lMesaPagAviso" hidden>Para escolher, falta rodar no banco o script 010. Fale com o Pedido Fácil.</small>
+            <div class="mesa-pag" id="lSalaoBox">
+              <strong>Na loja</strong>
+              <div role="radiogroup" aria-label="Como o cliente é identificado na loja" class="radio-col">
+                <label class="radio-line"><input type="radio" name="lModo" value="mesa"><span><strong>Mesas com QR Code</strong><small>Cada mesa tem o seu QR Code. O cliente não digita a mesa: o pedido já chega com a mesa certa.</small></span></label>
+                <label class="radio-line"><input type="radio" name="lModo" value="comanda"><span><strong>Comanda (sem mesa)</strong><small>Para balcão ou praça de alimentação. Cada cliente recebe um número de comanda, que recomeça a cada dia.</small></span></label>
+              </div>
+              <div class="inline-fields" id="lQtdBox">
+                <label class="short">Quantidade de mesas <input id="lQtdMesas" type="number" inputmode="numeric" min="0" max="300" step="1"></label>
+                <label class="short">Alerta de mesa sem pedir (minutos) <input id="lAlerta" type="number" inputmode="numeric" min="5" max="600" step="5"></label>
+              </div>
+              <div class="inline-fields">
+                <label class="toggle"><input type="checkbox" id="lTaxaServ"><span><strong>Cobrar taxa de serviço</strong><small>Sobre os itens consumidos na loja. Delivery não tem taxa de serviço.</small></span></label>
+                <label class="short" id="lTaxaPctBox">Taxa de serviço (%) <input id="lTaxaPct" inputmode="decimal" autocomplete="off"></label>
+              </div>
+              <strong id="lMesaPagT">Pagamento na loja</strong>
+              <div role="radiogroup" aria-labelledby="lMesaPagT" class="radio-col">
+                <label class="radio-line"><input type="radio" name="lMesaPag" value="final"><span><strong>Conta aberta: paga no final</strong><small>O pedido vai direto para a cozinha e soma na conta. O cliente pode continuar pedindo. A conta é fechada no Painel de atendimento.</small></span></label>
+                <label class="radio-line"><input type="radio" name="lMesaPag" value="antes"><span><strong>Só envia para a cozinha depois de pago</strong><small>Cada pedido espera a confirmação do pagamento no Painel de atendimento.</small></span></label>
+              </div>
             </div>
+            <div class="mesa-pag" id="lDelivPagBox" role="radiogroup" aria-labelledby="lDelivPagT">
+              <strong id="lDelivPagT">Pagamento no delivery</strong>
+              <label class="radio-line"><input type="radio" name="lDelivPag" value="pix_antes"><span><strong>Pix só vai para a cozinha depois de confirmado</strong><small>Dinheiro e cartão (pagos na entrega) vão direto. O Pix é confirmado no Painel de atendimento.</small></span></label>
+              <label class="radio-line"><input type="radio" name="lDelivPag" value="direto"><span><strong>Todo pedido vai direto para a cozinha</strong><small>Inclusive Pix. Confira o pagamento antes de despachar.</small></span></label>
+            </div>
+            <small class="muted" id="lAtendAviso" hidden>Para estas opções, falta rodar no banco o script 012. Fale com o Pedido Fácil.</small>
             <label class="toggle"><input type="checkbox" id="lClosed"><span><strong>Fechar agora</strong><small>Fecha na hora, mesmo dentro do horário (feriado, imprevisto). Desmarque para voltar a abrir.</small></span></label>
           </div>
         </fieldset>
@@ -606,6 +612,18 @@
             <span class="lic-actions"><button type="button" class="linkish small" id="lKdsCopy">Copiar link</button><button type="button" class="linkish small" id="lKdsOpen">Abrir painel</button><button type="button" class="linkish small" id="lKdsNovo">Gerar novo link</button></span>
           </div>
           <p class="muted small-note" id="lKdsAviso" hidden>Para usar o painel, falta rodar no banco o script 009. Fale com o Pedido Fácil.</p>
+          <div class="qr-card kds-card" id="lAtBox">
+            <strong>Link do Painel de atendimento</strong>
+            <small>Para o caixa ou balcão: mapa de mesas, delivery, conferência dos pedidos prontos e baixa de tudo. Tem chave secreta: não divulgue. Se vazar, gere um novo link.</small>
+            <code id="lAtUrl"></code>
+            <span class="lic-actions"><button type="button" class="linkish small" id="lAtCopy">Copiar link</button><button type="button" class="linkish small" id="lAtOpen">Abrir painel</button><button type="button" class="linkish small" id="lAtNovo">Gerar novo link</button></span>
+          </div>
+          <div class="inline-fields">
+            <label class="short">Virada do dia nos painéis
+              <select id="lVirada"></select>
+              <small class="help">A partir desse horário, os pedidos do dia anterior somem do painel da cozinha e do atendimento (contas abertas continuam).</small>
+            </label>
+          </div>
         </fieldset>
 
         <fieldset class="ficha" id="lLinkBox">
@@ -619,8 +637,12 @@
           <div class="qr-grid">
             <div class="qr-card"><strong>Delivery</strong><small>Mande para o cliente pelo WhatsApp ou redes sociais</small><div class="qr-img" id="qrDel"></div><code id="urlDel"></code>
               <span class="lic-actions"><button type="button" class="linkish small" data-copy="del">Copiar link</button><button type="button" class="linkish small" data-png="del">Baixar QR Code</button></span></div>
-            <div class="qr-card"><strong>Na loja (mesa)</strong><small>Imprima e deixe fixo na mesa. O cliente digita o número da mesa.</small><div class="qr-img" id="qrLoja"></div><code id="urlLoja"></code>
+            <div class="qr-card" id="qrLojaCard"><strong id="qrLojaT">Na loja (mesa)</strong><small id="qrLojaS">Imprima e deixe fixo na mesa. O cliente digita o número da mesa.</small><div class="qr-img" id="qrLoja"></div><code id="urlLoja"></code>
               <span class="lic-actions"><button type="button" class="linkish small" data-copy="loja">Copiar link</button><button type="button" class="linkish small" data-png="loja">Baixar QR Code</button></span></div>
+            <div class="qr-card" id="qrMesasCard" hidden><strong>QR Code de cada mesa</strong><small id="qrMesasS">Imprima a folha e cole cada QR na sua mesa. O cliente não digita a mesa.</small>
+              <span class="lic-actions"><button type="button" class="btn-ghost" id="lQrFolha">Imprimir QR Codes das mesas</button></span>
+              <span class="lic-actions"><button type="button" class="linkish small" id="lQrTrocar">Trocar todos os QR Codes</button></span>
+              <small class="muted">Trocar invalida os QR Codes já impressos (use se alguém copiou ou fotografou um QR).</small></div>
           </div>
           <p class="muted small-note" id="qrNote"></p>
         </fieldset>

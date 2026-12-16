@@ -80,3 +80,4 @@ button { font: inherit; cursor: pointer; }
 .k-card.hist.cancelado .k-itens b { text-decoration: line-through; }
 .k-card.hist .k-tempo { background: #DCFCE7; color: #14532D; }
 .k-card.hist.cancelado .k-tempo { background: #FEE2E2; color: #991B1B; }
+.k-aguarda { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 12px; background: #DCFCE7; color: #14532D; font-weight: 800; }

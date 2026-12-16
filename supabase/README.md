@@ -15,6 +15,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `009_kds.sql` | Como a loja recebe os pedidos (WhatsApp, painel da cozinha ou os dois) e o painel da cozinha (KDS): chave secreta por loja (`lojas.kds_chave`), funções `loja_recebe`, `kds_pedidos` e `kds_situacao` |
 | `010_pagamento_mesa.sql` | Pagamento antes da cozinha e conta aberta da mesa: Pix no delivery espera a loja confirmar (`confirmar_pagamento`); dinheiro e cartão vão direto. Mesa: "conta aberta, paga no final" (`mesa_contas`, `fechar_conta_mesa`, `conta_mesa` para o cliente ver) ou "só depois de pago". Painel da cozinha passa a mandar também os entregues e cancelados do dia |
 | `011_cep_localizacao.sql` | Entrega por distância pelo CEP: localização de cada CEP guardada (`cep_localizacoes`, funções `cep_local` e `guardar_cep_local`), taxa calculada antes de enviar (`taxa_entrega`). Lojas novas passam a entregar por distância |
+| `012_atendimento.sql` | Painel de atendimento (link com chave: `atend_dados`, `atend_situacao`, `atend_confirmar_pagamento`, `atend_fechar_conta`), mesas com QR Code próprio (`mesa_chave`, `mesas_qr`, `trocar_qr_mesas`), comanda sequencial, taxa de serviço, regra de pagamento do delivery e virada do dia nos painéis |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 
@@ -26,6 +27,12 @@ Cada loja tem um link próprio (`slug`, gerado a partir do nome; o dono pode tro
 - QR da **loja** (único, fica na mesa): `https://<app>.vercel.app/<link>?canal=loja` (preço loja; o cliente digita o número da mesa)
 
 Entrega por distância: a conta é em linha reta, entre a localização da loja e a do cliente. O PWA precisa mandar a latitude e longitude do cliente (localização do celular ou um serviço de mapas).
+
+## Painel de atendimento
+
+- Endereço: `/a/<link-da-loja>?chave=<chave>`. O dono copia o link em Dados da loja.
+- Abas: Mesas (mapa: verde livre, amarelo ocupada, vermelho sem pedir há X minutos), Delivery, Conferência (itens conferidos antes de entregar/despachar) e Cozinha (só acompanhar).
+- Confirma pagamentos, fecha a conta da mesa/comanda (com ou sem taxa de serviço) e dá baixa em todos os pedidos.
 
 ## Painel da cozinha (KDS)
 

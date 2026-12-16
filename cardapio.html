@@ -33,6 +33,10 @@
       <button type="button" class="c-conta-btn" id="cContaBtn" hidden>Minha conta<span id="cContaTot"></span></button>
     </header>
 
+    <section class="c-mesaqr" id="cMesaQr" hidden role="alert">
+      <strong>Leia o QR Code que está na sua mesa</strong>
+      <span>Para pedir, aponte a câmera do celular para o QR Code colado na sua mesa. Assim o pedido chega na mesa certa.</span>
+    </section>
     <section class="c-closed" id="cClosed" hidden aria-labelledby="cClosedTitle">
       <h2 id="cClosedTitle">A loja está fechada agora</h2>
       <p class="c-next" id="cNext"></p>
@@ -183,6 +187,7 @@
         <h2 id="mTitle">Conta da mesa</h2>
         <p class="muted small" id="mInfo"></p>
         <div id="mList" class="c-conta-list"></div>
+        <p class="c-conta-serv" id="mServ" hidden></p>
         <p class="c-conta-total"><span>Total</span><strong id="mTotal"></strong></p>
         <p class="muted small" id="mNota">Para pagar, chame o atendente ou vá ao caixa.</p>
         <button type="button" class="c-btn ghost full" id="mClose">Voltar ao cardápio</button>

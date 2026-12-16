@@ -189,3 +189,8 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-bitem.on { background: #F0FDF4; }
 .c-bitem.on b::after { content: ' ✓'; color: #15803D; }
 .c-mapa { font-size: 13px; color: #1D4ED8; font-weight: 600; text-decoration: underline; }
+.c-mesaqr { margin: 12px 16px 0; padding: 14px 16px; border-radius: 14px; background: #FEF3C7; border: 1.5px solid #F59E0B; color: #78350F; display: flex; flex-direction: column; gap: 4px; }
+.c-mesaqr strong { font-size: 16px; }
+.c-comanda { display: block; margin-bottom: 8px; padding: 12px; border-radius: 12px; background: #EEF2FF; color: #312E81; font-size: 18px; text-align: center; }
+.c-comanda b { font-size: 30px; display: block; }
+.c-conta-serv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0 0 6px; font-size: 14px; color: #475569; }

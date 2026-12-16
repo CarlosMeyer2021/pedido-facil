@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1E3A8A">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Painel de atendimento · Pedido Fácil</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/atend.css">
+</head>
+<body>
+  <header class="a-top">
+    <div class="a-brand"><span class="a-logo" id="aLogo" aria-hidden="true">PF</span><div><strong id="aNome">Painel de atendimento</strong><small>Painel de atendimento</small></div></div>
+    <div class="a-status"><span id="aConn" class="a-conn" role="status" aria-live="polite">Conectando…</span><span id="aRelogio" class="a-clock"></span></div>
+  </header>
+
+  <nav class="a-tabs" role="tablist" aria-label="Telas do atendimento">
+    <button type="button" role="tab" class="a-tab on" data-aba="mesas" aria-selected="true"><span id="tMesasT">Mesas</span> <span class="a-cnt" id="cMesas">0</span></button>
+    <button type="button" role="tab" class="a-tab" data-aba="delivery" aria-selected="false">Delivery <span class="a-cnt" id="cDelivery">0</span></button>
+    <button type="button" role="tab" class="a-tab" data-aba="conferencia" aria-selected="false">Conferência <span class="a-cnt alerta" id="cConf">0</span></button>
+    <button type="button" role="tab" class="a-tab" data-aba="cozinha" aria-selected="false">Cozinha <span class="a-cnt" id="cCozinha">0</span></button>
+  </nav>
+
+  <p class="a-msg" id="aMsg" hidden></p>
+
+  <main>
+    <section class="a-aba" id="abaMesas" aria-label="Mapa de mesas">
+      <div class="a-legenda" id="aLegenda"></div>
+      <div class="a-mapa" id="aMapa"></div>
+    </section>
+    <section class="a-aba" id="abaDelivery" hidden aria-label="Delivery"><div id="aDel"></div></section>
+    <section class="a-aba" id="abaConferencia" hidden aria-label="Conferência">
+      <p class="a-nota">Pedidos que a cozinha marcou como prontos. Confira cada item antes de entregar na mesa ou despachar.</p>
+      <div class="a-grid" id="aConf"></div>
+    </section>
+    <section class="a-aba" id="abaCozinha" hidden aria-label="Acompanhamento da cozinha">
+      <p class="a-nota">Só para acompanhar. Quem muda a situação é a cozinha.</p>
+      <div class="a-coz" id="aCoz"></div>
+    </section>
+  </main>
+
+  <!-- detalhe da mesa / comanda -->
+  <div class="a-modal" id="mMesa" hidden>
+    <div class="a-modal-box" role="dialog" aria-modal="true" aria-labelledby="mMesaT">
+      <header><h2 id="mMesaT"></h2><button type="button" class="a-x" id="mMesaX" aria-label="Fechar">×</button></header>
+      <div class="a-modal-body" id="mMesaBody"></div>
+    </div>
+  </div>
+
+  <div class="a-start" id="aStart">
+    <div class="a-start-box">
+      <h1>Painel de atendimento</h1>
+      <p>Toque para começar. Assim o painel toca um som quando chega delivery novo ou pedido pronto para conferir, e mantém a tela acesa.</p>
+      <button type="button" class="a-btn big" id="aGo">Começar</button>
+    </div>
+  </div>
+
+  <div class="a-toast" id="aToast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/config.js"></script>
+  <script>if (window.PF_CONFIG) window.PF_CONFIG.app = 'atendimento';</script>
+  <script src="/sb.js"></script>
+  <script src="/confirma.js"></script>
+  <script src="/atend.js"></script>
+</body>
+</html>

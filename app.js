@@ -180,7 +180,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['pedidos', 'mesas', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
+  const VIEWS = ['pedidos', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -198,8 +198,7 @@
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     if (view === 'formas') renderFormas();
     if (view === 'pedidos') { pedFiltros(); carregarPedidos(); }
-    if (view === 'mesas') { mesFiltro(); carregarMesas(); }
-    vigiarPedidos(view === 'pedidos' || view === 'mesas');
+    vigiarPedidos(view === 'pedidos');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.sidenav [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -1472,11 +1471,84 @@
       $(k === 'del' ? 'urlDel' : 'urlLoja').textContent = url || 'Link inválido';
       $(k === 'del' ? 'qrDel' : 'qrLoja').innerHTML = url ? QR.svg(url, { label: 'QR Code ' + (k === 'del' ? 'delivery' : 'da mesa') }) : '';
     });
+    // mesas com QR Code próprio: a folha de impressão substitui o QR único da mesa
+    const sv = db.stores.find((s) => s.id === lEditing) || {};
+    const porMesa = !!sv.atendOk && (sv.modo || 'mesa') === 'mesa' && Number(sv.qtdMesas) > 0;
+    $('qrMesasCard').hidden = !porMesa;
+    $('qrLojaCard').hidden = porMesa;
+    if (porMesa) $('qrMesasS').textContent = 'São ' + sv.qtdMesas + ' mesas. Imprima a folha e cole cada QR na sua mesa. O cliente não digita a mesa.';
+    const comanda = !!sv.atendOk && sv.modo === 'comanda';
+    $('qrLojaT').textContent = comanda ? 'Na loja (comanda)' : 'Na loja (mesa)';
+    $('qrLojaS').textContent = comanda ? 'Imprima e deixe no balcão. Cada cliente recebe o número da comanda no celular.' : 'Imprima e deixe fixo na mesa. O cliente digita o número da mesa.';
     const salvo = db.stores.find((s) => s.id === lEditing);
     $('qrNote').textContent = salvo && salvo.slug !== slug ? 'O link mudou: salve a loja para os QR Codes valerem.' :
       (!lForm.atendeLoja ? 'A loja não recebe pedidos na mesa: o QR da mesa mostra o aviso.' : '') + (!lForm.fazDelivery ? ' A loja não faz delivery: o QR de delivery mostra o aviso.' : '');
   }
   $('lSlug').addEventListener('input', () => { lForm.slug = $('lSlug').value; renderQr(); });
+
+  // ---------- atendimento: mesas, taxa de serviço, Painel de atendimento (script 012) ----------
+  $('lVirada').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+  const atUrl = (slug, chave) => new URL('a/' + slug + '?chave=' + chave, location.href).href;
+  function renderAtend() {
+    const modo = (document.querySelector('input[name=lModo]:checked') || {}).value || 'mesa';
+    $('lSalaoBox').hidden = !$('lAtLoja').checked;
+    $('lDelivPagBox').hidden = !$('lAtDel').checked;
+    $('lQtdBox').querySelector('label').hidden = modo === 'comanda';
+    $('lTaxaPctBox').hidden = !$('lTaxaServ').checked;
+    $('lAtBox').hidden = !lForm.atendOk;
+    const salvo = db.stores.find((x) => x.id === lEditing) || {};
+    $('lAtUrl').textContent = lForm.atendChave ? atUrl(salvo.slug || lForm.slug, lForm.atendChave) : '';
+  }
+  ['lAtLoja', 'lAtDel', 'lTaxaServ'].forEach((id) => $(id).addEventListener('change', renderAtend));
+  document.querySelectorAll('input[name=lModo]').forEach((r) => r.addEventListener('change', renderAtend));
+  $('lAtCopy').addEventListener('click', () => {
+    const url = $('lAtUrl').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link do atendimento copiado'), () => toast(url));
+  });
+  $('lAtOpen').addEventListener('click', () => {
+    const salvo = db.stores.find((x) => x.id === lEditing) || {};
+    if (salvo.atendChave !== lForm.atendChave) { toast('Salve a loja antes de abrir o painel', true); return; }
+    window.open($('lAtUrl').textContent, '_blank', 'noopener');
+  });
+  $('lAtNovo').addEventListener('click', async () => {
+    if (!(await confirma({ titulo: 'Gerar um novo link do Painel de atendimento?', texto: 'O link atual para de funcionar quando você salvar a loja. Os aparelhos do caixa e do balcão vão precisar abrir o link novo.', ok: 'Gerar novo link', perigo: true }))) return;
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    lForm.atendChave = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    renderAtend(); toast('Novo link gerado. Salve a loja para valer.');
+  });
+  // folha com o QR Code de cada mesa
+  $('lQrFolha').addEventListener('click', async () => {
+    const sv = db.stores.find((x) => x.id === lEditing) || {};
+    if (String(sv.qtdMesas) !== String($('lQtdMesas').value) || sv.slug !== lForm.slug) { toast('Salve a loja antes de imprimir os QR Codes', true); return; }
+    let lista;
+    try { lista = await SB.rpc('mesas_qr', { p_loja: sv.id }); } catch (e) { toast(e.message, true); return; }
+    const w = window.open('', '_blank');
+    if (!w) { toast('O navegador bloqueou a janela. Permita pop-ups para este site.', true); return; }
+    const base = cardapioUrl(sv.slug, 'loja');
+    const cards = lista.map((m) => {
+      const url = base + '&mesa=' + m.mesa + '&k=' + m.chave;
+      return `<div class="c"><div class="n">${esc(sv.fantasy || '')}</div>${QR.svg(url, { label: 'QR Code da mesa ' + m.mesa })}<div class="m">Mesa ${m.mesa}</div><div class="t">Aponte a câmera do celular para ver o cardápio e pedir</div></div>`;
+    }).join('');
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR Codes das mesas · ${esc(sv.fantasy || '')}</title>
+      <style>
+        @page { size: A4; margin: 10mm; }
+        body { margin: 0; font-family: Inter, Arial, sans-serif; color: #0F172A; }
+        .bar { padding: 12px; display: flex; gap: 12px; align-items: center; background: #EFF6FF; }
+        .bar button { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 10px; border: 0; background: #1D4ED8; color: #fff; cursor: pointer; }
+        .g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8mm; padding: 8mm; }
+        .c { border: 1.5px dashed #94A3B8; border-radius: 6mm; padding: 6mm; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+        .c svg { width: 55mm; height: 55mm; }
+        .n { font-weight: 700; font-size: 13pt; margin-bottom: 3mm; }
+        .m { font-weight: 900; font-size: 28pt; margin-top: 2mm; }
+        .t { font-size: 10pt; color: #475569; }
+        @media print { .bar { display: none; } .g { padding: 0; } }
+      </style></head><body><div class="bar"><button onclick="print()">Imprimir</button><span>${lista.length} mesas · recorte na linha tracejada e cole cada QR na sua mesa.</span></div><div class="g">${cards}</div></body></html>`);
+    w.document.close();
+  });
+  $('lQrTrocar').addEventListener('click', async () => {
+    if (!(await confirma({ titulo: 'Trocar os QR Codes de todas as mesas?', texto: 'Os QR Codes já impressos param de funcionar na hora. Você vai precisar imprimir e colar a folha nova em todas as mesas.', ok: 'Trocar QR Codes', perigo: true }))) return;
+    try { await SB.rpc('trocar_qr_mesas', { p_loja: lEditing }); toast('QR Codes trocados. Imprima a folha nova.'); } catch (e) { toast(e.message, true); }
+  });
   $('lLinkBox').addEventListener('click', (e) => {
     const c = e.target.closest('[data-copy]'), g = e.target.closest('[data-png]');
     const k = (c || g || {}).dataset;
@@ -1503,13 +1575,23 @@
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
     document.querySelectorAll('input[name=lMesaPag]').forEach((r) => { r.checked = r.value === (lForm.mesaPag || 'final'); r.disabled = !lForm.mesaPagOk; });
-    $('lMesaPagAviso').hidden = !!lForm.mesaPagOk;
+    const at = !!lForm.atendOk;
+    $('lAtendAviso').hidden = at;
+    document.querySelectorAll('#lSalaoBox input:not([name=lMesaPag]), #lDelivPagBox input').forEach((x) => { x.disabled = !at; });
+    document.querySelectorAll('input[name=lModo]').forEach((r) => { r.checked = r.value === (lForm.modo || 'mesa'); });
+    document.querySelectorAll('input[name=lDelivPag]').forEach((r) => { r.checked = r.value === (lForm.delivPag || 'pix_antes'); });
+    $('lQtdMesas').value = lForm.qtdMesas ?? 0;
+    $('lAlerta').value = lForm.alertaMin ?? 30;
+    $('lTaxaServ').checked = !!lForm.taxaServ;
+    $('lTaxaPct').value = String(lForm.taxaPct ?? 10).replace('.', ',');
+    $('lVirada').value = String(lForm.virada ?? 5);
+    $('lVirada').disabled = !at;
     $('lRecWa').checked = lForm.recebeWa !== false;
     $('lRecKds').checked = !!lForm.recebeKds;
     setLLogo(lForm.logo);
     $('lojaFormTitle').textContent = 'Loja ' + lForm.code + (lForm.situacao && lForm.situacao !== 'ativa' ? ' · ' + (ST_LOJA[lForm.situacao] || lForm.situacao) : '');
     $('lErr').textContent = '';
-    renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja();
+    renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja(); renderAtend();
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
@@ -1553,6 +1635,10 @@
     lForm.fazDelivery = $('lAtDel').checked;
     lForm.closedNow = $('lClosed').checked;
     const mp = document.querySelector('input[name=lMesaPag]:checked'); if (mp) lForm.mesaPag = mp.value;
+    const md = document.querySelector('input[name=lModo]:checked'); if (md) lForm.modo = md.value;
+    const dp = document.querySelector('input[name=lDelivPag]:checked'); if (dp) lForm.delivPag = dp.value;
+    lForm.qtdMesas = $('lQtdMesas').value; lForm.alertaMin = $('lAlerta').value;
+    lForm.taxaServ = $('lTaxaServ').checked; lForm.taxaPct = $('lTaxaPct').value; lForm.virada = $('lVirada').value;
     lForm.recebeWa = $('lRecWa').checked;
     lForm.recebeKds = $('lRecKds').checked;
     const v = lForm;
@@ -1566,6 +1652,8 @@
     if (digits(v.phone).length < 10) return err('Informe o WhatsApp que recebe os pedidos.', $('lPhone'));
     if (!/^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(v.slug)) return err('O link precisa ter de 3 a 60 letras minúsculas, números ou hífen, sem hífen no começo ou no fim.', $('lSlug'));
     if (db.stores.some((s) => s.slug === v.slug && s.id !== lEditing)) return err('Outra loja sua já usa esse link.', $('lSlug'));
+    if (v.atendOk && v.atendeLoja && v.modo !== 'comanda' && !(parseInt(v.qtdMesas, 10) > 0)) return err('Informe a quantidade de mesas da loja (ou escolha Comanda).', $('lQtdMesas'));
+    if (v.atendOk && v.taxaServ) { const pc = parseFloat(String(v.taxaPct).replace(',', '.')); if (!(pc > 0 && pc <= 30)) return err('Taxa de serviço: informe um percentual entre 0,1 e 30.', $('lTaxaPct')); }
     if (!v.recebeWa && !v.recebeKds) return err('Escolha como a loja recebe os pedidos: WhatsApp, painel da cozinha ou os dois.', $('lRecWa'));
     if (!v.table) return err('Escolha a tabela de preço da loja. Sem tabela, o cardápio não abre.', $('lTable'));
     const hBad = v.hours.find((h) => !h.abre || !h.fecha);
@@ -1657,54 +1745,78 @@
       return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
         <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}</strong>
         <span>${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
-      </button>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? `<button type="button" class="btn-primary small" data-pagar="${p.id}">Confirmar pagamento</button>` : ''}</li>`;
+      </button></li>`;
     }).join('');
   }
+  // detalhe do pedido com aparência de cupom (o portal é só consulta; a baixa é no Painel de atendimento)
   async function abrirPedido(id) {
     pedAberto = id;
     const [p] = await SB.from('pedidos').select('*').eq('id', id);
     if (!p) return;
-    const sel = Object.keys(SIT_PED).map((k) => `<option value="${k}" ${p.situacao === k ? 'selected' : ''}>${SIT_PED[k]}</option>`).join('');
+    const itens = await SB.from('pedido_itens').select('id,item_pai_id,nome,quantidade,preco_unitario,total,sem,escolhas,itens_sugestao,observacao,ordem').eq('pedido_id', id).order('ordem');
+    const st = db.stores.find((s) => s.id === p.loja_id) || {};
+    let ehComanda = false;
+    if (p.mesa_conta_id) { try { const [mc] = await SB.from('mesa_contas').select('tipo').eq('id', p.mesa_conta_id); ehComanda = !!mc && mc.tipo === 'comanda'; } catch (e) { /* antes do 012 */ } }
     const tel = digits(p.cliente_telefone || '');
-    $('pedDetTitle').textContent = 'Pedido nº ' + p.numero + ' · ' + (p.canal === 'loja' ? 'Mesa ' + p.mesa : 'Delivery');
-    const aguarda = p.aguarda_pagamento && p.situacao !== 'cancelado';
+    const dt = new Date(p.criado_em);
+    const quando = dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const linha = (a, b, cls) => `<div class="cp-l ${cls || ''}"><span>${a}</span><span>${b}</span></div>`;
+    const pais = itens.filter((i) => !i.item_pai_id);
+    const corpo = pais.map((i) => {
+      let h = linha(esc(i.quantidade + 'x ' + i.nome), money(Number(i.total)), 'cp-item');
+      if (i.sem && i.sem.length) h += `<div class="cp-sub cp-sem">SEM ${esc(i.sem.join(', '))}</div>`;
+      (i.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => {
+        h += `<div class="cp-sub">› ${esc(o.nome)}${o.sem && o.sem.length ? ' (sem ' + esc(o.sem.join(', ')) + ')' : ''}</div>`;
+      }));
+      itens.filter((x) => x.item_pai_id === i.id).forEach((s) => {
+        h += `<div class="cp-sub">+ ${esc(s.nome)}${s.itens_sugestao && s.itens_sugestao.length ? ' (' + esc(s.itens_sugestao.join(' + ')) + ')' : ''}</div>`;
+      });
+      if (i.observacao) h += `<div class="cp-sub">Obs.: ${esc(i.observacao)}</div>`;
+      return h;
+    }).join('');
+    const sit = SIT_PED[p.situacao] + (p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' · aguardando pagamento' : '');
+    $('pedDetTitle').textContent = 'Pedido nº ' + p.numero;
     $('pedDet').innerHTML = `
-      ${aguarda ? `<div class="pag-aviso" role="status"><span><strong>Aguardando pagamento</strong>${p.forma_pagamento_tipo === 'pix' ? 'Confira se o Pix de ' + money(Number(p.total)) + ' caiu na conta da loja.' : 'Receba ' + money(Number(p.total)) + ' do cliente.'} Depois de confirmar, o pedido vai para a cozinha.</span><button type="button" class="btn-primary" data-pagar="${p.id}">Confirmar pagamento</button></div>` : ''}
-      ${p.pago_em ? `<p class="pag-ok">Pago${p.forma_pagamento_nome ? ' (' + esc(p.forma_pagamento_nome) + ')' : ''} · confirmado às ${new Date(p.pago_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>` : ''}
-      ${p.mesa_conta_id && !p.pago_em ? '<p class="pag-ok conta">Na conta aberta da mesa ' + esc(p.mesa) + '. O pagamento é registrado ao fechar a conta em "Mesas".</p>' : ''}
-      <div class="ped-actions">
-        <label>Situação <select id="pedSitSel">${sel}</select></label>
-        ${tel.length >= 10 ? `<a class="btn-ghost" href="https://wa.me/55${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>` : ''}
+      <div class="cupom ${p.situacao === 'cancelado' ? 'cancelado' : ''}">
+        <div class="cp-c"><b>${esc(st.fantasy || '')}</b></div>
+        ${st.street ? `<div class="cp-c cp-p">${esc([st.street + (st.num ? ', ' + st.num : ''), st.hood, st.city].filter(Boolean).join(' · '))}</div>` : ''}
+        <div class="cp-hr"></div>
+        <div class="cp-c"><b>PEDIDO Nº ${p.numero}</b></div>
+        <div class="cp-c cp-grande">${p.canal === 'loja' ? (ehComanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : 'DELIVERY'}</div>
+        <div class="cp-c cp-p">${quando} · ${esc(sit)}</div>
+        <div class="cp-hr"></div>
+        ${corpo}
+        <div class="cp-hr"></div>
+        ${linha('Subtotal', money(Number(p.subtotal)))}
+        ${Number(p.taxa_entrega) ? linha('Taxa de entrega', money(Number(p.taxa_entrega))) : ''}
+        ${Number(p.taxa_servico || 0) ? linha('Taxa de serviço', money(Number(p.taxa_servico))) : ''}
+        ${linha('<b>TOTAL</b>', '<b>' + money(Number(p.total)) + '</b>', 'cp-total')}
+        ${linha('Pagamento', esc(p.forma_pagamento_nome || ''))}
+        ${p.troco ? linha('Troco para ' + money(Number(p.pago_com)), money(Number(p.troco))) : ''}
+        ${p.pago_em ? `<div class="cp-p">Pago · confirmado em ${new Date(p.pago_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
+        <div class="cp-hr"></div>
+        <div><b>Cliente:</b> ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}</div>
+        ${p.canal === 'delivery' ? `<div><b>Entrega:</b> ${esc([p.rua + ', ' + p.numero_endereco, p.complemento, p.bairro, p.cidade_uf].filter(Boolean).join(' · '))}${p.cep ? ' · CEP ' + esc(p.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : ''}</div>` : ''}
+        ${p.referencia ? `<div><b>Referência:</b> ${esc(p.referencia)}</div>` : ''}
+        ${p.distancia_km != null ? `<div><b>Distância:</b> ${String(Number(p.distancia_km).toFixed(1)).replace('.', ',')} km (linha reta)</div>` : ''}
+        ${p.observacoes ? `<div><b>Obs. do pedido:</b> ${esc(p.observacoes)}</div>` : ''}
       </div>
-      ${p.canal === 'delivery' && p.latitude != null ? (() => {
-        const st = db.stores.find((s) => s.id === p.loja_id) || {};
-        const temLoja = st.lat !== '' && st.lat != null && st.lng !== '' && st.lng != null;
-        return `<p class="ped-geo">${p.distancia_km != null ? 'Distância até a loja: <b>' + String(Number(p.distancia_km).toFixed(1)).replace('.', ',') + ' km</b> (linha reta) · ' : ''}<a href="https://www.google.com/maps?q=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Ver no mapa onde o cliente foi localizado</a>${temLoja ? ` · <a href="https://www.google.com/maps/dir/?api=1&origin=${dec(String(st.lat))},${dec(String(st.lng))}&destination=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Ver trajeto</a>` : ''}</p>`;
-      })() : ''}
-      <div class="ped-text">${esc(p.texto_whatsapp || '')}</div>`;
+      <div class="ped-actions cp-acoes">
+        <button type="button" class="btn-ghost" id="pedPrint">Imprimir</button>
+        ${tel.length >= 10 ? `<a class="btn-ghost" href="https://wa.me/55${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>` : ''}
+        ${p.canal === 'delivery' && p.latitude != null ? `<a class="btn-ghost" href="https://www.google.com/maps?q=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Ver no mapa</a>` : ''}
+      </div>
+      <p class="muted small-note">O portal é só para consulta. Para mudar a situação ou dar baixa, use o Painel de atendimento.</p>`;
     mode('pedidos', 'form');
   }
   $('pedList').addEventListener('click', (e) => { const b = e.target.closest('[data-pid]'); if (b) abrirPedido(b.dataset.pid).catch((ex) => toast(ex.message, true)); });
-  // confirmar pagamento: o pedido sai de "aguardando" e vai para a cozinha (painel)
-  async function confirmarPagamento(id, btn) {
-    const p = pedidos.find((x) => x.id === id);
-    if (!(await confirma({ titulo: 'Confirmar o pagamento do pedido nº ' + (p ? p.numero : '') + '?', texto: (p ? 'Valor: ' + money(Number(p.total)) + '. ' : '') + 'Depois de confirmar, o pedido vai para a cozinha.', ok: 'Confirmar pagamento' }))) return;
-    if (btn) btn.disabled = true;
-    try {
-      await SB.rpc('confirmar_pagamento', { p_pedido: id });
-      if (p) { p.aguarda_pagamento = false; p.pago_em = new Date().toISOString(); }
-      toast('Pagamento confirmado. Pedido enviado para a cozinha.');
-      if ($('view-pedidos').dataset.mode === 'form') await abrirPedido(id); else renderPedidos();
-    } catch (ex) { toast(ex.message, true); if (btn) btn.disabled = false; }
-  }
-  $('view-pedidos').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar]'); if (b) confirmarPagamento(b.dataset.pagar, b); });
-  $('pedDet').addEventListener('change', async (e) => {
-    if (e.target.id !== 'pedSitSel') return;
-    try {
-      await SB.from('pedidos').update({ situacao: e.target.value }).eq('id', pedAberto);
-      const p = pedidos.find((x) => x.id === pedAberto); if (p) p.situacao = e.target.value;
-      toast('Situação: ' + SIT_PED[e.target.value]);
-    } catch (ex) { toast(ex.message, true); }
+  $('pedDet').addEventListener('click', (e) => {
+    if (e.target.id !== 'pedPrint') return;
+    const w = window.open('', '_blank');
+    if (!w) { toast('O navegador bloqueou a janela. Permita pop-ups para este site.', true); return; }
+    const css = [...document.styleSheets].map((ss) => { try { return [...ss.cssRules].filter((r) => /\.cp-|\.cupom/.test(r.cssText)).map((r) => r.cssText).join('\n'); } catch (x) { return ''; } }).join('\n');
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc($('pedDetTitle').textContent)}</title><style>body{margin:0;padding:8px;font-family:Inter,Arial,sans-serif}@page{margin:4mm}${css}.cupom{box-shadow:none;margin:0}</style></head><body>${document.querySelector('#pedDet .cupom').outerHTML}<script>print()<\/script></body></html>`);
+    w.document.close();
   });
   ['pedLoja', 'pedDia'].forEach((id) => $(id).addEventListener('change', () => carregarPedidos()));
   $('pedSit').addEventListener('change', renderPedidos);
@@ -1714,65 +1826,10 @@
     if (on) pedTimer = setInterval(() => {
       if (document.hidden) return;
       if (!$('view-pedidos').hidden && $('view-pedidos').dataset.mode === 'list') carregarPedidos(true);
-      if (!$('view-mesas').hidden) carregarMesas(true);
     }, 30000);
   }
 
-  // ================= MESAS (conta aberta) =================
   const tem010 = () => db.stores.some((s) => s.mesaPagOk);
-  let mesas = [];
-  function mesFiltro() {
-    const v = $('mesLoja').value;
-    $('mesLoja').innerHTML = '<option value="">Todas as lojas</option>' + db.stores.map((s) => `<option value="${s.id}">${esc(s.code + ' · ' + s.fantasy)}</option>`).join('');
-    $('mesLoja').value = v;
-  }
-  async function carregarMesas(silencioso) {
-    if (!tem010()) { $('mesList').innerHTML = '<p class="empty">Para usar a conta aberta da mesa, falta rodar no banco o script 010. Fale com o Pedido Fácil.</p>'; return; }
-    try {
-      let q = SB.from('mesa_contas').select('*').is('fechada_em', 'null').order('aberta_em');
-      if ($('mesLoja').value) q = q.eq('loja_id', $('mesLoja').value);
-      const contas = await q;
-      const peds = contas.length ? await SB.from('pedidos').select('id,numero,mesa_conta_id,situacao,total,cliente_nome,criado_em').in('mesa_conta_id', contas.map((c) => c.id)).order('criado_em') : [];
-      mesas = contas.map((c) => ({ ...c, pedidos: peds.filter((p) => p.mesa_conta_id === c.id) }));
-    } catch (e) { if (!silencioso) toast(e.message, true); return; }
-    renderMesas();
-  }
-  function renderMesas() {
-    if (!mesas.length) { $('mesList').innerHTML = '<p class="empty">Nenhuma mesa com conta aberta agora.</p>'; return; }
-    const loja = (id) => db.stores.find((s) => s.id === id) || { formas: {} };
-    $('mesList').innerHTML = mesas.map((c) => {
-      const ok = c.pedidos.filter((p) => p.situacao !== 'cancelado');
-      const tot = ok.reduce((a, p) => a + Number(p.total), 0);
-      const min = Math.max(0, Math.round((Date.now() - new Date(c.aberta_em).getTime()) / 60000));
-      const st = loja(c.loja_id);
-      const formas = db.formas.filter((f) => f.active !== false && st.formas[f.id] && st.formas[f.id].loja);
-      return `<article class="mesa-card" aria-label="Mesa ${esc(c.mesa)}">
-        <header><strong>Mesa ${esc(c.mesa)}</strong><span class="muted">aberta há ${min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + pad(min % 60) + ' min'}${db.stores.length > 1 ? ' · Loja ' + esc(st.code || '') : ''}</span></header>
-        <ul>${c.pedidos.map((p) => `<li class="${p.situacao === 'cancelado' ? 'cancelado' : ''}"><span>Nº ${p.numero} · ${esc(p.cliente_nome)} · ${SIT_PED[p.situacao]}</span><b>${money(Number(p.total))}</b></li>`).join('')}</ul>
-        <p class="mesa-tot"><span>Total da conta</span><strong>${money(tot)}</strong></p>
-        <div class="mesa-fechar">
-          <label>Pago com <select data-mforma="${c.id}">${formas.length ? '<option value="">Escolha…</option>' + formas.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('') : '<option value="">Nenhuma forma aceita na loja</option>'}</select></label>
-          <button type="button" class="btn-primary" data-mfechar="${c.id}">Fechar conta</button>
-        </div>
-      </article>`;
-    }).join('');
-  }
-  $('mesList').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-mfechar]'); if (!b) return;
-    const c = mesas.find((x) => x.id === b.dataset.mfechar);
-    const sel = $('mesList').querySelector(`[data-mforma="${c.id}"]`);
-    if (!sel.value) { toast('Escolha como a mesa pagou', true); sel.focus(); return; }
-    const tot = c.pedidos.filter((p) => p.situacao !== 'cancelado').reduce((a, p) => a + Number(p.total), 0);
-    if (!(await confirma({ titulo: 'Fechar a conta da mesa ' + c.mesa + '?', texto: 'Total ' + money(tot) + ', pago com ' + sel.options[sel.selectedIndex].text + '. O próximo pedido dessa mesa abre uma conta nova.', ok: 'Fechar conta' }))) return;
-    b.disabled = true;
-    try {
-      const r = await SB.rpc('fechar_conta_mesa', { p_conta: c.id, p_forma: sel.value });
-      toast('Conta da mesa ' + c.mesa + ' fechada: ' + money(Number(r.total)));
-      await carregarMesas();
-    } catch (ex) { toast(ex.message, true); b.disabled = false; }
-  });
-  $('mesLoja').addEventListener('change', () => carregarMesas());
-  $('mesReload').addEventListener('click', () => carregarMesas().then(() => toast('Mesas atualizadas')));
 
   // ---------- início ----------
   // ================= PLANILHA (exportar / importar produtos) =================
