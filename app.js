@@ -1939,7 +1939,22 @@
   let liberado = false;
   $('lojaForm').addEventListener('change', async (e) => {
     const el = e.target, k = chaveCampo(el);
-    if (!CONFIRMAR[k] || liberado) return;
+    if (liberado) return;
+    // caixinhas de listas: formas de pagamento aceitas e bairros atendidos
+    const d = el.dataset || {};
+    if (el.type === 'checkbox' && (d.fl !== undefined || d.fd !== undefined || d.bat !== undefined)) {
+      e.stopImmediatePropagation();
+      const novo = el.checked; el.checked = !novo;
+      let titulo;
+      if (d.bat !== undefined) { const b = lForm.bairros[+d.bat]; titulo = (novo ? 'Voltar a entregar no bairro ' : 'Parar de entregar no bairro ') + (b ? b.bairro : '') + '?'; }
+      else { const f = db.formas.find((x) => x.id === (d.fl || d.fd)); titulo = (novo ? 'Aceitar ' : 'Parar de aceitar ') + (f ? f.name : 'essa forma de pagamento') + (d.fl !== undefined ? ' na loja?' : ' no delivery?'); }
+      if (!(await confirma({ titulo, texto: 'A mudança só vale depois de salvar a loja.', ok: 'Sim, trocar', voltar: 'Não, manter' }))) return;
+      el.checked = novo;
+      liberado = true;
+      try { el.dispatchEvent(new Event('change', { bubbles: true })); } finally { liberado = false; }
+      return;
+    }
+    if (!CONFIRMAR[k]) return;
     e.stopImmediatePropagation();
     const novo = valorCampo(el);
     if (novo === estado[k]) return;
