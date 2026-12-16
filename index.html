@@ -725,7 +725,8 @@
             <p class="end-msg" id="lEndMsg" role="status" aria-live="polite"></p>
             <ul class="end-res" id="lEndRes" hidden></ul>
             <div class="mapa-loja" id="lMapaLoja" role="application" aria-label="Mapa com a localização da loja"></div>
-            <div class="fields">
+            <!-- latitude e longitude ficam escondidas: só aparecem se o mapa não carregar -->
+            <div class="fields" id="lLatLngBox" hidden>
               <label class="short">Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
               <label class="short">Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
             </div>
@@ -736,7 +737,7 @@
           </div>
 
           <div id="lFaixasBox" class="sub-box">
-            <h4 id="lFaixasT">Faixas de distância</h4>
+            <h4 id="lFaixasT">Preço por distância</h4>
             <p class="muted" id="lFaixasHelp"></p>
             <ul class="ings" id="lFaixas"></ul>
             <div class="add-ing">
@@ -760,9 +761,10 @@
                 <label id="locOutroBox" hidden>Km <input id="locOutro" inputmode="decimal" placeholder="ex.: 4" autocomplete="off"></label>
                 <button type="button" class="btn-dark" id="locBuscar">Buscar bairros</button>
               </div>
-              <p class="muted small-note" id="locMsg">Busca os bairros em volta do ponto da loja (dados do OpenStreetMap). A taxa sugerida vem das faixas de distância. Confira e ajuste antes de cadastrar.</p>
+              <div id="locFaixasSlot"></div>
+              <p class="muted small-note" id="locMsg">Defina acima o preço por distância (ex.: até 3 km R$ 10,00; até 5 km R$ 20,00). Ao buscar, cada bairro já vem marcado com a taxa da sua faixa: é só salvar a loja.</p>
               <div id="locRes" hidden>
-                <div class="loc-acoes"><label class="mini-toggle"><input type="checkbox" id="locTodos"> marcar todos</label><button type="button" class="btn-dark" id="locCadastrar">Cadastrar selecionados</button></div>
+                <div class="loc-acoes"><label class="mini-toggle"><input type="checkbox" id="locTodos"> marcar todos</label><button type="button" class="btn-ghost" id="locCadastrar">Adicionar à lista agora</button></div>
                 <ul class="loc-list" id="locList"></ul>
                 <p class="muted small-note">Dados © colaboradores do OpenStreetMap. Pode faltar bairro ou o nome pode ser diferente do dos Correios: cadastre à mão o que faltar.</p>
               </div>

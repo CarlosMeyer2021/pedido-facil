@@ -1406,10 +1406,14 @@
     const comMapa = por === 'bairro' || por === 'distancia';
     $('lLocalBox').hidden = !comMapa;
     $('lFaixasBox').hidden = !comMapa;
-    $('lFaixasT').textContent = por === 'distancia' ? 'Faixas de distância (cobradas)' : 'Faixas para sugerir a taxa';
+    $('lFaixasBox').classList.toggle('dentro', por === 'bairro');
+    $('lFaixasT').textContent = por === 'distancia' ? 'Faixas de distância (cobradas)' : 'Preço por distância';
     $('lFaixasHelp').textContent = por === 'distancia'
       ? 'A taxa cobrada é a da primeira faixa que cobre a distância. Passou da maior faixa, a loja não entrega.'
-      : 'Só servem para sugerir a taxa quando você localiza bairros próximos. Quem cobra é a taxa de cada bairro.';
+      : 'Os bairros encontrados recebem a taxa da faixa da distância deles. Depois você pode mudar a taxa de um bairro na lista.';
+    // por bairro, o preço por distância fica dentro de "Localizar bairros próximos"
+    if (por === 'bairro') $('locFaixasSlot').appendChild($('lFaixasBox'));
+    else $('lLocalBox').after($('lFaixasBox'));
     $('lBairrosBox').hidden = por !== 'bairro';
     $('lCombinar').checked = !!lForm.combinar; $('lCombinar').disabled = !ok013;
     renderBairros(); renderFaixas();
@@ -1445,7 +1449,7 @@
     if (!bairro) { toast('Digite o nome do bairro', true); $('lbNome').focus(); return; }
     const cid = $('lbCidade').value.trim() || lForm.city || '';
     if (lForm.bairros.some((b) => chaveB(b.bairro) === chaveB(bairro) && normB(b.cidade) === normB(cid))) { toast('Esse bairro já está na lista', true); return; }
-    lForm.bairros.push({ bairro, cidade: cid, taxa: $('lbTaxa').value || '0,00', ativo: true, nomes: [] });
+    lForm.bairros.push({ id: SB.uuid(), bairro, cidade: cid, taxa: $('lbTaxa').value || '0,00', ativo: true, nomes: [] });
     lForm.bairros.sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'));
     $('lbNome').value = ''; $('lbTaxa').value = '';
     renderBairros(); $('lbNome').focus();
@@ -1499,8 +1503,8 @@
   }
   async function mapaLoja() {
     let L;
-    try { L = await leaflet(); } catch (e) { $('lMapaLoja').hidden = true; return; }
-    $('lMapaLoja').hidden = false;
+    try { L = await leaflet(); } catch (e) { $('lMapaLoja').hidden = true; $('lLatLngBox').hidden = false; return; }
+    $('lMapaLoja').hidden = false; $('lLatLngBox').hidden = true;
     const p = pontoLoja(), centro = p || [-23.5505, -46.6333], zoom = p ? 16 : 11;
     if (!mapa) {
       mapa = L.map('lMapaLoja', { scrollWheelZoom: false }).setView(centro, zoom);
@@ -1554,10 +1558,11 @@
       const atual = porNome.get(k);
       if (!atual || d < atual.dist) porNome.set(k, { nome, dist: d, centro: c, parcial: el.type !== 'node' && d > km, cidade: (el.tags['addr:city'] || el.tags['is_in:city'] || '') });
     });
-    achados = [...porNome.entries()].map(([k, v]) => ({ ...v, k, ja: cad.has(k), taxa: taxaSugerida(v.dist), cidade: v.cidade || lForm.city || '' }))
+    achados = [...porNome.entries()].map(([k, v]) => { const t = taxaSugerida(v.dist); return { ...v, k, ja: cad.has(k), taxa: t, sel: !cad.has(k) && !!t, cidade: v.cidade || lForm.city || '' }; })
       .sort((a, b) => a.dist - b.dist);
     if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
-    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). Marque os que a loja atende, confira as taxas e clique em "Cadastrar selecionados".';
+    const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (marc ? marc + ' já marcado(s) com a taxa da faixa: é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
     $('locRes').hidden = false; $('locTodos').checked = false;
     renderAchados();
     // mostra no mapa
@@ -1577,18 +1582,21 @@
     </li>`).join('');
   }
   $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) achados[+i].sel = e.target.checked; });
-  $('locList').addEventListener('input', (e) => { const i = e.target.dataset.loctx; if (i !== undefined) { e.target.value = maskPrice(e.target.value); achados[+i].taxa = e.target.value; } });
+  $('locList').addEventListener('input', (e) => { const i = e.target.dataset.loctx; if (i !== undefined) { e.target.value = maskPrice(e.target.value); achados[+i].taxa = e.target.value; if (e.target.value && !achados[+i].sel) { achados[+i].sel = true; const c = $('locList').querySelector(`[data-loc="${i}"]`); if (c) c.checked = true; } } });
   $('locTodos').addEventListener('change', () => { achados.forEach((a) => { if (!a.ja) a.sel = $('locTodos').checked; }); renderAchados(); });
-  $('locCadastrar').addEventListener('click', () => {
+  // bairros marcados na busca entram na lista (pelo botão ou ao salvar a loja)
+  function incluirAchados(silencioso) {
     const sel = achados.filter((a) => a.sel && !a.ja);
-    if (!sel.length) { toast('Marque os bairros que a loja atende', true); return; }
+    if (!sel.length) { if (!silencioso) toast('Marque os bairros que a loja atende', true); return true; }
     const semTaxa = sel.filter((a) => !a.taxa);
-    if (semTaxa.length) { toast('Informe a taxa de: ' + semTaxa.map((a) => a.nome).join(', '), true); return; }
-    sel.forEach((a) => { lForm.bairros.push({ bairro: a.nome, cidade: a.cidade, taxa: a.taxa, ativo: true, dist: Math.round(a.dist * 100) / 100, nomes: [] }); a.ja = true; a.sel = false; });
+    if (semTaxa.length) { toast('Informe a taxa de: ' + semTaxa.map((a) => a.nome).join(', '), true); return false; }
+    sel.forEach((a) => { lForm.bairros.push({ id: SB.uuid(), bairro: a.nome, cidade: a.cidade, taxa: a.taxa, ativo: true, dist: Math.round(a.dist * 100) / 100, nomes: [] }); a.ja = true; a.sel = false; });
     lForm.bairros.sort((x, y) => x.bairro.localeCompare(y.bairro, 'pt-BR'));
     renderAchados(); renderBairros();
-    toast(sel.length + ' bairro(s) adicionado(s). Salve a loja para valer.');
-  });
+    if (!silencioso) toast(sel.length + ' bairro(s) adicionado(s) à lista. Salve a loja para valer.');
+    return true;
+  }
+  $('locCadastrar').addEventListener('click', () => incluirAchados(false));
 
   // ---------- bairros procurados e não atendidos ----------
   let naoAt = [];
@@ -1633,7 +1641,7 @@
       const i = +at.dataset.natender, n = naoAt[i];
       const tx = $('lNaoAt').querySelector(`[data-ntx="${i}"]`).value;
       if (!tx) { toast('Informe a taxa para esse bairro', true); return; }
-      if (!lForm.bairros.some((b) => chaveB(b.bairro) === chaveB(n.bairro))) lForm.bairros.push({ bairro: n.bairro, cidade: n.cidade_uf || lForm.city || '', taxa: tx, ativo: true, nomes: [] });
+      if (!lForm.bairros.some((b) => chaveB(b.bairro) === chaveB(n.bairro))) lForm.bairros.push({ id: SB.uuid(), bairro: n.bairro, cidade: n.cidade_uf || lForm.city || '', taxa: tx, ativo: true, nomes: [] });
       lForm.bairros.sort((x, y) => x.bairro.localeCompare(y.bairro, 'pt-BR'));
       await resolverNaoAt(i); renderBairros();
       toast(n.bairro + ' adicionado. Salve a loja para valer.');
@@ -1864,6 +1872,7 @@
     $('lErr').textContent = '';
     renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja(); renderAtend();
     carregarNaoAt();
+    achados = []; $('locRes').hidden = true;
     $('lEndBusca').value = enderecoLoja(); $('lEndMsg').textContent = ''; $('lEndRes').hidden = true;
   }
   $('lojaList').addEventListener('click', (e) => {
@@ -1899,6 +1908,7 @@
   });
   $('lojaForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if ($('lEntregaPor').value === 'bairro' && !incluirAchados(true)) return;   // bairros marcados na busca entram ao salvar
     Object.keys(LF).forEach((id) => { lForm[LF[id]] = $(id).value.trim(); });
     lForm.table = $('lTable').value || null;
     lForm.logo = lLogo;
