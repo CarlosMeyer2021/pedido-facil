@@ -844,7 +844,7 @@
     // conta fechada (ou de outro dia): esquece, o próximo pedido abre uma nova
     if (!conta || !conta.aberta) { store.del ? store.del(CONTA_KEY) : store.set(CONTA_KEY, null); $('cContaBtn').hidden = true; if (!$('mSheet').hidden && conta) desenharConta(); return; }
     $('cContaBtn').hidden = false;
-    $('cContaBtn').childNodes[0].nodeValue = conta.tipo === 'comanda' ? 'Minha comanda' : 'Minha conta';
+    $('cContaTxt').textContent = conta.tipo === 'comanda' ? 'Minha comanda' : 'Minha conta';
     $('cContaTot').textContent = money(Number(conta.total));
     if (!$('mSheet').hidden) desenharConta();
   }
