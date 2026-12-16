@@ -1542,7 +1542,7 @@
     const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
-    const q = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};way["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};);out center tags;`;
+    const q = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};way["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};relation["boundary"="administrative"]["admin_level"="8"]${at};);out center tags;`;
     const taxaRaio = $('locTaxa').value.trim();
     const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
     $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja… pode levar alguns segundos.';
@@ -1565,8 +1565,13 @@
     bt.disabled = false; bt.textContent = 'Buscar bairros';
     if (!j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
     const cad = new Set(lForm.bairros.map((b) => chaveB(b.bairro)));
+    // municípios que o raio alcança (admin_level 8): servem para apontar bairro de outra cidade
+    const cidadeLoja = chaveB(String(lForm.city || '').split('/')[0]);
+    const outrasCidades = (j.elements || []).filter((el) => el.tags && el.tags.admin_level === '8' && el.tags.name)
+      .map((el) => el.tags.name).filter((n) => chaveB(n) !== cidadeLoja);
     const porNome = new Map();
     (j.elements || []).forEach((el) => {
+      if (el.tags && el.tags.admin_level === '8') return;   // a cidade inteira não é bairro
       const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
       const c = el.type === 'node' ? [el.lat, el.lon] : el.center ? [el.center.lat, el.center.lon] : null; if (!c) return;
       const d = distKm(p, c);
@@ -1574,12 +1579,19 @@
       const atual = porNome.get(k);
       if (!atual || d < atual.dist) porNome.set(k, { nome, dist: d, centro: c, parcial: el.type !== 'node' && d > km, cidade: (el.tags['addr:city'] || el.tags['is_in:city'] || '') });
     });
-    achados = [...porNome.entries()].map(([k, v]) => { const t = taxaRaio || taxaSugerida(v.dist); return { ...v, k, ja: cad.has(k), taxa: t, sel: !cad.has(k) && !!t, cidade: v.cidade || lForm.city || '' }; })
-      .sort((a, b) => a.dist - b.dist);
+    // só entra bairro cujo centro fica dentro do raio (com folga de 300 m); bairro grande que só encosta no raio fica de fora
+    const FOLGA = 0.3;
+    const longe = [...porNome.values()].filter((v) => v.dist > km + FOLGA).length;
+    achados = [...porNome.entries()].filter(([, v]) => v.dist <= km + FOLGA).map(([k, v]) => {
+      const outra = outrasCidades.find((c) => chaveB(v.nome).includes(chaveB(c)) || (v.cidade && chaveB(v.cidade) === chaveB(c)));
+      const t = taxaRaio || taxaSugerida(v.dist);
+      return { ...v, k, ja: cad.has(k), outra: outra || '', taxa: t, sel: !cad.has(k) && !!t, parcial: false, alem: v.dist > km,
+        cidade: outra ? outra + (String(lForm.city || '').includes('/') ? '/' + String(lForm.city).split('/').pop().trim() : '') : v.cidade || lForm.city || '' };
+    }).sort((a, b) => a.dist - b.dist);
     if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
     const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
-    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
-    $('locRes').hidden = false; $('locTodos').checked = false;
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
+    $('locRes').hidden = false;
     renderAchados();
     // mostra no mapa
     try {
@@ -1591,13 +1603,15 @@
     } catch (e) { /* sem mapa */ }
   });
   function renderAchados() {
+    const livres = achados.filter((a) => !a.ja);
+    $('locTodos').checked = livres.length > 0 && livres.every((a) => a.sel);
     $('locList').innerHTML = achados.map((a, i) => `<li class="${a.ja ? 'ja' : ''}">
       <label class="loc-chk"><input type="checkbox" data-loc="${i}" ${a.sel ? 'checked' : ''} ${a.ja ? 'disabled' : ''} aria-label="Atender ${esc(a.nome)}"></label>
-      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${esc(a.cidade)} · ~${kmTxt(a.dist)}${a.parcial ? ' · parte dentro do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
+      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${a.outra ? '<b class="loc-outra">' + esc(a.cidade) + ' (outra cidade)</b>' : esc(a.cidade)} · ~${kmTxt(a.dist)}${a.alem ? ' · um pouco além do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
       ${a.ja ? '' : `<label class="b-campo">Taxa<input class="promo" data-loctx="${i}" inputmode="numeric" value="${esc(a.taxa)}" placeholder="${a.taxa ? '' : 'fora das faixas'}"></label>`}
     </li>`).join('');
   }
-  $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) achados[+i].sel = e.target.checked; });
+  $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) { achados[+i].sel = e.target.checked; const livres = achados.filter((a) => !a.ja); $('locTodos').checked = livres.length > 0 && livres.every((a) => a.sel); } });
   $('locList').addEventListener('input', (e) => { const i = e.target.dataset.loctx; if (i !== undefined) { e.target.value = maskPrice(e.target.value); achados[+i].taxa = e.target.value; if (e.target.value && !achados[+i].sel) { achados[+i].sel = true; const c = $('locList').querySelector(`[data-loc="${i}"]`); if (c) c.checked = true; } } });
   $('locTodos').addEventListener('change', () => { achados.forEach((a) => { if (!a.ja) a.sel = $('locTodos').checked; }); renderAchados(); });
   // bairros marcados na busca entram na lista (pelo botão ou ao salvar a loja)
