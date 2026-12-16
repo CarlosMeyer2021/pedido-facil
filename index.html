@@ -6,6 +6,7 @@
   <title>Pedido Fácil · Portal do lojista</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -697,26 +698,26 @@
           <legend>Entrega (delivery)</legend>
           <div class="fields">
             <div class="two">
-              <label>Taxa de entrega por
-                <select id="lEntregaPor"><option value="bairro">Bairro</option><option value="distancia">Distância (km)</option></select>
+              <label>Como cobra a entrega
+                <select id="lEntregaPor">
+                  <option value="bairro">Por bairro (recomendado)</option>
+                  <option value="distancia">Por distância (km)</option>
+                  <option value="gratis">Entrega grátis</option>
+                  <option value="retirada">Sem entrega: o cliente manda buscar</option>
+                </select>
               </label>
               <label>Pedido mínimo (opcional)
                 <input id="lMinimo" inputmode="numeric" placeholder="Sem mínimo" autocomplete="off">
               </label>
             </div>
           </div>
-          <div id="lBairrosBox">
-            <p class="muted">O cliente digita o CEP e o bairro é achado sozinho nesta lista. Por isso, escreva o nome do bairro como aparece nos Correios (abreviações como "Jd." e "Pq." são reconhecidas). Se o nome não bater, o cliente ainda pode escolher o bairro na lista.</p>
-            <ul class="ings" id="lBairros"></ul>
-            <div class="add-ing">
-              <label for="lbNome" class="sr-only">Bairro</label><input id="lbNome" placeholder="Bairro" autocomplete="off">
-              <label for="lbCidade" class="sr-only">Cidade</label><input id="lbCidade" placeholder="Cidade (opcional)" autocomplete="off">
-              <label for="lbTaxa" class="sr-only">Taxa</label><input id="lbTaxa" class="lj-price" inputmode="numeric" placeholder="Taxa R$" autocomplete="off">
-              <button type="button" class="btn-dark" id="lbAdd">Adicionar bairro</button>
-            </div>
-          </div>
-          <div id="lFaixasBox">
-            <p class="muted">O cliente digita o CEP e a taxa aparece antes de enviar o pedido. A distância é em linha reta, do CEP da loja até o CEP do cliente. Passou da maior faixa, a loja não entrega.</p>
+          <p class="muted ent-info" id="lEntregaInfo"></p>
+          <small class="muted" id="lEntAviso" hidden>"Entrega grátis" e "o cliente manda buscar" precisam do script 013 no banco. Fale com o Pedido Fácil.</small>
+
+          <div id="lLocalBox" class="sub-box">
+            <h4>Ponto da loja no mapa</h4>
+            <p class="muted">Arraste o alfinete até a porta da loja. Ele é a base para localizar os bairros próximos e calcular distâncias.</p>
+            <div class="mapa-loja" id="lMapaLoja" role="application" aria-label="Mapa com a localização da loja"></div>
             <div class="fields">
               <label class="short">Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
               <label class="short">Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
@@ -724,14 +725,56 @@
             <div class="geo-acoes">
               <button type="button" class="btn-ghost" id="lGeoCep">Achar pelo CEP da loja</button>
               <button type="button" class="btn-ghost" id="lGeo">Usar a localização deste aparelho</button>
-              <a class="btn-ghost" id="lMapa" href="#" target="_blank" rel="noopener" hidden>Conferir no mapa</a>
+              <a class="btn-ghost" id="lMapa" href="#" target="_blank" rel="noopener" hidden>Conferir no Google Maps</a>
             </div>
-            <p class="muted small-note">Confira sempre no mapa se o ponto caiu na porta da loja. O CEP dá um ponto aproximado da rua. O mais preciso é usar a localização de um celular, estando dentro da loja (no computador, a localização costuma ser aproximada).</p>
+          </div>
+
+          <div id="lFaixasBox" class="sub-box">
+            <h4 id="lFaixasT">Faixas de distância</h4>
+            <p class="muted" id="lFaixasHelp"></p>
             <ul class="ings" id="lFaixas"></ul>
             <div class="add-ing">
               <label for="lfKm" class="sr-only">Até quantos km</label><input id="lfKm" inputmode="decimal" placeholder="Até km (ex.: 3)" autocomplete="off">
               <label for="lfTaxa" class="sr-only">Taxa</label><input id="lfTaxa" class="lj-price" inputmode="numeric" placeholder="Taxa R$" autocomplete="off">
               <button type="button" class="btn-dark" id="lfAdd">Adicionar faixa</button>
+            </div>
+          </div>
+
+          <div id="lBairrosBox" class="sub-box">
+            <h4>Bairros atendidos</h4>
+            <p class="muted">O cliente digita o CEP e o bairro é achado sozinho nesta lista, com a taxa. Abreviações como "Jd." e "Pq." são reconhecidas.</p>
+            <label class="toggle"><input type="checkbox" id="lCombinar"><span><strong>Aceitar pedidos de bairros não cadastrados (taxa a combinar)</strong><small>O cliente digita o bairro e faz o pedido. Você informa a taxa no Painel de atendimento, o cliente confirma e só então o pedido vai para a cozinha.</small></span></label>
+
+            <div class="loc-box">
+              <div class="loc-bar">
+                <strong>Localizar bairros próximos</strong>
+                <label>Raio
+                  <select id="locRaio"><option value="1">1 km</option><option value="2">2 km</option><option value="3" selected>3 km</option><option value="5">5 km</option><option value="8">8 km</option><option value="10">10 km</option><option value="outro">Outro…</option></select>
+                </label>
+                <label id="locOutroBox" hidden>Km <input id="locOutro" inputmode="decimal" placeholder="ex.: 4" autocomplete="off"></label>
+                <button type="button" class="btn-dark" id="locBuscar">Buscar bairros</button>
+              </div>
+              <p class="muted small-note" id="locMsg">Busca os bairros em volta do ponto da loja (dados do OpenStreetMap). A taxa sugerida vem das faixas de distância. Confira e ajuste antes de cadastrar.</p>
+              <div id="locRes" hidden>
+                <div class="loc-acoes"><label class="mini-toggle"><input type="checkbox" id="locTodos"> marcar todos</label><button type="button" class="btn-dark" id="locCadastrar">Cadastrar selecionados</button></div>
+                <ul class="loc-list" id="locList"></ul>
+                <p class="muted small-note">Dados © colaboradores do OpenStreetMap. Pode faltar bairro ou o nome pode ser diferente do dos Correios: cadastre à mão o que faltar.</p>
+              </div>
+            </div>
+
+            <div class="b-filtro"><label for="lbBusca" class="sr-only">Buscar bairro cadastrado</label><input id="lbBusca" type="search" placeholder="Buscar bairro cadastrado" autocomplete="off"><span class="muted" id="lbConta"></span></div>
+            <ul class="ings b-lista" id="lBairros"></ul>
+            <div class="add-ing">
+              <label for="lbNome" class="sr-only">Bairro</label><input id="lbNome" placeholder="Bairro" autocomplete="off">
+              <label for="lbCidade" class="sr-only">Cidade</label><input id="lbCidade" placeholder="Cidade/UF (ex.: São Paulo/SP)" autocomplete="off">
+              <label for="lbTaxa" class="sr-only">Taxa</label><input id="lbTaxa" class="lj-price" inputmode="numeric" placeholder="Taxa R$" autocomplete="off">
+              <button type="button" class="btn-dark" id="lbAdd">Adicionar bairro</button>
+            </div>
+
+            <div class="nao-at" id="lNaoAtBox" hidden>
+              <h4>Bairros procurados e não atendidos</h4>
+              <p class="muted">Clientes digitaram estes CEPs ou bairros e não acharam na sua lista. Escolha "É o mesmo que…" quando for só um nome diferente, ou cadastre com taxa.</p>
+              <ul class="nao-lista" id="lNaoAt"></ul>
             </div>
           </div>
         </fieldset>

@@ -194,3 +194,16 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-comanda { display: block; margin-bottom: 8px; padding: 12px; border-radius: 12px; background: #EEF2FF; color: #312E81; font-size: 18px; text-align: center; }
 .c-comanda b { font-size: 30px; display: block; }
 .c-conta-serv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0 0 6px; font-size: 14px; color: #475569; }
+/* taxa a combinar e retirada (013) */
+.c-bairro-info.aviso { background: #FFFBEB; border: 1.5px solid #F59E0B; color: #78350F; }
+.c-naolista { margin-top: 10px; }
+.c-taxa-comb { margin: 8px 0 12px; padding: 14px; border-radius: 14px; background: #F1F5F9; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.c-taxa-comb p { margin: 0; flex: 1 1 100%; }
+.c-taxa-comb.ok { background: #F0FDF4; border: 1.5px solid #22C55E; }
+.c-taxa-comb.erro { background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; }
+.c-taxa-tot { font-size: 18px; }
+.c-taxa-bt { display: flex; gap: 8px; flex: 1 1 100%; }
+.c-taxa-bt .c-btn { flex: 1; }
+.c-spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #CBD5E1; border-top-color: #1D4ED8; animation: cspin 0.9s linear infinite; flex: none; }
+@keyframes cspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .c-spin { animation: none; } }

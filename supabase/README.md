@@ -16,6 +16,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `010_pagamento_mesa.sql` | Pagamento antes da cozinha e conta aberta da mesa: Pix no delivery espera a loja confirmar (`confirmar_pagamento`); dinheiro e cartão vão direto. Mesa: "conta aberta, paga no final" (`mesa_contas`, `fechar_conta_mesa`, `conta_mesa` para o cliente ver) ou "só depois de pago". Painel da cozinha passa a mandar também os entregues e cancelados do dia |
 | `011_cep_localizacao.sql` | Entrega por distância pelo CEP: localização de cada CEP guardada (`cep_localizacoes`, funções `cep_local` e `guardar_cep_local`), taxa calculada antes de enviar (`taxa_entrega`). Lojas novas passam a entregar por distância |
 | `012_atendimento.sql` | Painel de atendimento (link com chave: `atend_dados`, `atend_situacao`, `atend_confirmar_pagamento`, `atend_fechar_conta`), mesas com QR Code próprio (`mesa_chave`, `mesas_qr`, `trocar_qr_mesas`), comanda sequencial, taxa de serviço, regra de pagamento do delivery e virada do dia nos painéis |
+| `013_entrega_bairros.sql` | Entrega por bairro completa: formas de cobrar (bairro, distância, grátis, o cliente manda buscar), bairro com tempo/mínimo/distância, nomes alternativos (`entrega_bairro_nomes`), bairros procurados e não atendidos, taxa a combinar (`atend_definir_taxa`, `atend_recusar_taxa`, `pedido_acompanhar`, `pedido_responder_taxa`) |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 

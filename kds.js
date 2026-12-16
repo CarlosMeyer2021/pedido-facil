@@ -107,7 +107,7 @@
         const m = minutos(p);
         const atraso = p.situacao === 'pronto' ? '' : m >= ATRASO_VERMELHO ? 'tarde' : m >= ATRASO_AMARELO ? 'atencao' : '';
         return `<article class="k-card ${atraso} ${destaque.includes(p.id) ? 'chegou' : ''}" aria-label="Pedido ${p.numero}">
-          <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo" data-t="${esc(p.criado_em)}">${m} min</span></header>
+          <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo" data-t="${esc(p.criado_em)}">${m} min</span></header>
           <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''}</p>
           <ul class="k-itens">${p.itens.map(itemHtml).join('')}</ul>
           ${p.observacoes ? `<p class="k-obs pedido">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
@@ -133,7 +133,7 @@
       const quando = p.atualizado_em ? hora(p.atualizado_em) : '';
       const st = p.situacao === 'cancelado' ? 'Cancelado' + (quando ? ' às ' + quando : '') : (p.situacao === 'saiu_entrega' ? 'Saiu para entrega' : 'Entregue') + (quando ? ' às ' + quando : '');
       return `<article class="k-card hist ${p.situacao}" aria-label="Pedido ${p.numero}">
-        <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo">${esc(st)}</span></header>
+        <header><strong class="k-canal ${p.canal}">${p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo">${esc(st)}</span></header>
         <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''} · pedido às ${hora(p.criado_em)}</p>
         <ul class="k-itens">${p.itens.map(itemHtml).join('')}</ul>
         <div class="k-acoes">${p.situacao === 'cancelado'

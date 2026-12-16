@@ -17,6 +17,8 @@
     const res = await Promise.all(T.map((t) => (t === 'combo_precos' ? SB.from(t).select('*').catch(() => []) : SB.from(t).select('*'))));
     const R = {};
     T.forEach((t, i) => { R[t] = res[i]; });
+    // nomes alternativos dos bairros (script 013); sem ele, segue sem
+    R.entrega_bairro_nomes = await SB.from('entrega_bairro_nomes').select('*').catch(() => []);
     const codeOf = {};
     R.produtos.forEach((p) => { codeOf[p.id] = p.codigo; });
 
@@ -83,7 +85,11 @@
         hours: R.loja_horarios.filter((h) => h.loja_id === l.id).sort((a, b) => a.dia_semana - b.dia_semana || String(a.abre).localeCompare(String(b.abre)))
           .map((h) => ({ dia: h.dia_semana, abre: hhmm(h.abre), fecha: hhmm(h.fecha) })),
         bairros: R.entrega_bairros.filter((b) => b.loja_id === l.id).sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'))
-          .map((b) => ({ id: b.id, bairro: b.bairro, cidade: b.cidade_uf || '', taxa: priceTxt(b.taxa), ativo: b.ativo })),
+          .map((b) => ({ id: b.id, bairro: b.bairro, cidade: b.cidade_uf || '', taxa: priceTxt(b.taxa), ativo: b.ativo,
+            // script 013: tempo, mínimo, distância e nomes alternativos
+            tempo: b.tempo_min ?? '', minimo: b.pedido_minimo == null ? '' : priceTxt(b.pedido_minimo), dist: b.distancia_km ?? null,
+            nomes: (R.entrega_bairro_nomes || []).filter((n) => n.bairro_id === b.id).map((n) => ({ id: n.id, nome: n.nome })) })),
+        bairrosOk: 'aceita_bairro_combinar' in l, combinar: !!l.aceita_bairro_combinar,
         faixas: R.entrega_faixas.filter((f) => f.loja_id === l.id).sort((a, b) => a.ate_km - b.ate_km).map((f) => ({ km: String(f.ate_km).replace('.', ','), taxa: priceTxt(f.taxa) })),
         formas, licenca: l.licenca, situacao: l.situacao,
         // como recebe os pedidos e painel da cozinha (script 009; antes dele, só WhatsApp)
@@ -198,7 +204,7 @@
         longitude: s.lng === '' || s.lng === null || s.lng === undefined ? null : Number(String(s.lng).replace(',', '.')),
         fechada_agora: !!s.closedNow, atende_na_loja: s.atendeLoja !== false, faz_delivery: s.fazDelivery !== false,
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
-        entrega_por: s.entregaPor || 'distancia', pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
+        entrega_por: s.entregaPor || 'bairro', ...(s.bairrosOk ? { aceita_bairro_combinar: !!s.combinar } : {}), pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
         ...(s.mesaPagOk ? { mesa_pagamento: s.mesaPag === 'antes' ? 'antes' : 'final' } : {}),
         ...(s.atendOk ? {
           atend_chave: s.atendChave, atendimento_modo: s.modo === 'comanda' ? 'comanda' : 'mesa',
@@ -215,7 +221,12 @@
         const f = s.formas[fid];
         if (f.loja || f.delivery) add('loja_formas_pagamento', { loja_id: s.id, forma_id: fid, na_loja: !!f.loja, no_delivery: !!f.delivery }, s.id + '|' + fid);
       });
-      (s.bairros || []).forEach((b) => { if (!b.id) b.id = novoId(); add('entrega_bairros', { id: b.id, loja_id: s.id, bairro: b.bairro, cidade_uf: b.cidade || null, taxa: num(b.taxa), ativo: b.ativo !== false }); });
+      (s.bairros || []).forEach((b) => {
+        if (!b.id) b.id = novoId();
+        add('entrega_bairros', Object.assign({ id: b.id, loja_id: s.id, bairro: b.bairro, cidade_uf: b.cidade || null, taxa: num(b.taxa), ativo: b.ativo !== false },
+          s.bairrosOk ? { tempo_min: parseInt(b.tempo, 10) > 0 ? parseInt(b.tempo, 10) : null, pedido_minimo: b.minimo === '' || b.minimo == null ? null : num(b.minimo),
+            distancia_km: b.dist == null || b.dist === '' ? null : Math.round(Number(b.dist) * 100) / 100 } : {}));
+      });
       (s.faixas || []).forEach((f, j) => add('entrega_faixas', { loja_id: s.id, ate_km: parseFloat(String(f.km).replace(',', '.')) || 0, taxa: num(f.taxa) }, s.id + '|' + j));
     });
     return L;

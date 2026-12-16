@@ -55,6 +55,8 @@
   const comanda = () => canal === 'loja' && recebe.modo === 'comanda';
   const taxaServ = () => (canal === 'loja' && recebe.taxaPct ? Number(recebe.taxaPct) : 0);
   const CONTA_KEY = 'pf.conta.' + slug;
+  const ACOMP_KEY = 'pf.acomp.' + slug;   // pedido com taxa a combinar esperando resposta
+  let entPub = null, combinar = false;
   const contaAberta = () => canal === 'loja' && recebe.mesaPag === 'final';
 
   function off(msg) {
@@ -68,9 +70,11 @@
       const [c, r] = await Promise.all([
         SB.rpc('cardapio_publico', { p_slug: slug, p_canal: canal }),
         SB.rpc('loja_recebe', { p_slug: slug, p_mesa: mesaQr || null, p_chave: mesaK || null })
-          .catch(() => SB.rpc('loja_recebe', { p_slug: slug })).catch(() => null)   // antes do 012 / sem o 009: só WhatsApp
-      ]);
+          .catch(() => SB.rpc('loja_recebe', { p_slug: slug })).catch(() => null),   // antes do 012 / sem o 009: só WhatsApp
+        canal === 'delivery' ? SB.rpc('entrega_publica', { p_slug: slug }).catch(() => null) : null   // script 013
+      ]).then((x) => { entPub = x[2]; return x; });
       C = c;
+      if (entPub && C && C.entrega) { C.entrega.bairros = entPub.bairros || C.entrega.bairros; C.entrega.aceitaCombinar = !!entPub.aceita_combinar; }
       if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null,
         modo: r.atendimento_modo || 'mesa', qtdMesas: Number(r.qtd_mesas || 0), taxaPct: r.taxa_servico, mesaOk: !!r.mesa_ok };
     } catch (e) { return off(e.message); }
@@ -388,11 +392,14 @@
     if (mesaFixa() && recebe.mesaOk) $('kMesa').value = String(Number(mesaQr));
     $('kTelBox').querySelector('input').placeholder = '(11) 90000-0000';
     $('kTelBox').firstChild.textContent = canal === 'loja' ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
-    $('kEndBox').hidden = canal !== 'delivery';
     const ent = C.entrega || {};
+    const retirada = canal === 'delivery' && ent.por === 'retirada';
+    $('kEndBox').hidden = canal !== 'delivery' || retirada;
+    $('kRetBox').hidden = !retirada;
     const porBairro = canal === 'delivery' && ent.por === 'bairro';
     $('kBairroSelBox').hidden = !porBairro;
-    $('kBairroTxtBox').hidden = porBairro || canal !== 'delivery';
+    $('kBairroTxtBox').hidden = canal !== 'delivery' || (porBairro && !combinar);
+    $('kBairroTxtT').textContent = porBairro && combinar ? 'Seu bairro' : 'Bairro';
     $('kGeoBox').hidden = !(canal === 'delivery' && ent.por === 'distancia');
     if (canal === 'delivery' && ent.por === 'distancia' && !geo && digits($('kCep').value).length === 8) buscarCep(true);
     if (porBairro) {
@@ -430,6 +437,7 @@
     if (canal !== 'delivery') return 0;
     const ent = C.entrega || {};
     if (ent.por === 'bairro') { const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value); return b ? Number(b.taxa) : null; }
+    if (ent.por === 'gratis' || ent.por === 'retirada') return 0;
     if (ent.por === 'distancia') return kmRes && kmRes.ok ? Number(kmRes.taxa) : null;
     return null;
   }
@@ -443,13 +451,14 @@
     }).join('');
     const sub = subtotal(), tx = taxaEntrega();
     const ent = C.entrega || {};
-    const min = canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0;
+    const bSel = canal === 'delivery' && ent.por === 'bairro' ? (ent.bairros || []).find((x) => x.id === $('kBairroSel').value) : null;
+    const min = Math.max(canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0, bSel && bSel.pedido_minimo ? Number(bSel.pedido_minimo) : 0);
     // taxa de serviço: na conta aberta é cobrada no fechamento; na mesa "só depois de pago" entra neste pedido
     const pct = taxaServ(), noPedido = pct && recebe.mesaPag === 'antes';
     const serv = noPedido ? Math.round(sub * pct) / 100 : 0;
     const pctTxt = String(pct).replace('.', ',') + '%';
     $('kSum').innerHTML = `<div><span>Subtotal</span><b>${money(sub)}</b></div>` +
-      (canal === 'delivery' ? `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : 'escolha o bairro') : money(tx)}</b></div>` : '') +
+      (canal === 'delivery' ? (ent.por === 'retirada' ? '<div><span>Retirada na loja</span><b>sem taxa</b></div>' : `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : combinar ? 'a combinar' : 'escolha o bairro') : ent.por === 'gratis' ? 'grátis' : money(tx)}</b></div>`) : '') +
       (noPedido ? `<div><span>Taxa de serviço (${pctTxt})</span><b>${money(serv)}</b></div>` : '') +
       `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0) + serv)}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
       (pct && !noPedido ? `<p class="muted small">Taxa de serviço de ${pctTxt} cobrada no fechamento da conta.</p>` : '') +
@@ -476,10 +485,11 @@
   const chaveBairro = (s) => { let t = normal(s); ABREV.forEach(([a, b]) => { while (t.includes(a)) t = t.replace(a, b); }); return t.trim(); };
   function acharBairro(nome, cidade) {
     const k = chaveBairro(nome); if (!k) return null;
-    const lista = ((C.entrega || {}).bairros || []).filter((b) => chaveBairro(b.bairro) === k);
-    if (lista.length <= 1) return lista[0] || null;
+    // nome cadastrado ou nome alternativo; com cidade, só bairros da mesma cidade (ou sem cidade informada)
     const c = normal(cidade);
-    return lista.find((b) => b.cidade_uf && c.includes(normal(b.cidade_uf).trim().split(' ')[0])) || lista[0];
+    const lista = ((C.entrega || {}).bairros || []).filter((b) => (chaveBairro(b.bairro) === k || (b.nomes || []).some((n) => chaveBairro(n) === k))
+      && (!b.cidade_uf || c.trim() === '' || normal(b.cidade_uf).includes(c)));
+    return lista[0] || null;
   }
   const taxaTxt = (t) => (Number(t) > 0 ? 'Entrega ' + money(Number(t)) : 'Entrega grátis');
   function renderBairro() {
@@ -488,18 +498,32 @@
     const box = $('kBairroInfo');
     if (b) {
       box.className = 'c-bairro-info ok';
-      box.innerHTML = `<span><small>Bairro</small><b>${esc(b.bairro)}</b></span><strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(b.taxa)}</strong>`;
+      box.innerHTML = `<span><small>Bairro</small><b>${esc(b.bairro)}</b>${b.tempo_min ? '<small>Entrega em cerca de ' + b.tempo_min + ' min</small>' : ''}</span><strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(b.taxa)}</strong>`;
       $('kBairroLista').textContent = 'Trocar bairro';
+    } else if (combinar) {
+      box.className = 'c-bairro-info aviso';
+      box.innerHTML = `<span>${bairroCep ? 'O bairro <b>' + esc(bairroCep) + '</b> ainda não está na lista da loja.' : 'Seu bairro não está na lista da loja.'} Você pode pedir assim mesmo: <b>a loja informa a taxa de entrega</b> e você confirma o valor antes de o pedido ir para a cozinha.</span>`;
+      $('kBairroLista').textContent = 'Escolher outro bairro na lista';
     } else if (cepStatus === 'fora') {
       box.className = 'c-bairro-info erro';
-      box.innerHTML = `<span>A loja não entrega no bairro <b>${esc(bairroCep)}</b>.</span>`;
+      box.innerHTML = `<span>Infelizmente, ainda não realizamos entregas para o seu endereço (${esc(bairroCep)}). Você pode consultar outro endereço.</span>`;
       $('kBairroLista').textContent = 'Meu bairro tem outro nome: escolher na lista';
     } else {
       box.className = 'c-bairro-info'; box.innerHTML = '';
       $('kBairroLista').textContent = 'Não sei meu CEP: escolher o bairro na lista';
     }
   }
-  function escolheBairro(id) { $('kBairroSel').value = id || ''; renderBairro(); renderCarrinho(); guardaRascunho(); }
+  function escolheBairro(id) { if (id) combinar = false; $('kBairroSel').value = id || ''; renderBairro(); atualizaBairroTxt(); renderCarrinho(); guardaRascunho(); }
+  function atualizaBairroTxt() {
+    const porBairro = canal === 'delivery' && (C.entrega || {}).por === 'bairro';
+    $('kBairroTxtBox').hidden = canal !== 'delivery' || (C.entrega || {}).por === 'retirada' || (porBairro && !combinar);
+    $('kBairroTxtT').textContent = porBairro && combinar ? 'Seu bairro' : 'Bairro';
+  }
+  function entrarCombinar(nome) {
+    combinar = true; cepStatus = 'combinar';
+    if (nome) $('kBairroTxt').value = nome;
+    escolheBairro('');
+  }
   let cepSeq = 0;
   async function buscarCep(silencioso) {
     const cep = digits($('kCep').value);
@@ -524,6 +548,13 @@
       const b = acharBairro(bairroCep, r.localidade);
       cepStatus = b ? 'ok' : (bairroCep ? 'fora' : '');
       if (!bairroCep) { $('kCepMsg').className = 'c-cep-msg erro'; $('kCepMsg').textContent = 'Esse CEP não informa o bairro. Escolha o bairro na lista.'; }
+      if (!b && bairroCep) {
+        // com taxa a combinar, a procura é registrada quando o pedido é feito; sem ela, registra aqui
+        // (a loja vê em "Bairros procurados e não atendidos")
+        if ((C.entrega || {}).aceitaCombinar) { entrarCombinar(bairroCep); return; }
+        SB.rpc('registrar_bairro_procurado', { p_slug: slug, p_bairro: bairroCep, p_cidade_uf: cidadeUf || null, p_cep: cep }).catch(() => {});
+      }
+      combinar = false;
       escolheBairro(b ? b.id : '');
     }
     guardaRascunho();
@@ -578,10 +609,14 @@
         <span><b>${esc(b.bairro)}</b>${cidades.size > 1 && b.cidade_uf ? `<small>${esc(b.cidade_uf)}</small>` : ''}</span>
         <strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${Number(b.taxa) > 0 ? money(Number(b.taxa)) : 'Grátis'}</strong></button>`).join('')
       : '<p class="muted small">Nenhum bairro com esse nome. A loja pode não entregar na sua região.</p>';
+    if ((C.entrega || {}).aceitaCombinar) $('bList').innerHTML += '<button type="button" class="c-btn ghost full c-naolista" id="bNaoLista">Meu bairro não está na lista</button>';
   }
   $('kBairroLista').addEventListener('click', () => { $('bBusca').value = ''; renderListaBairros(); abrir('bSheet'); setTimeout(() => $('bBusca').focus(), 50); });
   $('bBusca').addEventListener('input', renderListaBairros);
-  $('bList').addEventListener('click', (e) => { const b = e.target.closest('[data-bairro]'); if (!b) return; cepStatus = 'ok'; escolheBairro(b.dataset.bairro); fechar('bSheet'); });
+  $('bList').addEventListener('click', (e) => {
+    if (e.target.closest('#bNaoLista')) { fechar('bSheet'); entrarCombinar($('bBusca').value.trim() || $('kBairroTxt').value.trim()); setTimeout(() => $('kBairroTxt').focus(), 60); return; }
+    const b = e.target.closest('[data-bairro]'); if (!b) return; cepStatus = 'ok'; escolheBairro(b.dataset.bairro); fechar('bSheet');
+  });
   $('bClose').addEventListener('click', () => fechar('bSheet'));
   $('kTel').addEventListener('input', (e) => {
     e.target.value = maskPhone(e.target.value);
@@ -658,9 +693,12 @@
     if (canal === 'delivery') {
       if (ent.por === 'bairro') {
         const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
-        if (!b) return err(cepStatus === 'fora' ? 'A loja não entrega no bairro ' + bairroCep + '. Se o seu bairro tem outro nome, escolha na lista.' : 'Informe o CEP ou escolha o bairro na lista.', digits($('kCep').value).length === 8 ? $('kBairroLista') : $('kCep'));
-        bairro = b.bairro;
+        if (!b && combinar) { if (!bairro) return err('Digite o nome do seu bairro.', $('kBairroTxt')); }
+        else if (!b) return err(cepStatus === 'fora' ? 'Infelizmente, ainda não realizamos entregas para o seu endereço. Se o seu bairro tem outro nome, escolha na lista.' : 'Informe o CEP ou escolha o bairro na lista.', digits($('kCep').value).length === 8 ? $('kBairroLista') : $('kCep'));
+        else bairro = b.bairro;
       }
+    }
+    if (canal === 'delivery' && ent.por !== 'retirada') {
       if (!$('kRua').value.trim()) return err('Informe a rua.', $('kRua'));
       if (!$('kNum').value.trim()) return err('Informe o número.', $('kNum'));
       if (!bairro) return err('Informe o bairro.', $('kBairroTxt'));
@@ -678,7 +716,9 @@
       loja: slug, canal, mesa: canal === 'loja' ? (mesaFixa() ? String(Number(mesaQr)) : $('kMesa').value.trim()) : undefined,
       mesa_chave: mesaFixa() ? mesaK : undefined, conta_token: comanda() ? (store.get(CONTA_KEY) || undefined) : undefined,
       cliente: { nome, telefone: tel || undefined },
-      endereco: canal === 'delivery' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
+      retirada_por: canal === 'delivery' && ent.por === 'retirada' ? ($('kRetPor').value.trim() || undefined) : undefined,
+      taxa_a_combinar: canal === 'delivery' && ent.por === 'bairro' && combinar && !$('kBairroSel').value ? true : undefined,
+      endereco: canal === 'delivery' && ent.por !== 'retirada' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
       entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
       forma_pagamento_id: f ? f.value : undefined, pago_com: pagoCom || undefined,
       observacoes: $('kObs').value.trim() || undefined,
@@ -708,6 +748,7 @@
   // ---------- pedido feito ----------
   function mostrarFeito(r, tipo) {
     $('dTitle').textContent = 'Pedido nº ' + r.numero + ' registrado';
+    $('dTaxa').hidden = true; clearInterval(acompT);
     $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${Number(r.taxa_entrega) ? ' (entrega ' + money(r.taxa_entrega) + ')' : ''}${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
     $('dWa').href = 'https://wa.me/' + r.whatsapp + '?text=' + encodeURIComponent(r.texto_whatsapp);
     // painel da cozinha: o pedido já chegou; WhatsApp só se a loja também recebe por lá
@@ -722,13 +763,70 @@
       if (!r.aguarda_pagamento) m += canal === 'loja' ? (r.conta_aberta ? 'Ele já foi para a cozinha.' : '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.') : '<b>Seu pedido já chegou na loja.</b>';
       if (recebe.whatsapp) m += ' Se quiser, envie também pelo WhatsApp.';
     }
+    if (r.retirada) m = '<b>Pedido para retirada:</b> mande o seu motoboy buscar na loja. ' + m;
     $('dPasso').innerHTML = m.trim();
     $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
-    const pix = tipo === 'pix' && C.pix ? brcode(C.pix, Number(r.total)) : '';
-    $('dPix').hidden = !pix;
-    if (pix) { $('dPixCode').value = pix; $('dPixQr').innerHTML = QR.svg(pix, { label: 'QR Code Pix' }); }
+    mostrarPix(tipo, r.total);
+    if (r.taxa_a_combinar) {
+      // a loja informa a taxa; Pix e WhatsApp só depois que o cliente confirmar o valor
+      $('dPix').hidden = true; $('dWa').hidden = true;
+      $('dPasso').innerHTML = '<b>Aguardando a loja informar a taxa de entrega.</b> Não feche esta tela: você confirma o valor aqui antes de o pedido ir para a cozinha.';
+      acompanhar(r.token, tipo, r.whatsapp);
+    }
     abrir('dSheet');
   }
+  function mostrarPix(tipo, total) {
+    const pix = tipo === 'pix' && C.pix ? brcode(C.pix, Number(total)) : '';
+    $('dPix').hidden = !pix;
+    if (pix) { $('dPixCode').value = pix; $('dPixQr').innerHTML = QR.svg(pix, { label: 'QR Code Pix' }); }
+  }
+  // ---------- taxa a combinar: o cliente acompanha e confirma ----------
+  let acompT = null, acomp = null;
+  async function acompanhar(token, tipo, whats) {
+    acomp = { token, tipo, whats };
+    store.set(ACOMP_KEY, acomp);
+    clearInterval(acompT);
+    const passo = async () => {
+      let p;
+      try { p = await SB.rpc('pedido_acompanhar', { p_slug: slug, p_token: token }); } catch (e) { return; }
+      if (!p) return;
+      const st = p.taxa_status + ':' + p.situacao + ':' + p.total;
+      if (st === acomp.ultimo) return;     // nada mudou: não redesenha (não atrapalha o clique)
+      acomp.ultimo = st;
+      const box = $('dTaxa'); box.hidden = false;
+      if (p.taxa_status === 'aguardando_loja') {
+        box.className = 'c-taxa-comb'; box.innerHTML = '<span class="c-spin" aria-hidden="true"></span><span>A loja está vendo a taxa de entrega para <b>' + esc(p.bairro || 'o seu bairro') + '</b>…</span>';
+      } else if (p.taxa_status === 'aguardando_cliente') {
+        box.className = 'c-taxa-comb ok';
+        box.innerHTML = `<p>Taxa de entrega: <b>${money(Number(p.taxa_entrega))}</b></p><p class="c-taxa-tot">Total do pedido: <b>${money(Number(p.total))}</b></p>
+          ${p.troco != null ? '<p class="muted small">Troco: ' + money(Number(p.troco)) + '</p>' : ''}
+          <div class="c-taxa-bt"><button type="button" class="c-btn ghost" id="dTaxaNao">Cancelar pedido</button><button type="button" class="c-btn" id="dTaxaOk">Confirmar pedido</button></div>`;
+      } else if (p.taxa_status === 'aceita') {
+        clearInterval(acompT); store.set(ACOMP_KEY, null);
+        box.className = 'c-taxa-comb ok'; box.innerHTML = `<p><b>Pedido confirmado.</b> Total: ${money(Number(p.total))} (entrega ${money(Number(p.taxa_entrega))}).</p>`;
+        $('dInfo').innerHTML = 'Total: <b>' + money(Number(p.total)) + '</b> (entrega ' + money(Number(p.taxa_entrega)) + ')';
+        mostrarPix(tipo, p.total);
+        $('dWa').hidden = !recebe.whatsapp;
+        if (whats) $('dWa').href = 'https://wa.me/' + whats + '?text=' + encodeURIComponent(p.texto_whatsapp || '');
+        $('dPasso').innerHTML = tipo === 'pix' && p.situacao !== 'cancelado' ? '<b>Pague com o Pix acima.</b> ' + (recebe.kds ? 'Assim que a loja confirmar o pagamento, seu pedido vai para a cozinha.' : '') : (recebe.kds ? '<b>Seu pedido já chegou na cozinha.</b>' : '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.');
+      } else {
+        clearInterval(acompT); store.set(ACOMP_KEY, null);
+        box.className = 'c-taxa-comb erro'; box.innerHTML = '<p>Infelizmente, a loja não realiza entregas para o seu endereço. <b>O pedido foi cancelado.</b></p>';
+        $('dPasso').innerHTML = '';
+      }
+    };
+    acomp.passo = passo;
+    await passo();
+    if (store.get(ACOMP_KEY)) acompT = setInterval(() => { if (!document.hidden) passo(); }, 4000);
+  }
+  $('dTaxa').addEventListener('click', async (e) => {
+    const ok = e.target.closest('#dTaxaOk'), nao = e.target.closest('#dTaxaNao');
+    if (!ok && !nao || !acomp) return;
+    e.target.disabled = true;
+    try { await SB.rpc('pedido_responder_taxa', { p_slug: slug, p_token: acomp.token, p_aceita: !!ok }); }
+    catch (ex) { toast(ex.message, true); e.target.disabled = false; return; }
+    if (acomp.passo) acomp.passo();
+  });
   $('dPixCopy').addEventListener('click', () => {
     const v = $('dPixCode').value;
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Código Pix copiado'), () => { $('dPixCode').select(); toast('Selecione e copie o código'); });
@@ -792,5 +890,14 @@
   }
   window.__brcode = brcode; // usado nos testes
 
-  iniciar().then(() => verConta());
+  iniciar().then(() => {
+    verConta();
+    // pedido com taxa a combinar ainda esperando: reabre o acompanhamento
+    const a = store.get(ACOMP_KEY);
+    if (a && a.token && canal === 'delivery') {
+      $('dTitle').textContent = 'Seu pedido'; $('dInfo').innerHTML = ''; $('dPix').hidden = true; $('dWa').hidden = true;
+      $('dPasso').innerHTML = '<b>Taxa de entrega a combinar.</b> Você confirma o valor aqui antes de o pedido ir para a cozinha.';
+      acompanhar(a.token, a.tipo, a.whats); abrir('dSheet');
+    }
+  });
 })();

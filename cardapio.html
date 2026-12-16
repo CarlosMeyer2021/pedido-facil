@@ -127,8 +127,13 @@
               <label class="c-field short">Número<input id="kNum" type="text" inputmode="numeric" autocomplete="off"></label>
             </div>
             <label class="c-field">Complemento (opcional)<input id="kComp" autocomplete="address-line2"></label>
-            <label class="c-field" id="kBairroTxtBox">Bairro<input id="kBairroTxt" autocomplete="off"></label>
+            <label class="c-field" id="kBairroTxtBox"><span id="kBairroTxtT">Bairro</span><input id="kBairroTxt" autocomplete="off"></label>
             <label class="c-field">Ponto de referência (opcional)<input id="kRef" autocomplete="off"></label>
+          </fieldset>
+          <fieldset id="kRetBox" hidden>
+            <legend>Retirada</legend>
+            <p class="c-conta-nota">Esta loja não faz entrega: <b>você manda o seu motoboy buscar o pedido na loja</b>. Não tem taxa de entrega.</p>
+            <label class="c-field">Quem vai retirar (opcional)<input id="kRetPor" autocomplete="off" placeholder="Ex.: motoboy João, moto vermelha"></label>
           </fieldset>
           <fieldset id="kPayBox">
             <legend>Pagamento</legend>
@@ -155,6 +160,7 @@
       <div class="c-sheet-body">
         <h2 id="dTitle">Pedido feito!</h2>
         <p id="dInfo"></p>
+        <div class="c-taxa-comb" id="dTaxa" hidden role="status" aria-live="polite"></div>
         <div id="dPix" hidden>
           <h3>Pague com Pix</h3>
           <div class="c-pixqr" id="dPixQr"></div>

@@ -133,3 +133,11 @@ main { padding: 14px 16px 32px; }
 .a-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 600; max-width: calc(100% - 32px); pointer-events: none; }
 .a-toast.erro { background: #B91C1C; }
 @media (max-width: 720px) { .a-coz { grid-template-columns: repeat(3, minmax(250px, 86vw)); } .a-clock { font-size: 20px; } }
+.a-taxa-def { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #FFFBEB; border: 1.5px solid #F59E0B; display: flex; flex-direction: column; gap: 8px; }
+.a-taxa-def p { margin: 0; font-size: 14px; }
+.a-taxa-def label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.a-taxa-def input[inputmode] { width: 110px; min-height: 44px; border-radius: 10px; border: 1.5px solid #CBD5E1; padding: 0 10px; font: inherit; font-size: 18px; }
+.a-taxa-salvar { font-weight: 500 !important; font-size: 14px; }
+.a-taxa-salvar input { width: 20px; height: 20px; }
+a.a-btn { display: inline-flex; align-items: center; text-decoration: none; }
+.a-grupo.taxa h2 span { background: #D97706; }

@@ -485,3 +485,32 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .periodos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .chip-per { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--field, #CBD5E1); background: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: inherit; }
 .chip-per.on { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }
+/* entrega (013) */
+.ent-info { margin: 4px 0 8px; }
+.sub-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line, #E2E8F0); display: flex; flex-direction: column; gap: 10px; }
+.sub-box h4 { margin: 0; font-size: 16px; }
+.mapa-loja { height: 300px; border-radius: 12px; border: 1px solid var(--line, #E2E8F0); z-index: 0; }
+.loc-box { border: 1.5px solid #BFDBFE; background: #F8FBFF; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.loc-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.loc-bar > strong { flex: 1 1 100%; }
+.loc-bar label, .b-campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.loc-bar select, .loc-bar input, .b-campo input, .b-campo select { min-height: 42px; border: 1.5px solid var(--field, #CBD5E1); border-radius: 10px; padding: 0 10px; font: inherit; font-weight: 400; background: #fff; }
+.b-campo input { width: 96px; }
+.b-campo select { max-width: 220px; }
+.loc-acoes { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.loc-list, .nao-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
+.loc-list li, .nao-lista li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line, #E2E8F0); }
+.loc-list li.ja { opacity: .6; }
+.loc-chk input { width: 22px; height: 22px; }
+.loc-n { flex: 1 1 200px; display: flex; flex-direction: column; }
+.loc-n small { color: #64748B; }
+.nao-acoes { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.b-filtro { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.b-filtro input { flex: 1 1 220px; min-height: 42px; border: 1.5px solid var(--field, #CBD5E1); border-radius: 10px; padding: 0 12px; font: inherit; }
+.b-lista .brow { flex-wrap: wrap; align-items: flex-end; }
+.b-lista .brow.off { opacity: .65; }
+.b-alias { display: inline-flex; align-items: center; gap: 4px; margin: 3px 6px 0 0; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 12px; }
+.b-alias button { border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.nao-at { margin-top: 8px; padding: 12px; border-radius: 12px; background: #FFFBEB; border: 1.5px solid #FCD34D; display: flex; flex-direction: column; gap: 8px; }
+.nao-at h4 { margin: 0; }
+.sub-box > .toggle, .sub-box > .loc-box, .sub-box > .b-filtro { flex: none; }

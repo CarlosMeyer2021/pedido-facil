@@ -26,7 +26,9 @@
   const tempo = (m) => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
   const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const fone = (t) => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, -4) + '-' + d.slice(-4) : d; };
-  const rotulo = (p) => (p.canal === 'delivery' ? 'DELIVERY' : (modo() === 'comanda' ? 'COMANDA ' : 'MESA ') + esc(p.mesa));
+  const rotulo = (p) => (p.canal === 'delivery' ? (p.retirada ? 'RETIRADA' : 'DELIVERY') : (modo() === 'comanda' ? 'COMANDA ' : 'MESA ') + esc(p.mesa));
+  const taxaPend = (p) => (p.taxa_status === 'aguardando_loja' || p.taxa_status === 'aguardando_cliente') && p.situacao !== 'cancelado';
+  const taxaIn = {};   // taxa digitada por pedido (não some na atualização)
   const modo = () => (D && D.loja.modo) || 'mesa';
 
   function msg(t) { $('aMsg').hidden = !t; $('aMsg').textContent = t || ''; }
@@ -92,7 +94,8 @@
       return `<li><button type="button" class="a-chk ${ok ? 'on' : ''}" data-chk="${p.id}" data-i="${i}" aria-pressed="${ok}"><span class="a-box" aria-hidden="true">${ok ? '✓' : ''}</span><span class="a-chk-t">${h}</span></button></li>`;
     }).join('') + '</ul>';
   }
-  const chip = (p) => `<span class="a-sit ${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'aguarda' : p.situacao}">${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'Aguardando pagamento' : SIT[p.situacao]}</span>`;
+  const chip = (p) => (taxaPend(p) ? '<span class="a-sit aguarda">Taxa a combinar</span>'
+    : `<span class="a-sit ${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'aguarda' : p.situacao}">${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'Aguardando pagamento' : SIT[p.situacao]}</span>`);
   const btn = (acao, id, txt, cls, extra) => `<button type="button" class="a-btn ${cls || ''}" data-acao="${acao}" data-id="${id}" ${extra || ''}>${txt}</button>`;
 
   // ---------- mesas ----------
@@ -190,8 +193,10 @@
   function desenharDelivery() {
     const ds = D.pedidos.filter((p) => p.canal === 'delivery').sort((a, b) => new Date(a.criado_em) - new Date(b.criado_em));
     const grupos = [
-      ['Aguardando pagamento', ds.filter((p) => p.aguarda_pagamento && p.situacao !== 'cancelado'), 'aguarda'],
-      ['Na cozinha', ds.filter((p) => !p.aguarda_pagamento && ['novo', 'confirmado', 'em_preparo'].includes(p.situacao)), 'cozinha'],
+      ['Taxa a definir', ds.filter((p) => p.taxa_status === 'aguardando_loja' && p.situacao !== 'cancelado'), 'taxa'],
+      ['Aguardando o cliente confirmar a taxa', ds.filter((p) => p.taxa_status === 'aguardando_cliente' && p.situacao !== 'cancelado'), 'taxacli'],
+      ['Aguardando pagamento', ds.filter((p) => !taxaPend(p) && p.aguarda_pagamento && p.situacao !== 'cancelado'), 'aguarda'],
+      ['Na cozinha', ds.filter((p) => !taxaPend(p) && !p.aguarda_pagamento && ['novo', 'confirmado', 'em_preparo'].includes(p.situacao)), 'cozinha'],
       ['Pronto · confira na aba Conferência', ds.filter((p) => !p.aguarda_pagamento && p.situacao === 'pronto'), 'pronto'],
       ['Saiu para entrega', ds.filter((p) => p.situacao === 'saiu_entrega'), 'saiu'],
       ['Entregues hoje', ds.filter((p) => p.situacao === 'concluido').reverse(), 'fim'],
@@ -199,10 +204,18 @@
     ];
     const card = (p, g) => `<article class="a-ped del">
         <header><strong>Nº ${p.numero}</strong><span>${hora(p.criado_em)} · há ${tempo(minutos(p.criado_em))}</span>${chip(p)}<b class="a-ped-v">${money(p.total)}</b></header>
-        <p class="a-cli"><b>${esc(p.cliente)}</b>${p.telefone ? ' · ' + esc(fone(p.telefone)) : ''}<br>${esc(p.endereco || '')}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>
+        <p class="a-cli"><b>${esc(p.cliente)}</b>${p.telefone ? ' · ' + esc(fone(p.telefone)) : ''}<br>${p.retirada ? '<b>RETIRADA</b>: o cliente manda buscar' + (p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : '') : esc(p.endereco || '') + (p.cidade_uf ? ' · ' + esc(p.cidade_uf) : '')}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>
+        ${g === 'taxa' ? `<div class="a-taxa-def"><p>O bairro <b>${esc(p.bairro || '')}</b> não está na lista. Informe a taxa de entrega: o cliente confirma o valor antes de o pedido ir para a cozinha.</p>
+          <label>Taxa de entrega R$ <input inputmode="decimal" data-taxa="${p.id}" value="${esc(taxaIn[p.id] || '')}" placeholder="0,00" autocomplete="off"></label>
+          <label class="a-taxa-salvar"><input type="checkbox" data-salvar="${p.id}" checked> Salvar o bairro ${esc(p.bairro || '')} com essa taxa</label></div>` : ''}
+        ${g === 'taxacli' ? `<p class="a-aviso">Taxa informada: ${money(p.taxa_entrega)}. Esperando o cliente confirmar o total de ${money(p.total)} na tela do pedido.</p>
+          <div class="a-taxa-def"><label>Mudar a taxa para R$ <input inputmode="decimal" data-taxa="${p.id}" value="${esc(taxaIn[p.id] || '')}" placeholder="${String(Number(p.taxa_entrega).toFixed(2)).replace('.', ',')}" autocomplete="off"></label></div>` : ''}
         <p class="a-pag">${esc(p.pagamento || '')}${p.troco ? ' · troco ' + money(p.troco) + ' (para ' + money(p.pago_com) + ')' : ''}${Number(p.taxa_entrega) ? ' · entrega ' + money(p.taxa_entrega) : ''}</p>
         ${g === 'fim' ? '' : itensHtml(p, false)}
         <div class="a-acoes">
+          ${g === 'taxa' ? btn('deftaxa', p.id, 'Enviar taxa ao cliente', 'ok') + btn('recusartaxa', p.id, 'Não entregamos', 'ghost') : ''}
+          ${g === 'taxacli' ? btn('deftaxa2', p.id, 'Enviar nova taxa', 'ghost') + btn('recusartaxa', p.id, 'Cancelar', 'ghost') : ''}
+          ${(g === 'taxa' || g === 'taxacli') && String(p.telefone || '').replace(/\D/g, '').length >= 10 ? `<a class="a-btn ghost" target="_blank" rel="noopener" href="https://wa.me/55${String(p.telefone).replace(/\D/g, '')}?text=${encodeURIComponent(g === 'taxa' ? 'Olá, ' + p.cliente + '! Recebemos o seu pedido nº ' + p.numero + '. Estamos vendo a taxa de entrega para o bairro ' + (p.bairro || '') + '.' : 'Olá, ' + p.cliente + '! A taxa de entrega do seu pedido nº ' + p.numero + ' é ' + money(p.taxa_entrega) + ' e o total fica ' + money(p.total) + '. Confirme na tela do pedido para irmos para a cozinha.')}">WhatsApp do cliente</a>` : ''}
           ${g === 'aguarda' ? btn('pagar', p.id, 'Confirmar pagamento', 'ok') + btn('cancelar', p.id, 'Cancelar', 'ghost') : ''}
           ${g === 'cozinha' ? btn('cancelar', p.id, 'Cancelar', 'ghost') : ''}
           ${g === 'saiu' ? btn('entregue', p.id, 'Entregue', 'ok') : ''}
@@ -211,22 +224,23 @@
     $('aDel').innerHTML = grupos.map(([t, lista, g]) => (lista.length || g !== 'fim'
       ? `<section class="a-grupo ${g}"><h2>${t} <span>${lista.length}</span></h2>${lista.length ? `<div class="a-grid">${lista.map((p) => card(p, g)).join('')}</div>` : '<p class="a-vazio">Nenhum</p>'}</section>` : '')).join('');
     $('cDelivery').textContent = ds.filter((p) => !['concluido', 'cancelado'].includes(p.situacao)).length;
+    $('cDelivery').classList.toggle('alerta', ds.some((p) => p.taxa_status === 'aguardando_loja' && p.situacao !== 'cancelado'));
   }
 
   // ---------- conferência ----------
   function desenharConferencia() {
-    const prontos = D.pedidos.filter((p) => p.situacao === 'pronto' && !p.aguarda_pagamento).sort((a, b) => new Date(a.atualizado_em) - new Date(b.atualizado_em));
+    const prontos = D.pedidos.filter((p) => p.situacao === 'pronto' && !p.aguarda_pagamento && !taxaPend(p)).sort((a, b) => new Date(a.atualizado_em) - new Date(b.atualizado_em));
     $('aConf').innerHTML = prontos.length ? prontos.map((p) => {
       const marc = conferidos.get(p.id) || new Set();
       const tudo = marc.size >= p.itens.length;
       return `<article class="a-ped conf" aria-label="Pedido ${p.numero}">
         <header><strong class="a-rot ${p.canal}">${rotulo(p)}</strong><span>Nº ${p.numero} · ${esc(p.cliente)}</span><span class="a-pronto">pronto há ${tempo(minutos(p.atualizado_em))}</span></header>
-        ${p.canal === 'delivery' ? `<p class="a-cli">${esc(p.endereco || '')}</p>` : ''}
+        ${p.canal === 'delivery' ? `<p class="a-cli">${p.retirada ? 'Retirada' + (p.retirada_por ? ': ' + esc(p.retirada_por) : '') : esc(p.endereco || '')}</p>` : ''}
         ${itensHtml(p, true)}
         ${p.observacoes ? `<p class="a-obs">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
         <div class="a-acoes">
           ${btn('voltar', p.id, 'Voltar para a cozinha', 'ghost')}
-          ${btn(p.canal === 'delivery' ? 'despachar' : 'entregar', p.id, p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
+          ${btn(p.canal === 'delivery' && !p.retirada ? 'despachar' : 'entregar', p.id, p.retirada ? 'Entregue ao motoboy' : p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
         </div>
         ${tudo ? '' : `<p class="a-falta">Marque os ${p.itens.length - marc.size} item(ns) que faltam conferir.</p>`}
       </article>`;
@@ -234,6 +248,7 @@
     $('cConf').textContent = prontos.length;
     $('cConf').classList.toggle('alerta', prontos.length > 0);
   }
+  $('aDel').addEventListener('input', (e) => { const id = e.target.dataset.taxa; if (id) taxaIn[id] = e.target.value; });
   $('aConf').addEventListener('click', (e) => {
     const b = e.target.closest('[data-chk]'); if (!b) return;
     const id = b.dataset.chk, i = Number(b.dataset.i);
@@ -246,7 +261,7 @@
 
   // ---------- cozinha (só acompanhar) ----------
   function desenharCozinha() {
-    const ps = D.pedidos.filter((p) => COZINHA.includes(p.situacao) && !p.aguarda_pagamento);
+    const ps = D.pedidos.filter((p) => COZINHA.includes(p.situacao) && !p.aguarda_pagamento && !taxaPend(p));
     const col = (t, cls, lista) => `<section class="a-col"><h2 class="${cls}">${t} <span>${lista.length}</span></h2>${lista.length ? lista.map((p) => `<article class="a-ped mini">
         <header><strong class="a-rot ${p.canal}">${rotulo(p)}</strong><span>Nº ${p.numero}</span><span class="a-pronto">${tempo(minutos(p.criado_em))}</span></header>
         ${itensHtml(p, false)}</article>`).join('') : '<p class="a-vazio">Nenhum</p>'}</section>`;
@@ -261,7 +276,8 @@
     // conferências de pedidos que já saíram da lista
     const prontos = new Set(D.pedidos.filter((p) => p.situacao === 'pronto').map((p) => p.id));
     [...conferidos.keys()].forEach((k) => { if (!prontos.has(k)) conferidos.delete(k); });
-    desenharMesas(); desenharDelivery(); desenharConferencia(); desenharCozinha();
+    const digitando = $('aDel').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    desenharMesas(); if (!digitando) desenharDelivery(); desenharConferencia(); desenharCozinha();
   }
 
   // ---------- abas ----------
@@ -295,6 +311,19 @@
     if (acao === 'voltar') {
       if (!(await confirma({ titulo: 'Voltar o pedido ' + nome + ' para a cozinha?', texto: 'Use quando faltar item ou algo estiver errado. Ele volta para "Em preparo" no painel da cozinha.', ok: 'Voltar para a cozinha' }))) return;
       b.disabled = true; conferidos.delete(id); return rpc('atend_situacao', { p_pedido: id, p_situacao: 'em_preparo' }, 'Pedido voltou para a cozinha.');
+    }
+    if (acao === 'deftaxa' || acao === 'deftaxa2') {
+      const v = taxaIn[id];
+      const tx = parseFloat(String(v || '').replace(/\./g, '').replace(',', '.'));
+      if (!(tx >= 0)) { toast('Informe a taxa de entrega', true); const i = document.querySelector(`[data-taxa="${id}"]`); if (i) i.focus(); return; }
+      const sv = document.querySelector(`[data-salvar="${id}"]`);
+      b.disabled = true;
+      delete taxaIn[id];
+      return rpc('atend_definir_taxa', { p_pedido: id, p_taxa: tx, p_salvar_bairro: acao === 'deftaxa' && !!(sv && sv.checked) }, 'Taxa enviada. Esperando o cliente confirmar.');
+    }
+    if (acao === 'recusartaxa') {
+      if (!(await confirma({ titulo: 'Não entregar no bairro ' + (p ? p.bairro || '' : '') + '?', texto: 'O pedido ' + nome + ' é cancelado e o cliente vê que a loja não entrega no endereço dele.', ok: 'Cancelar pedido', voltar: 'Voltar', perigo: true }))) return;
+      b.disabled = true; return rpc('atend_recusar_taxa', { p_pedido: id }, 'Pedido cancelado.');
     }
     if (acao === 'entregar') { b.disabled = true; return rpc('atend_situacao', { p_pedido: id, p_situacao: 'concluido' }, 'Pedido ' + nome + ' entregue.'); }
     if (acao === 'despachar') { b.disabled = true; return rpc('atend_situacao', { p_pedido: id, p_situacao: 'saiu_entrega' }, 'Pedido ' + nome + ' saiu para entrega.'); }

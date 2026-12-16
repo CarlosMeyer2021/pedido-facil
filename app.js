@@ -1386,31 +1386,69 @@
     if (e.target.dataset.fl) v.loja = e.target.checked; else v.delivery = e.target.checked;
   });
   // entrega
+  // ================= ENTREGA =================
+  const ENT_INFO = {
+    bairro: 'O cliente digita o CEP e a taxa vem do bairro dele. É o jeito mais preciso: não depende de localização por mapa.',
+    distancia: 'A taxa é calculada pela distância em linha reta, do ponto da loja até o CEP do cliente. A localização do CEP é aproximada: se a taxa sair errada, prefira cobrar por bairro.',
+    gratis: 'O cliente informa o endereço normalmente e não paga taxa de entrega.',
+    retirada: 'O cliente não informa endereço e não paga taxa: ele manda o motoboy dele buscar o pedido na loja. No Painel de atendimento o pedido aparece como RETIRADA.'
+  };
+  const normB = (s) => ' ' + String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const ABREV_B = [[' jd ', ' jardim '], [' jdm ', ' jardim '], [' pq ', ' parque '], [' vl ', ' vila '], [' v ', ' vila '], [' sta ', ' santa '], [' sto ', ' santo '],
+    [' res ', ' residencial '], [' cj ', ' conjunto '], [' conj ', ' conjunto '], [' chac ', ' chacara '], [' cid ', ' cidade '], [' n sra ', ' nossa senhora ']];
+  const chaveB = (s) => { let t = normB(s); ABREV_B.forEach(([a, b]) => { while (t.includes(a)) t = t.replace(a, b); }); return t.trim(); };
+  const kmTxt = (n) => String(Math.round(Number(n) * 10) / 10).replace('.', ',') + ' km';
   function renderEntrega() {
-    const porDist = $('lEntregaPor').value === 'distancia';
-    $('lBairrosBox').hidden = porDist;
-    $('lFaixasBox').hidden = !porDist;
-    $('lBairros').innerHTML = lForm.bairros.length ? lForm.bairros.map((b, i) => `
-      <li class="citem"><span class="cname"><strong>${esc(b.bairro)}</strong>${b.cidade ? '<small>' + esc(b.cidade) + '</small>' : ''}</span>
-        <label class="mini-toggle"><input type="checkbox" data-bat="${i}" ${b.ativo !== false ? 'checked' : ''}> atende</label>
-        <input class="promo" data-btx="${i}" inputmode="numeric" value="${esc(b.taxa)}" aria-label="Taxa de entrega para ${esc(b.bairro)}">
-        <button type="button" class="x" data-bdel="${i}" aria-label="Tirar bairro ${esc(b.bairro)}">${xSvg}</button></li>`).join('')
-      : '<li class="empty">Nenhum bairro cadastrado. Sem bairro, o cliente não consegue pedir delivery.</li>';
+    const por = $('lEntregaPor').value;
+    const ok013 = !!lForm.bairrosOk;
+    $('lEntregaInfo').textContent = ENT_INFO[por] || '';
+    $('lEntAviso').hidden = ok013 || !['gratis', 'retirada'].includes(por);
+    const comMapa = por === 'bairro' || por === 'distancia';
+    $('lLocalBox').hidden = !comMapa;
+    $('lFaixasBox').hidden = !comMapa;
+    $('lFaixasT').textContent = por === 'distancia' ? 'Faixas de distância (cobradas)' : 'Faixas para sugerir a taxa';
+    $('lFaixasHelp').textContent = por === 'distancia'
+      ? 'A taxa cobrada é a da primeira faixa que cobre a distância. Passou da maior faixa, a loja não entrega.'
+      : 'Só servem para sugerir a taxa quando você localiza bairros próximos. Quem cobra é a taxa de cada bairro.';
+    $('lBairrosBox').hidden = por !== 'bairro';
+    $('lCombinar').checked = !!lForm.combinar; $('lCombinar').disabled = !ok013;
+    renderBairros(); renderFaixas();
+    if (comMapa) mapaLoja();
+  }
+  function renderFaixas() {
     $('lFaixas').innerHTML = lForm.faixas.length ? lForm.faixas.map((f, i) => `
       <li class="citem"><span class="cname"><strong>Até ${esc(f.km)} km</strong></span>
         <input class="promo" data-ftx="${i}" inputmode="numeric" value="${esc(f.taxa)}" aria-label="Taxa até ${esc(f.km)} km">
         <button type="button" class="x" data-fdel="${i}" aria-label="Tirar faixa até ${esc(f.km)} km">${xSvg}</button></li>`).join('')
-      : '<li class="empty">Nenhuma faixa cadastrada. Sem faixa, o cliente não consegue pedir delivery.</li>';
+      : `<li class="empty">${$('lEntregaPor').value === 'distancia' ? 'Nenhuma faixa cadastrada. Sem faixa, o cliente não consegue pedir delivery.' : 'Nenhuma faixa. Sem faixas, os bairros localizados vêm sem taxa sugerida.'}</li>`;
+  }
+  function renderBairros() {
+    const ok013 = !!lForm.bairrosOk;
+    const q = chaveB($('lbBusca').value);
+    const vis = lForm.bairros.map((b, i) => [b, i]).filter(([b]) => !q || chaveB(b.bairro).includes(q) || (b.nomes || []).some((n) => chaveB(n.nome).includes(q)));
+    $('lbConta').textContent = lForm.bairros.length ? (q ? vis.length + ' de ' : '') + lForm.bairros.length + ' bairro(s) · ' + lForm.bairros.filter((b) => b.ativo !== false).length + ' atendido(s)' : '';
+    $('lBairros').innerHTML = lForm.bairros.length ? (vis.length ? vis.map(([b, i]) => `
+      <li class="citem brow ${b.ativo === false ? 'off' : ''}"><span class="cname"><strong>${esc(b.bairro)}</strong><small>${esc(b.cidade || '')}${b.dist != null && b.dist !== '' ? (b.cidade ? ' · ' : '') + '~' + kmTxt(b.dist) : ''}</small>
+          ${(b.nomes || []).map((n) => `<span class="b-alias">também: ${esc(n.nome)} <button type="button" data-adel="${n.id}" data-ai="${i}" aria-label="Tirar o nome alternativo ${esc(n.nome)}">×</button></span>`).join('')}</span>
+        <label class="mini-toggle"><input type="checkbox" data-bat="${i}" ${b.ativo !== false ? 'checked' : ''}> atende</label>
+        <label class="b-campo">Taxa<input class="promo" data-btx="${i}" inputmode="numeric" value="${esc(b.taxa)}" aria-label="Taxa de entrega para ${esc(b.bairro)}"></label>
+        ${ok013 ? `<label class="b-campo">Tempo (min)<input data-btp="${i}" inputmode="numeric" value="${esc(b.tempo || '')}" placeholder="—" aria-label="Tempo previsto em minutos para ${esc(b.bairro)}"></label>
+        <label class="b-campo">Mínimo<input class="promo" data-bmn="${i}" inputmode="numeric" value="${esc(b.minimo || '')}" placeholder="—" aria-label="Pedido mínimo para ${esc(b.bairro)}"></label>` : ''}
+        <button type="button" class="x" data-bdel="${i}" aria-label="Tirar bairro ${esc(b.bairro)}">${xSvg}</button></li>`).join('') : '<li class="empty">Nenhum bairro com esse nome.</li>')
+      : '<li class="empty">Nenhum bairro cadastrado. Use "Localizar bairros próximos" ou adicione à mão.</li>';
   }
   $('lEntregaPor').addEventListener('change', renderEntrega);
+  $('lCombinar').addEventListener('change', () => { lForm.combinar = $('lCombinar').checked; });
+  $('lbBusca').addEventListener('input', renderBairros);
   $('lbAdd').addEventListener('click', () => {
     const bairro = $('lbNome').value.trim();
     if (!bairro) { toast('Digite o nome do bairro', true); $('lbNome').focus(); return; }
-    if (lForm.bairros.some((b) => b.bairro.toLowerCase() === bairro.toLowerCase() && (b.cidade || '').toLowerCase() === $('lbCidade').value.trim().toLowerCase())) { toast('Esse bairro já está na lista', true); return; }
-    lForm.bairros.push({ bairro, cidade: $('lbCidade').value.trim(), taxa: $('lbTaxa').value || '0,00', ativo: true });
+    const cid = $('lbCidade').value.trim() || lForm.city || '';
+    if (lForm.bairros.some((b) => chaveB(b.bairro) === chaveB(bairro) && normB(b.cidade) === normB(cid))) { toast('Esse bairro já está na lista', true); return; }
+    lForm.bairros.push({ bairro, cidade: cid, taxa: $('lbTaxa').value || '0,00', ativo: true, nomes: [] });
     lForm.bairros.sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'));
     $('lbNome').value = ''; $('lbTaxa').value = '';
-    renderEntrega(); $('lbNome').focus();
+    renderBairros(); $('lbNome').focus();
   });
   $('lfAdd').addEventListener('click', () => {
     const km = dec($('lfKm').value);
@@ -1419,20 +1457,188 @@
     lForm.faixas.push({ km: String(km).replace('.', ','), taxa: $('lfTaxa').value || '0,00' });
     lForm.faixas.sort((a, b) => dec(a.km) - dec(b.km));
     $('lfKm').value = ''; $('lfTaxa').value = '';
-    renderEntrega(); $('lfKm').focus();
+    renderFaixas(); $('lfKm').focus();
   });
   [['lbNome', 'lbAdd'], ['lbCidade', 'lbAdd'], ['lbTaxa', 'lbAdd'], ['lfKm', 'lfAdd'], ['lfTaxa', 'lfAdd']].forEach(([i, b]) => $(i).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(b).click(); } }));
   ['lBairros', 'lFaixas'].forEach((box) => {
     $(box).addEventListener('input', (e) => {
       const d = e.target.dataset;
       if (d.btx !== undefined) { e.target.value = maskPrice(e.target.value); lForm.bairros[+d.btx].taxa = e.target.value; }
+      if (d.bmn !== undefined) { e.target.value = e.target.value ? maskPrice(e.target.value) : ''; lForm.bairros[+d.bmn].minimo = e.target.value; }
+      if (d.btp !== undefined) { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3); lForm.bairros[+d.btp].tempo = e.target.value; }
       if (d.ftx !== undefined) { e.target.value = maskPrice(e.target.value); lForm.faixas[+d.ftx].taxa = e.target.value; }
     });
-    $(box).addEventListener('change', (e) => { if (e.target.dataset.bat !== undefined) lForm.bairros[+e.target.dataset.bat].ativo = e.target.checked; });
-    $(box).addEventListener('click', (e) => {
-      const b = e.target.closest('[data-bdel]'); if (b) { lForm.bairros.splice(+b.dataset.bdel, 1); renderEntrega(); }
-      const f = e.target.closest('[data-fdel]'); if (f) { lForm.faixas.splice(+f.dataset.fdel, 1); renderEntrega(); }
+    $(box).addEventListener('change', (e) => { if (e.target.dataset.bat !== undefined) { lForm.bairros[+e.target.dataset.bat].ativo = e.target.checked; renderBairros(); } });
+    $(box).addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-bdel]'); if (b) { lForm.bairros.splice(+b.dataset.bdel, 1); renderBairros(); }
+      const f = e.target.closest('[data-fdel]'); if (f) { lForm.faixas.splice(+f.dataset.fdel, 1); renderFaixas(); }
+      const a = e.target.closest('[data-adel]');
+      if (a) {
+        try { await SB.from('entrega_bairro_nomes').delete().eq('id', a.dataset.adel); } catch (ex) { toast(ex.message, true); return; }
+        const bb = lForm.bairros[+a.dataset.ai]; bb.nomes = (bb.nomes || []).filter((n) => n.id !== a.dataset.adel);
+        toast('Nome alternativo retirado'); renderBairros();
+      }
     });
+  });
+
+  // ---------- mapa da loja (Leaflet + OpenStreetMap, carregado só quando precisa) ----------
+  let leafletP = null, mapa = null, pino = null, camadaLoc = null;
+  function leaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (!leafletP) leafletP = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+      sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error('mapa indisponível')); };
+      document.head.appendChild(sc);
+    });
+    return leafletP;
+  }
+  function pontoLoja() {
+    const lat = dec($('lLat').value), lng = dec($('lLng').value);
+    return $('lLat').value.trim() && $('lLng').value.trim() && !isNaN(lat) && !isNaN(lng) ? [lat, lng] : null;
+  }
+  async function mapaLoja() {
+    let L;
+    try { L = await leaflet(); } catch (e) { $('lMapaLoja').hidden = true; return; }
+    $('lMapaLoja').hidden = false;
+    const p = pontoLoja(), centro = p || [-23.5505, -46.6333], zoom = p ? 16 : 11;
+    if (!mapa) {
+      mapa = L.map('lMapaLoja', { scrollWheelZoom: false }).setView(centro, zoom);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; colaboradores do OpenStreetMap' }).addTo(mapa);
+      pino = L.marker(centro, { draggable: true, title: 'Loja (arraste até a porta)' }).addTo(mapa);
+      const marca = (ll) => { $('lLat').value = ll.lat.toFixed(6); $('lLng').value = ll.lng.toFixed(6); renderMapaLoja(); };
+      pino.on('dragend', () => marca(pino.getLatLng()));
+      mapa.on('click', (ev) => { pino.setLatLng(ev.latlng); marca(ev.latlng); });
+    } else { pino.setLatLng(centro); mapa.setView(centro, zoom); }
+    if (camadaLoc) { camadaLoc.remove(); camadaLoc = null; }
+    setTimeout(() => mapa.invalidateSize(), 60);
+  }
+  ['lLat', 'lLng'].forEach((id) => $(id).addEventListener('change', () => { if (pino && pontoLoja()) { pino.setLatLng(pontoLoja()); mapa.setView(pontoLoja(), 16); } }));
+
+  // ---------- localizar bairros próximos (Overpass / OpenStreetMap) ----------
+  let achados = [];
+  $('locRaio').addEventListener('change', () => { $('locOutroBox').hidden = $('locRaio').value !== 'outro'; });
+  function distKm(a, b) {
+    const R = 6371, r = (x) => x * Math.PI / 180;
+    const dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function taxaSugerida(km) {
+    const f = lForm.faixas.map((x) => ({ km: dec(x.km), taxa: x.taxa })).sort((a, b) => a.km - b.km).find((x) => x.km >= km);
+    return f ? f.taxa : '';
+  }
+  $('locBuscar').addEventListener('click', async () => {
+    const p = pontoLoja();
+    if (!p) { toast('Marque primeiro o ponto da loja no mapa', true); $('lGeoCep').focus(); return; }
+    const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
+    if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
+    const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
+    const q = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};way["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};);out center tags;`;
+    const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
+    $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja…';
+    let j = null;
+    try {
+      const resp = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
+      j = resp.ok ? await resp.json() : null;
+    } catch (e) { j = null; }
+    bt.disabled = false; bt.textContent = 'Buscar bairros';
+    if (!j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
+    const cad = new Set(lForm.bairros.map((b) => chaveB(b.bairro)));
+    const porNome = new Map();
+    (j.elements || []).forEach((el) => {
+      const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
+      const c = el.type === 'node' ? [el.lat, el.lon] : el.center ? [el.center.lat, el.center.lon] : null; if (!c) return;
+      const d = distKm(p, c);
+      const k = chaveB(nome);
+      const atual = porNome.get(k);
+      if (!atual || d < atual.dist) porNome.set(k, { nome, dist: d, centro: c, parcial: el.type !== 'node' && d > km, cidade: (el.tags['addr:city'] || el.tags['is_in:city'] || '') });
+    });
+    achados = [...porNome.entries()].map(([k, v]) => ({ ...v, k, ja: cad.has(k), taxa: taxaSugerida(v.dist), cidade: v.cidade || lForm.city || '' }))
+      .sort((a, b) => a.dist - b.dist);
+    if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). Marque os que a loja atende, confira as taxas e clique em "Cadastrar selecionados".';
+    $('locRes').hidden = false; $('locTodos').checked = false;
+    renderAchados();
+    // mostra no mapa
+    try {
+      const L = await leaflet();
+      if (camadaLoc) camadaLoc.remove();
+      camadaLoc = L.layerGroup([L.circle(p, { radius: r, color: '#1D4ED8', weight: 1, fillOpacity: 0.06 })]
+        .concat(achados.map((a) => L.circleMarker(a.centro, { radius: 5, color: a.ja ? '#16A34A' : '#F59E0B' }).bindTooltip(a.nome)))).addTo(mapa);
+      mapa.fitBounds(L.circle(p, { radius: r }).addTo(mapa).getBounds()); 
+    } catch (e) { /* sem mapa */ }
+  });
+  function renderAchados() {
+    $('locList').innerHTML = achados.map((a, i) => `<li class="${a.ja ? 'ja' : ''}">
+      <label class="loc-chk"><input type="checkbox" data-loc="${i}" ${a.sel ? 'checked' : ''} ${a.ja ? 'disabled' : ''} aria-label="Atender ${esc(a.nome)}"></label>
+      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${esc(a.cidade)} · ~${kmTxt(a.dist)}${a.parcial ? ' · parte dentro do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
+      ${a.ja ? '' : `<label class="b-campo">Taxa<input class="promo" data-loctx="${i}" inputmode="numeric" value="${esc(a.taxa)}" placeholder="${a.taxa ? '' : 'fora das faixas'}"></label>`}
+    </li>`).join('');
+  }
+  $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) achados[+i].sel = e.target.checked; });
+  $('locList').addEventListener('input', (e) => { const i = e.target.dataset.loctx; if (i !== undefined) { e.target.value = maskPrice(e.target.value); achados[+i].taxa = e.target.value; } });
+  $('locTodos').addEventListener('change', () => { achados.forEach((a) => { if (!a.ja) a.sel = $('locTodos').checked; }); renderAchados(); });
+  $('locCadastrar').addEventListener('click', () => {
+    const sel = achados.filter((a) => a.sel && !a.ja);
+    if (!sel.length) { toast('Marque os bairros que a loja atende', true); return; }
+    const semTaxa = sel.filter((a) => !a.taxa);
+    if (semTaxa.length) { toast('Informe a taxa de: ' + semTaxa.map((a) => a.nome).join(', '), true); return; }
+    sel.forEach((a) => { lForm.bairros.push({ bairro: a.nome, cidade: a.cidade, taxa: a.taxa, ativo: true, dist: Math.round(a.dist * 100) / 100, nomes: [] }); a.ja = true; a.sel = false; });
+    lForm.bairros.sort((x, y) => x.bairro.localeCompare(y.bairro, 'pt-BR'));
+    renderAchados(); renderBairros();
+    toast(sel.length + ' bairro(s) adicionado(s). Salve a loja para valer.');
+  });
+
+  // ---------- bairros procurados e não atendidos ----------
+  let naoAt = [];
+  async function carregarNaoAt() {
+    $('lNaoAtBox').hidden = true;
+    if (!lForm.bairrosOk || !lEditing) return;
+    try { naoAt = await SB.from('bairros_procurados').select('*').eq('loja_id', lEditing).eq('resolvido', false).order('vezes', { ascending: false }); } catch (e) { return; }
+    renderNaoAt();
+  }
+  function renderNaoAt() {
+    $('lNaoAtBox').hidden = !naoAt.length;
+    const salvo = db.stores.find((x) => x.id === lEditing) || { bairros: [] };
+    const opts = (salvo.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}${b.cidade ? ' · ' + esc(b.cidade) : ''}</option>`).join('');
+    $('lNaoAt').innerHTML = naoAt.map((n, i) => `<li>
+      <span class="loc-n"><strong>${esc(n.bairro)}</strong><small>${esc([n.cidade_uf, n.cep ? 'CEP ' + n.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2') : ''].filter(Boolean).join(' · '))} · ${n.vezes} ${n.vezes === 1 ? 'vez' : 'vezes'} · última em ${new Date(n.ultima_em).toLocaleDateString('pt-BR')}</small></span>
+      <span class="nao-acoes">
+        ${opts ? `<label class="b-campo">É o mesmo que<select data-nmesmo="${i}"><option value="">Escolha…</option>${opts}</select></label><button type="button" class="btn-ghost small" data-nligar="${i}">Ligar</button>` : ''}
+        <label class="b-campo">Taxa<input class="promo" data-ntx="${i}" inputmode="numeric" placeholder="R$"></label><button type="button" class="btn-ghost small" data-natender="${i}">Atender</button>
+        <button type="button" class="linkish small" data-nign="${i}">Ignorar</button>
+      </span></li>`).join('');
+  }
+  async function resolverNaoAt(i) {
+    try { await SB.from('bairros_procurados').update({ resolvido: true }).eq('id', naoAt[i].id); } catch (e) { toast(e.message, true); return false; }
+    naoAt.splice(i, 1); renderNaoAt(); return true;
+  }
+  $('lNaoAt').addEventListener('input', (e) => { if (e.target.dataset.ntx !== undefined) e.target.value = maskPrice(e.target.value); });
+  $('lNaoAt').addEventListener('click', async (e) => {
+    const lig = e.target.closest('[data-nligar]'), at = e.target.closest('[data-natender]'), ig = e.target.closest('[data-nign]');
+    if (lig) {
+      const i = +lig.dataset.nligar, n = naoAt[i];
+      const bid = $('lNaoAt').querySelector(`[data-nmesmo="${i}"]`).value;
+      if (!bid) { toast('Escolha o bairro cadastrado', true); return; }
+      let row;
+      try { [row] = await SB.from('entrega_bairro_nomes').insert({ loja_id: lEditing, bairro_id: bid, nome: n.bairro }); } catch (ex) { toast(ex.message, true); return; }
+      [lForm.bairros, (db.stores.find((x) => x.id === lEditing) || { bairros: [] }).bairros].forEach((lista) => {
+        const b = (lista || []).find((x) => x.id === bid); if (b) b.nomes = (b.nomes || []).concat([{ id: row ? row.id : '', nome: n.bairro }]);
+      });
+      await resolverNaoAt(i); renderBairros();
+      toast('"' + n.bairro + '" agora é reconhecido como nome alternativo.');
+    }
+    if (at) {
+      const i = +at.dataset.natender, n = naoAt[i];
+      const tx = $('lNaoAt').querySelector(`[data-ntx="${i}"]`).value;
+      if (!tx) { toast('Informe a taxa para esse bairro', true); return; }
+      if (!lForm.bairros.some((b) => chaveB(b.bairro) === chaveB(n.bairro))) lForm.bairros.push({ bairro: n.bairro, cidade: n.cidade_uf || lForm.city || '', taxa: tx, ativo: true, nomes: [] });
+      lForm.bairros.sort((x, y) => x.bairro.localeCompare(y.bairro, 'pt-BR'));
+      await resolverNaoAt(i); renderBairros();
+      toast(n.bairro + ' adicionado. Salve a loja para valer.');
+    }
+    if (ig) { const i = +ig.dataset.nign; if (await resolverNaoAt(i)) toast('Ignorado'); }
   });
   const mapaUrl = (lat, lng) => 'https://www.google.com/maps?q=' + lat + ',' + lng;
   function renderMapaLoja() {
@@ -1451,14 +1657,14 @@
       const r = await GeoCep.local(cep, { rua: $('lStreet').value.trim(), cidade: (cid[0] || '').trim(), uf: (cid[1] || '').trim() });
       if (!r) { toast('Não foi possível achar a localização desse CEP. Use a localização do aparelho estando na loja, ou digite a latitude e a longitude.', true); return; }
       $('lLat').value = r.lat.toFixed(6); $('lLng').value = r.lng.toFixed(6);
-      renderMapaLoja();
-      toast('Localização preenchida pelo CEP. Confira no mapa e salve a loja.');
+      renderMapaLoja(); mapaLoja();
+      toast('Localização preenchida pelo CEP. Arraste o alfinete até a porta da loja, se precisar, e salve.');
     } finally { b.disabled = false; b.textContent = 'Achar pelo CEP da loja'; }
   });
   $('lGeo').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Este navegador não informa a localização', true); return; }
     navigator.geolocation.getCurrentPosition((p) => {
-      $('lLat').value = p.coords.latitude.toFixed(6); $('lLng').value = p.coords.longitude.toFixed(6);
+      $('lLat').value = p.coords.latitude.toFixed(6); $('lLng').value = p.coords.longitude.toFixed(6); renderMapaLoja(); mapaLoja();
       toast('Localização preenchida. Use isto estando na loja.');
     }, () => toast('Não foi possível pegar a localização. Permita o acesso ou digite a latitude e longitude.', true), { enableHighAccuracy: true, timeout: 15000 });
   });
@@ -1570,7 +1776,7 @@
     Object.keys(LF).forEach((id) => { $(id).value = lForm[LF[id]] || ''; });
     $('lTable').innerHTML = (lForm.table ? '' : '<option value="">Escolha a tabela</option>') + db.tables.map((t) => `<option value="${t.id}" ${lForm.table === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('lPixTipo').value = lForm.pixTipo || '';
-    $('lEntregaPor').value = lForm.entregaPor || 'distancia';
+    $('lEntregaPor').value = lForm.entregaPor || 'bairro';
     $('lAtLoja').checked = lForm.atendeLoja !== false;
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
@@ -1592,6 +1798,7 @@
     $('lojaFormTitle').textContent = 'Loja ' + lForm.code + (lForm.situacao && lForm.situacao !== 'ativa' ? ' · ' + (ST_LOJA[lForm.situacao] || lForm.situacao) : '');
     $('lErr').textContent = '';
     renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja(); renderAtend();
+    carregarNaoAt();
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
@@ -1721,7 +1928,7 @@
     let de = $('pedDe').value || hojeISO(), ate = $('pedAte').value || de;
     if (ate < de) { [de, ate] = [ate, de]; $('pedDe').value = de; $('pedAte').value = ate; }
     const ini = new Date(de + 'T00:00:00'), fim = new Date(new Date(ate + 'T00:00:00').getTime() + 86400000);
-    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : ''))
+    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : '') + (db.stores.some((x) => x.bairrosOk) ? ',retirada,taxa_status' : ''))
       .gte('criado_em', ini.toISOString()).lt('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
     if ($('pedLoja').value) q = q.eq('loja_id', $('pedLoja').value);
     try { pedidos = await q; } catch (e) { if (!silencioso) toast(e.message, true); return; }
@@ -1773,7 +1980,7 @@
     $('pedList').innerHTML = list.map((p) => {
       const h = new Date(p.criado_em);
       return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
-        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}</strong>
+        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}${['aguardando_loja', 'aguardando_cliente'].includes(p.taxa_status) && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Taxa a combinar</span>' : ''}</strong>
         <span>${variosDias ? pad(h.getDate()) + '/' + pad(h.getMonth() + 1) + ' ' : ''}${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
       </button></li>`;
     }).join('');
@@ -1812,7 +2019,7 @@
         ${st.street ? `<div class="cp-c cp-p">${esc([st.street + (st.num ? ', ' + st.num : ''), st.hood, st.city].filter(Boolean).join(' · '))}</div>` : ''}
         <div class="cp-hr"></div>
         <div class="cp-c"><b>PEDIDO Nº ${p.numero}</b></div>
-        <div class="cp-c cp-grande">${p.canal === 'loja' ? (ehComanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : 'DELIVERY'}</div>
+        <div class="cp-c cp-grande">${p.canal === 'loja' ? (ehComanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</div>
         <div class="cp-c cp-p">${quando} · ${esc(sit)}</div>
         <div class="cp-hr"></div>
         ${corpo}
@@ -1826,7 +2033,8 @@
         ${p.pago_em ? `<div class="cp-p">Pago · confirmado em ${new Date(p.pago_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
         <div class="cp-hr"></div>
         <div><b>Cliente:</b> ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}</div>
-        ${p.canal === 'delivery' ? `<div><b>Entrega:</b> ${esc([p.rua + ', ' + p.numero_endereco, p.complemento, p.bairro, p.cidade_uf].filter(Boolean).join(' · '))}${p.cep ? ' · CEP ' + esc(p.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : ''}</div>` : ''}
+        ${p.retirada ? `<div><b>Retirada:</b> o cliente manda buscar${p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : ''}</div>` : ''}
+        ${p.canal === 'delivery' && !p.retirada ? `<div><b>Entrega:</b> ${esc([p.rua + ', ' + p.numero_endereco, p.complemento, p.bairro, p.cidade_uf].filter(Boolean).join(' · '))}${p.cep ? ' · CEP ' + esc(p.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : ''}</div>` : ''}
         ${p.referencia ? `<div><b>Referência:</b> ${esc(p.referencia)}</div>` : ''}
         ${p.distancia_km != null ? `<div><b>Distância:</b> ${String(Number(p.distancia_km).toFixed(1)).replace('.', ',')} km (linha reta)</div>` : ''}
         ${p.observacoes ? `<div><b>Obs. do pedido:</b> ${esc(p.observacoes)}</div>` : ''}
