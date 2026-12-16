@@ -1667,29 +1667,54 @@
     $('lEndBusca').value = q;
     const b = $('lEndBuscar'); b.disabled = true; b.textContent = 'Procurando…';
     $('lEndMsg').className = 'end-msg'; $('lEndMsg').textContent = 'Procurando o endereço…';
-    // o CEP atrapalha a busca no OpenStreetMap (poucos CEPs cadastrados): tenta sem ele e, se não achar, sem o número
-    const semCep = q.replace(/\b\d{5}-?\d{3}\b/g, '').replace(/(,\s*)+$/, '').replace(/,\s*,/g, ',').trim();
-    const semNum = semCep.replace(/,\s*\d+[a-zA-Z]?\s*(?=,|$)/, '');
-    const tentativas = [...new Set([semCep, semNum])].filter((x) => x.length >= 6);
-    let j = null;
+    // várias tentativas, da mais precisa para a mais aberta (o OpenStreetMap exige que todas as palavras batam;
+    // bairro e CEP muitas vezes estão com outro nome ou nem estão lá, então saem das tentativas seguintes)
+    const expande = (t) => t.replace(/\bR\.\s*/gi, 'Rua ').replace(/\bAv\.?\s+/gi, 'Avenida ').replace(/\bTv\.?\s+/gi, 'Travessa ').replace(/\bEstr\.?\s+/gi, 'Estrada ').replace(/\bPça\.?\s+|\bPc\.?\s+/gi, 'Praça ');
+    const cidUf = ($('lCity').value || '').split('/').map((x) => x.trim());
+    const rua = expande($('lStreet').value.trim()), num = $('lNum').value.trim();
+    const texto = expande(q).replace(/\b\d{5}-?\d{3}\b/g, '').replace(/\s+-\s+/g, ', ').replace(/,\s*,/g, ',').replace(/[,\s]+$/, '').trim();
+    const partes = texto.split(',').map((x) => x.trim()).filter(Boolean);
+    const tentativas = [];
+    if (rua && cidUf[0]) {
+      if (num) tentativas.push({ street: num + ' ' + rua, city: cidUf[0], state: cidUf[1] || '' });
+      tentativas.push({ street: rua, city: cidUf[0], state: cidUf[1] || '' });
+    }
+    tentativas.push({ q: texto });
+    // sem número e sem bairro: rua + cidade + UF
+    if (partes.length >= 3) tentativas.push({ q: [partes[0]].concat(partes.slice(-2)).join(', ') });
+    let j = null, usada = null;
     for (let t = 0; t < tentativas.length; t++) {
       if (t) await new Promise((r) => setTimeout(r, 1100));   // regra do serviço: 1 consulta por segundo
+      const prm = Object.assign({ format: 'jsonv2', countrycodes: 'br', limit: '5', addressdetails: '1' }, tentativas[t]);
+      Object.keys(prm).forEach((k) => { if (prm[k] === '') delete prm[k]; });
       try {
-        const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: tentativas[t], format: 'jsonv2', countrycodes: 'br', limit: '5', addressdetails: '1' });
-        const r = await fetch(u, { headers: { Accept: 'application/json' } });
+        const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams(prm), { headers: { Accept: 'application/json' } });
         j = r.ok ? await r.json() : null;
       } catch (e) { j = null; }
-      if (!j || j.length) break;
+      if (!j) break;
+      if (j.length) { usada = t; break; }
+    }
+    // último recurso: o ponto do CEP (aproximado)
+    let peloCep = null;
+    if (j && !j.length && digits($('lCep').value).length === 8 && window.GeoCep) {
+      const g = await GeoCep.local(digits($('lCep').value), { rua, cidade: cidUf[0], uf: cidUf[1] });
+      if (g) peloCep = { lat: g.lat, lng: g.lng, nome: 'ponto aproximado do CEP ' + $('lCep').value, casa: false, cep: true };
     }
     b.disabled = false; b.textContent = 'Localizar no mapa';
-    if (!j) { $('lEndMsg').className = 'end-msg erro'; $('lEndMsg').textContent = 'Não foi possível procurar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns segundos, ou clique no mapa no lugar da loja.'; return; }
-    endAchados = j.filter((x) => isFinite(+x.lat) && isFinite(+x.lon)).map((x) => ({
+    if (!j && !peloCep) { $('lEndMsg').className = 'end-msg erro'; $('lEndMsg').textContent = 'Não foi possível procurar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns segundos, ou clique no mapa no lugar da loja.'; return; }
+    endAchados = (j || []).filter((x) => isFinite(+x.lat) && isFinite(+x.lon)).map((x) => ({
       lat: +x.lat, lng: +x.lon, nome: x.display_name,
       casa: !!(x.address && x.address.house_number) || x.type === 'house' || x.addresstype === 'building'
     }));
+    if (!endAchados.length && peloCep) {
+      usarPonto(peloCep);
+      $('lEndMsg').className = 'end-msg aviso';
+      $('lEndMsg').textContent = 'O endereço não está no OpenStreetMap, então usamos o ' + peloCep.nome + '. Ele pode ficar longe da loja: clique no mapa no lugar certo ou arraste o alfinete até a porta.';
+      return;
+    }
     if (!endAchados.length) {
       $('lEndMsg').className = 'end-msg erro';
-      $('lEndMsg').textContent = 'Endereço não encontrado. Confira a rua e a cidade (sem abreviar), ou tire o número e tente de novo. Também dá para clicar no mapa no lugar da loja.';
+      $('lEndMsg').textContent = 'Esse endereço não está no OpenStreetMap (o mapa gratuito não tem todas as ruas). Clique no mapa no lugar da loja, ou arraste o alfinete até lá; use o "+" para aproximar.';
       $('lEndRes').hidden = true; return;
     }
     if (endAchados.length === 1) { usarPonto(endAchados[0]); return; }
