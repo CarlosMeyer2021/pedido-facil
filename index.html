@@ -716,14 +716,20 @@
 
           <div id="lLocalBox" class="sub-box">
             <h4>Ponto da loja no mapa</h4>
-            <p class="muted">Arraste o alfinete até a porta da loja. Ele é a base para localizar os bairros próximos e calcular distâncias.</p>
+            <p class="muted">Digite o endereço completo da loja e clique em "Localizar no mapa". Depois confira: se o alfinete não ficou na porta, arraste até lá. Ele é a base para localizar os bairros próximos.</p>
+            <div class="end-busca">
+              <label for="lEndBusca" class="sr-only">Endereço completo da loja</label>
+              <input id="lEndBusca" autocomplete="off" placeholder="Rua, número, bairro, cidade - UF">
+              <button type="button" class="btn-dark" id="lEndBuscar">Localizar no mapa</button>
+            </div>
+            <p class="end-msg" id="lEndMsg" role="status" aria-live="polite"></p>
+            <ul class="end-res" id="lEndRes" hidden></ul>
             <div class="mapa-loja" id="lMapaLoja" role="application" aria-label="Mapa com a localização da loja"></div>
             <div class="fields">
               <label class="short">Latitude da loja <input id="lLat" inputmode="decimal" autocomplete="off"></label>
               <label class="short">Longitude da loja <input id="lLng" inputmode="decimal" autocomplete="off"></label>
             </div>
             <div class="geo-acoes">
-              <button type="button" class="btn-ghost" id="lGeoCep">Achar pelo CEP da loja</button>
               <button type="button" class="btn-ghost" id="lGeo">Usar a localização deste aparelho</button>
               <a class="btn-ghost" id="lMapa" href="#" target="_blank" rel="noopener" hidden>Conferir no Google Maps</a>
             </div>

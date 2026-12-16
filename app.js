@@ -1530,7 +1530,7 @@
   }
   $('locBuscar').addEventListener('click', async () => {
     const p = pontoLoja();
-    if (!p) { toast('Marque primeiro o ponto da loja no mapa', true); $('lGeoCep').focus(); return; }
+    if (!p) { toast('Localize primeiro a loja no mapa (pelo endereço)', true); $('lEndBusca').focus(); return; }
     const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
@@ -1648,19 +1648,57 @@
     if (ok) $('lMapa').href = mapaUrl(lat, lng);
   }
   ['lLat', 'lLng'].forEach((id) => $(id).addEventListener('input', renderMapaLoja));
-  $('lGeoCep').addEventListener('click', async () => {
-    const cep = digits($('lCep').value);
-    if (cep.length !== 8) { toast('Preencha o CEP da loja (em Endereço) primeiro', true); $('lCep').focus(); return; }
-    const b = $('lGeoCep'); b.disabled = true; b.textContent = 'Procurando…';
-    try {
-      const cid = ($('lCity').value || '').split('/');
-      const r = await GeoCep.local(cep, { rua: $('lStreet').value.trim(), cidade: (cid[0] || '').trim(), uf: (cid[1] || '').trim() });
-      if (!r) { toast('Não foi possível achar a localização desse CEP. Use a localização do aparelho estando na loja, ou digite a latitude e a longitude.', true); return; }
-      $('lLat').value = r.lat.toFixed(6); $('lLng').value = r.lng.toFixed(6);
-      renderMapaLoja(); mapaLoja();
-      toast('Localização preenchida pelo CEP. Arraste o alfinete até a porta da loja, se precisar, e salve.');
-    } finally { b.disabled = false; b.textContent = 'Achar pelo CEP da loja'; }
+  // ---------- localizar a loja pelo endereço completo (OpenStreetMap / Nominatim) ----------
+  function enderecoLoja() {
+    const cid = ($('lCity').value || '').replace(/\s*\/\s*/, ' - ');
+    return [[$('lStreet').value.trim(), $('lNum').value.trim()].filter(Boolean).join(', '), $('lHood').value.trim(), cid.trim(), $('lCep').value.trim()].filter(Boolean).join(', ');
+  }
+  let endAchados = [];
+  function usarPonto(r) {
+    $('lLat').value = r.lat.toFixed(6); $('lLng').value = r.lng.toFixed(6);
+    renderMapaLoja(); mapaLoja();
+    $('lEndRes').hidden = true;
+    $('lEndMsg').className = 'end-msg ' + (r.casa ? 'ok' : 'aviso');
+    $('lEndMsg').textContent = (r.casa ? 'Achamos o número da loja: ' : 'Achamos a rua, mas não o número exato: o alfinete ficou num ponto da rua. Arraste até a porta da loja. ') + r.nome;
+  }
+  $('lEndBuscar').addEventListener('click', async () => {
+    const q = $('lEndBusca').value.trim() || enderecoLoja();
+    if (!q || q.length < 8) { toast('Digite o endereço completo da loja', true); $('lEndBusca').focus(); return; }
+    $('lEndBusca').value = q;
+    const b = $('lEndBuscar'); b.disabled = true; b.textContent = 'Procurando…';
+    $('lEndMsg').className = 'end-msg'; $('lEndMsg').textContent = 'Procurando o endereço…';
+    // o CEP atrapalha a busca no OpenStreetMap (poucos CEPs cadastrados): tenta sem ele e, se não achar, sem o número
+    const semCep = q.replace(/\b\d{5}-?\d{3}\b/g, '').replace(/(,\s*)+$/, '').replace(/,\s*,/g, ',').trim();
+    const semNum = semCep.replace(/,\s*\d+[a-zA-Z]?\s*(?=,|$)/, '');
+    const tentativas = [...new Set([semCep, semNum])].filter((x) => x.length >= 6);
+    let j = null;
+    for (let t = 0; t < tentativas.length; t++) {
+      if (t) await new Promise((r) => setTimeout(r, 1100));   // regra do serviço: 1 consulta por segundo
+      try {
+        const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: tentativas[t], format: 'jsonv2', countrycodes: 'br', limit: '5', addressdetails: '1' });
+        const r = await fetch(u, { headers: { Accept: 'application/json' } });
+        j = r.ok ? await r.json() : null;
+      } catch (e) { j = null; }
+      if (!j || j.length) break;
+    }
+    b.disabled = false; b.textContent = 'Localizar no mapa';
+    if (!j) { $('lEndMsg').className = 'end-msg erro'; $('lEndMsg').textContent = 'Não foi possível procurar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns segundos, ou clique no mapa no lugar da loja.'; return; }
+    endAchados = j.filter((x) => isFinite(+x.lat) && isFinite(+x.lon)).map((x) => ({
+      lat: +x.lat, lng: +x.lon, nome: x.display_name,
+      casa: !!(x.address && x.address.house_number) || x.type === 'house' || x.addresstype === 'building'
+    }));
+    if (!endAchados.length) {
+      $('lEndMsg').className = 'end-msg erro';
+      $('lEndMsg').textContent = 'Endereço não encontrado. Confira a rua e a cidade (sem abreviar), ou tire o número e tente de novo. Também dá para clicar no mapa no lugar da loja.';
+      $('lEndRes').hidden = true; return;
+    }
+    if (endAchados.length === 1) { usarPonto(endAchados[0]); return; }
+    $('lEndMsg').className = 'end-msg'; $('lEndMsg').textContent = 'Achamos mais de um lugar. Escolha o certo:';
+    $('lEndRes').hidden = false;
+    $('lEndRes').innerHTML = endAchados.map((r, i) => `<li><button type="button" data-end="${i}">${esc(r.nome)}${r.casa ? ' <span class="end-tag">número exato</span>' : ''}</button></li>`).join('');
   });
+  $('lEndBusca').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('lEndBuscar').click(); } });
+  $('lEndRes').addEventListener('click', (e) => { const b = e.target.closest('[data-end]'); if (b) usarPonto(endAchados[+b.dataset.end]); });
   $('lGeo').addEventListener('click', () => {
     if (!navigator.geolocation) { toast('Este navegador não informa a localização', true); return; }
     navigator.geolocation.getCurrentPosition((p) => {
@@ -1799,6 +1837,7 @@
     $('lErr').textContent = '';
     renderHours(); renderFormasLoja(); renderEntrega(); renderQr(); renderRecebe(); renderMapaLoja(); renderAtend();
     carregarNaoAt();
+    $('lEndBusca').value = enderecoLoja(); $('lEndMsg').textContent = ''; $('lEndRes').hidden = true;
   }
   $('lojaList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-lid]');
