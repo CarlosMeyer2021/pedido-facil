@@ -757,10 +757,11 @@
                   <select id="locRaio"><option value="1">1 km</option><option value="2">2 km</option><option value="3" selected>3 km</option><option value="5">5 km</option><option value="8">8 km</option><option value="10">10 km</option><option value="outro">Outro…</option></select>
                 </label>
                 <label id="locOutroBox" hidden>Km <input id="locOutro" inputmode="decimal" placeholder="ex.: 4" autocomplete="off"></label>
+                <label>Taxa R$ <input id="locTaxa" class="loc-taxa" inputmode="numeric" placeholder="ex.: 10,00" autocomplete="off" aria-describedby="locMsg"></label>
                 <button type="button" class="btn-dark" id="locBuscar">Buscar bairros</button>
               </div>
               <div id="locFaixasSlot"></div>
-              <p class="muted small-note" id="locMsg">Defina acima o preço por distância (ex.: até 3 km R$ 10,00; até 5 km R$ 20,00). Ao buscar, cada bairro já vem marcado com a taxa da sua faixa: é só salvar a loja.</p>
+              <p class="muted small-note" id="locMsg">Defina acima o preço por distância (ex.: até 3 km R$ 10,00; até 5 km R$ 20,00). Ou informe a taxa ao lado do raio: todos os bairros achados vêm com ela. Depois é só salvar a loja.</p>
               <div id="locRes" hidden>
                 <div class="loc-acoes"><label class="mini-toggle"><input type="checkbox" id="locTodos"> marcar todos</label><button type="button" class="btn-ghost" id="locCadastrar">Adicionar à lista agora</button></div>
                 <ul class="loc-list" id="locList"></ul>

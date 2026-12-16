@@ -526,3 +526,4 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .end-res button:hover { border-color: #1D4ED8; }
 .end-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #DCFCE7; color: #166534; font-size: 12px; font-weight: 700; }
 #lFaixasBox.dentro { margin-top: 4px; padding: 10px 12px; border: 1px solid #BFDBFE; border-radius: 10px; background: #fff; }
+.loc-bar .loc-taxa { width: 96px; }

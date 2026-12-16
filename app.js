@@ -1533,6 +1533,7 @@
     const f = lForm.faixas.map((x) => ({ km: dec(x.km), taxa: x.taxa })).sort((a, b) => a.km - b.km).find((x) => x.km >= km);
     return f ? f.taxa : '';
   }
+  $('locTaxa').addEventListener('input', (e) => { e.target.value = maskPrice(e.target.value); });
   $('locBuscar').addEventListener('click', async () => {
     const p = pontoLoja();
     if (!p) { toast('Localize primeiro a loja no mapa (pelo endereço)', true); $('lEndBusca').focus(); return; }
@@ -1540,13 +1541,25 @@
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
     const q = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};way["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};);out center tags;`;
+    const taxaRaio = $('locTaxa').value.trim();
     const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
-    $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja…';
+    $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja… pode levar alguns segundos.';
+    // o servidor gratuito principal às vezes fica fora: tenta os outros (alguns só trazem pontos de bairro)
+    const soPontos = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};);out center tags;`;
+    const SERV = [['https://overpass-api.de/api/interpreter', q], ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', q],
+      ['https://overpass.private.coffee/api/interpreter', soPontos], ['https://overpass.kumi.systems/api/interpreter', soPontos]];
     let j = null;
-    try {
-      const resp = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
-      j = resp.ok ? await resp.json() : null;
-    } catch (e) { j = null; }
+    for (let n = 0; n < SERV.length && !j; n++) {
+      if (n) $('locMsg').textContent = 'O primeiro servidor de mapas não respondeu. Tentando outro (' + (n + 1) + ' de ' + SERV.length + ')…';
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+      try {
+        const resp = await fetch(SERV[n][0], { method: 'POST', body: new URLSearchParams({ data: SERV[n][1] }), signal: ctl.signal });
+        const t = resp.ok ? await resp.text() : '';
+        const x = t.trim().startsWith('{') ? JSON.parse(t) : null;
+        if (x && Array.isArray(x.elements) && !(x.remark && /error/i.test(x.remark))) j = x;
+      } catch (e) { /* tenta o próximo */ }
+      clearTimeout(tm);
+    }
     bt.disabled = false; bt.textContent = 'Buscar bairros';
     if (!j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
     const cad = new Set(lForm.bairros.map((b) => chaveB(b.bairro)));
@@ -1559,11 +1572,11 @@
       const atual = porNome.get(k);
       if (!atual || d < atual.dist) porNome.set(k, { nome, dist: d, centro: c, parcial: el.type !== 'node' && d > km, cidade: (el.tags['addr:city'] || el.tags['is_in:city'] || '') });
     });
-    achados = [...porNome.entries()].map(([k, v]) => { const t = taxaSugerida(v.dist); return { ...v, k, ja: cad.has(k), taxa: t, sel: !cad.has(k) && !!t, cidade: v.cidade || lForm.city || '' }; })
+    achados = [...porNome.entries()].map(([k, v]) => { const t = taxaRaio || taxaSugerida(v.dist); return { ...v, k, ja: cad.has(k), taxa: t, sel: !cad.has(k) && !!t, cidade: v.cidade || lForm.city || '' }; })
       .sort((a, b) => a.dist - b.dist);
     if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
     const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
-    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (marc ? marc + ' já marcado(s) com a taxa da faixa: é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
     $('locRes').hidden = false; $('locTodos').checked = false;
     renderAchados();
     // mostra no mapa
