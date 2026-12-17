@@ -553,3 +553,4 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .f-ac { display: grid; grid-template-columns: 2fr 1.6fr 1fr auto; gap: 8px; align-items: end; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
 .f-ac label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
 @media (max-width: 720px) { .f-ac { grid-template-columns: 1fr 1fr; } }
+.aviso-km { margin: 6px 0 10px; padding: 10px 12px; border-radius: 10px; background: #FFFBEB; border: 1px solid #FCD34D; color: #78350F; font-size: 14px; line-height: 1.45; }

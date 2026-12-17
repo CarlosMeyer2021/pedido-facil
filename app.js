@@ -1632,8 +1632,8 @@
     $('lFaixasBox').classList.toggle('dentro', por === 'bairro');
     $('lFaixasT').textContent = por === 'distancia' ? 'Faixas de distância (cobradas)' : 'Preço por distância';
     $('lFaixasHelp').textContent = por === 'distancia'
-      ? 'A taxa cobrada é a da primeira faixa que cobre a distância. Passou da maior faixa, a loja não entrega.'
-      : 'Os bairros encontrados recebem a taxa da faixa da distância deles. Depois você pode mudar a taxa de um bairro na lista.';
+      ? 'A taxa cobrada é a da primeira faixa que cobre a distância. Passou da maior faixa, a loja não entrega. A distância é em linha reta (vista de cima), não pelo caminho das ruas: o percurso do motoboy costuma ser maior.'
+      : 'Os bairros encontrados recebem a taxa da faixa da distância deles. Depois você pode mudar a taxa de um bairro na lista. A distância é em linha reta (vista de cima), não pelo caminho das ruas.';
     // por bairro, o preço por distância fica dentro de "Localizar bairros próximos"
     if (por === 'bairro') $('locFaixasSlot').appendChild($('lFaixasBox'));
     else $('lLocalBox').after($('lFaixasBox'));
