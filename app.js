@@ -43,7 +43,7 @@
     return calc(12) === +d[12] && calc(13) === +d[13];
   }
   // reduz a imagem para caber no armazenamento do navegador
-  function shrinkImage(file, max, done) {
+  function shrinkImage(file, max, done, transparente) {
     const img = new Image();
     const reader = new FileReader();
     reader.onload = () => { img.src = reader.result; };
@@ -53,11 +53,12 @@
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      // o logo mantém o fundo transparente (ícone da aba); fotos ganham fundo branco
+      if (!transparente) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
       ctx.drawImage(img, 0, 0, c.width, c.height);
-      // WebP é bem menor que JPEG na mesma qualidade; navegador que não gera WebP devolve PNG, aí usa JPEG
+      // WebP é bem menor que JPEG na mesma qualidade; navegador que não gera WebP devolve PNG, aí usa JPEG (ou PNG, se transparente)
       const w = c.toDataURL('image/webp', 0.8);
-      done(w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', 0.82));
+      done(w.startsWith('data:image/webp') ? w : transparente ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82));
     };
     reader.readAsDataURL(file);
   }
@@ -2160,7 +2161,7 @@
   $('lLogoInput').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    shrinkImage(file, 400, setLLogo);
+    shrinkImage(file, 400, setLLogo, true);
     e.target.value = '';
   });
   $('lLogoDel').addEventListener('click', () => setLLogo(''));
