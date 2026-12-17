@@ -1682,6 +1682,7 @@
     const porNome = new Map();
     (j.elements || []).forEach((el) => {
       if (el.tags && el.tags.admin_level === '8') return;   // a cidade inteira não é bairro
+      if (el.tags && el.tags.landuse && !el.tags.place && !el.tags.boundary) return;      // área residencial/condomínio não é bairro
       const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
       const c = el.type === 'node' ? [el.lat, el.lon] : el.center ? [el.center.lat, el.center.lon] : null; if (!c) return;
       const d = distKm(p, c);
