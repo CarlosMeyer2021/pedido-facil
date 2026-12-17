@@ -1011,16 +1011,61 @@
       const st = fim ? (p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido retirado. Bom apetite!') : pronto ? 'PRONTO! Retire no balcão'
         : p.aguarda_pagamento ? 'Aguardando pagamento' : p.situacao === 'pronto' || p.situacao === 'em_preparo' ? 'Preparando…' : 'Na fila da cozinha';
       const html = `<span class="c-mp-n">Pedido nº ${p.numero}${p.mesa ? ' · Comanda ' + esc(p.mesa) : ''}</span><b class="c-mp-st">${st}</b>`;
-      $('dStatus').className = 'c-meuped' + (pronto ? ' pronto' : ''); $('dStatus').innerHTML = html + (pronto || fim ? '' : '<small>Deixe esta tela aberta: o celular avisa quando ficar pronto.</small>');
+      const entregue = p.situacao === 'concluido';
+      ultimoPed = p;
+      $('dStatus').className = 'c-meuped' + (pronto ? ' pronto' : '') + (entregue ? ' entregue' : '');
+      $('dStatus').innerHTML = html + (pronto || fim ? '' : '<small>Deixe esta tela aberta: o celular avisa quando ficar pronto.</small>')
+        + (entregue ? '<div class="c-comp-acoes"><button type="button" class="c-btn ghost" id="dCompVer">Ver comprovante</button><button type="button" class="c-btn" id="dCompBaixar">Baixar comprovante</button></div><div id="dComp" hidden></div>' : '');
       $('dStatus').hidden = false;
-      $('cMeuPed').className = 'c-meuped-bar' + (pronto ? ' pronto' : ''); $('cMeuPed').innerHTML = html; $('cMeuPed').hidden = fim;
+      $('cMeuPed').className = 'c-meuped-bar' + (pronto ? ' pronto' : '') + (entregue ? ' entregue' : '');
+      $('cMeuPed').innerHTML = entregue ? `<span class="c-mp-n">Pedido nº ${p.numero} entregue</span><b class="c-mp-st">Ver comprovante</b>` : html;
+      $('cMeuPed').hidden = fim && !entregue;
       if (pronto && meuUlt !== 'pronto') avisoPronto();
       meuUlt = pronto ? 'pronto' : st;
-      if (fim) { clearInterval(meuT); store.set(MEUPED_KEY, null); }
+      if (fim) {
+        clearInterval(meuT); store.set(MEUPED_KEY, null);
+        // entregue: o comprovante fica disponível por 1 minuto e a tela volta para o cardápio
+        if (entregue) setTimeout(() => { $('cMeuPed').hidden = true; if (!$('dSheet').hidden && !$('dStatus').hidden) fechar('dSheet'); $('dStatus').hidden = true; ultimoPed = null; }, 60000);
+      }
     };
     await passo();
     meuT = setInterval(() => { if (!document.hidden) passo(); }, 5000);
   }
+  // ---------- comprovante do pedido (não é documento fiscal) ----------
+  let ultimoPed = null;
+  function linhasComprovante(p) {
+    const quando = new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const corpo = String(p.texto_whatsapp || '').replace(/[*_~]/g, '').split('\n').map((l) => l.trimEnd())
+      .filter((l, i, a) => l || (a[i - 1] && a[i - 1] !== ''));
+    return [C.loja.nome, 'COMPROVANTE DO PEDIDO', 'Não é documento fiscal', '', 'Pedido nº ' + p.numero + ' · ' + quando, 'Situação: entregue', '']
+      .concat(corpo.length ? corpo : ['Total: ' + money(Number(p.total))]);
+  }
+  function baixarComprovante(p) {
+    const lin = linhasComprovante(p), W = 640, pad = 36, lh = 30;
+    const quebra = [];   // quebra linhas compridas
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    g.font = '22px ui-monospace, Menlo, Consolas, monospace';
+    lin.forEach((l) => { let t = l; while (g.measureText(t).width > W - 2 * pad) { let k = t.length; while (k > 1 && g.measureText(t.slice(0, k)).width > W - 2 * pad) k--; const sp = t.lastIndexOf(' ', k); const corte = sp > 10 ? sp : k; quebra.push(t.slice(0, corte)); t = t.slice(corte).trimStart(); } quebra.push(t); });
+    c.width = W; c.height = pad * 2 + quebra.length * lh;
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#0F172A'; g.textBaseline = 'top';
+    quebra.forEach((l, i) => { g.font = (i < 2 ? 'bold 24px' : '22px') + ' ui-monospace, Menlo, Consolas, monospace'; g.fillText(l, pad, pad + i * lh); });
+    c.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'comprovante-pedido-' + p.numero + '.png';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      toast('Comprovante salvo no celular.');
+    }, 'image/png');
+  }
+  $('dStatus').addEventListener('click', (e) => {
+    if (!ultimoPed) return;
+    if (e.target.closest('#dCompVer')) {
+      const box = $('dComp'); box.hidden = !box.hidden;
+      if (!box.hidden) box.innerHTML = '<pre class="c-comp">' + linhasComprovante(ultimoPed).map(esc).join('\n') + '</pre>';
+      e.target.textContent = box.hidden ? 'Ver comprovante' : 'Esconder comprovante';
+    }
+    if (e.target.closest('#dCompBaixar')) baixarComprovante(ultimoPed);
+  });
   $('cMeuPed').addEventListener('click', () => { $('dTitle').textContent = 'Seu pedido'; $('dPasso').innerHTML = ''; $('dInfo').innerHTML = ''; $('dPix').hidden = true; $('dWa').hidden = true; $('dTaxa').hidden = true; abrir('dSheet'); });
 
   // ---------- instalar o app (delivery) ----------

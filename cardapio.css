@@ -247,3 +247,9 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-aceite.c-promo:has(input:checked) { background: #DCFCE7; border-color: #16A34A; }
 .c-aceite.c-promo:has(input:checked) b { color: #166534; }
 .c-promo-txt { color: #9A3412; }
+
+/* comprovante do pedido (viagem) */
+.c-meuped.entregue { background: #F0FDF4; border-color: #86EFAC; }
+.c-meuped-bar.entregue { background: #166534; }
+.c-comp-acoes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.c-comp { text-align: left; white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px dashed #94A3B8; border-radius: 10px; padding: 12px; margin: 8px 0 0; max-height: 50vh; overflow: auto; }

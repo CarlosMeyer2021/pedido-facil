@@ -1280,19 +1280,15 @@
   }
   ['cliLoja', 'cliPer'].forEach((id) => $(id).addEventListener('change', () => { cliStats = null; carregarCliStats(); }));
   ['cliOrd', 'cliPromo'].forEach((id) => $(id).addEventListener('change', renderClientes));
-  // planilha para o Excel (separada por ponto e vírgula, com acentos)
+  // planilha do Excel (.xlsx) com a lista do jeito que está filtrada
   $('cliExport').addEventListener('click', () => {
     const rows = clientesFiltrados();
-    const c = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const n = (v) => String(Number(v || 0).toFixed(2)).replace('.', ',');
-    const linhas = [['Nome', 'Telefone', 'Aceita promoções', 'Pedidos', 'Total gasto', 'Ticket médio', 'Último pedido', 'Mesa', 'Viagem', 'Delivery', 'Mais pede'].map(c).join(';')]
-      .concat(rows.map(({ k, st }) => [k.name || '', k.phone, (st ? st.promo : k.promo) ? 'Sim' : 'Não', st ? st.pedidos : 0, n(st && st.total), n(st && st.ticket),
+    const n2 = (v) => Math.round(Number(v || 0) * 100) / 100;
+    const linhas = [['Nome', 'Telefone', 'Aceita promoções', 'Pedidos', 'Total gasto (R$)', 'Ticket médio (R$)', 'Último pedido', 'Mesa', 'Viagem', 'Delivery', 'Mais pede']]
+      .concat(rows.map(({ k, st }) => [k.name || '', k.phone, (st ? st.promo : k.promo) ? 'Sim' : 'Não', st ? st.pedidos : 0, n2(st && st.total), n2(st && st.ticket),
         st ? new Date(st.ultimo).toLocaleDateString('pt-BR') : '', st ? st.mesa : 0, st ? st.viagem : 0, st ? st.delivery : 0,
-        st ? (st.produtos || []).slice(0, 5).map((p) => Number(p.qtd) + 'x ' + p.nome).join(', ') : ''].map(c).join(';')));
-    const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = 'clientes-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        st ? (st.produtos || []).slice(0, 5).map((p) => Number(p.qtd) + 'x ' + p.nome).join(', ') : '']));
+    downloadBlob('clientes-' + new Date().toISOString().slice(0, 10) + '.xlsx', Xlsx.write(linhas, 'Clientes'));
     toast(rows.length + ' cliente(s) exportado(s).');
   });
   function renderCliResumo(k) {
