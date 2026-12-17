@@ -115,6 +115,7 @@
     $('aNome').textContent = r.loja.nome;
     $('aLogo').innerHTML = r.loja.logo_url ? `<img src="${esc(r.loja.logo_url)}" alt="">` : 'PF';
     document.title = 'Atendimento · ' + r.loja.nome;
+    if (window.PFIcone) PFIcone(r.loja.logo_url);
     desenhar();
     $('aConn').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
     $('aConn').className = 'a-conn on';

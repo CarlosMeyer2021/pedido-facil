@@ -238,6 +238,45 @@
     return L;
   }
 
+  // ---------- ícone do app da loja: o logo num quadrado (192 e 512 px, PNG), salvo ao lado do logo ----------
+  // nome fixo: <logo sem extensão>-icone-512.png (o manifesto do app e o cardápio acham pelo endereço do logo)
+  const caminhoIcone = (caminhoLogo, px) => caminhoLogo.replace(/\.[a-z0-9]+$/i, '') + '-icone-' + px + '.png';
+  function iconeQuadrado(src, px) {
+    return new Promise((ok, falha) => {
+      const img = new Image();
+      if (!String(src).startsWith('data:')) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = px;
+        const g = c.getContext('2d');
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, px, px);
+        const m = px * 0.1, lado = px - 2 * m, k = Math.min(lado / img.width, lado / img.height);   // margem para o celular não cortar
+        const w = img.width * k, h = img.height * k;
+        g.drawImage(img, (px - w) / 2, (px - h) / 2, w, h);
+        try { c.toBlob((b) => (b ? ok(b) : falha(new Error('sem imagem'))), 'image/png'); } catch (e) { falha(e); }
+      };
+      img.onerror = () => falha(new Error('logo não carregou'));
+      img.src = src;
+    });
+  }
+  async function subirIcones(src, caminhoLogo) {
+    for (const px of [192, 512]) {
+      try { await SB.storage.upload('imagens', caminhoIcone(caminhoLogo, px), await iconeQuadrado(src, px)); } catch (e) { /* sem ícone, o app usa o do Pedido Fácil */ }
+    }
+  }
+  // lojas com logo de antes desta versão: cria o ícone que falta (uma vez)
+  async function garantirIcones(db) {
+    for (const s of db.stores) {
+      const m = /\/storage\/v1\/object\/public\/imagens\/(.+)$/.exec(s.logo || '');
+      if (!m) continue;
+      const caminho = decodeURIComponent(m[1]);
+      try {
+        const r = await fetch(SB.storage.publicUrl('imagens', caminhoIcone(caminho, 512)), { method: 'HEAD' });
+        if (r.ok) continue;
+      } catch (e) { continue; }
+      await subirIcones(s.logo, caminho);
+    }
+  }
+
   // ---------- fotos: imagem nova (data:...) sobe para o Storage antes de salvar ----------
   async function subirFotos(db, contaId) {
     const alvos = [];
@@ -249,7 +288,9 @@
       if (!v || !String(v).startsWith('data:')) continue;
       const blob = await (await fetch(v)).blob();
       const ext = blob.type === 'image/webp' ? '.webp' : blob.type === 'image/png' ? '.png' : '.jpg';
-      obj[campo] = await SB.storage.upload('imagens', contaId + '/' + SB.uuid() + ext, blob);
+      const caminho = contaId + '/' + SB.uuid() + ext;
+      obj[campo] = await SB.storage.upload('imagens', caminho, blob);
+      if (campo === 'logo') await subirIcones(v, caminho);   // ícone do app da loja
     }
   }
 
@@ -330,5 +371,5 @@
     return fila;
   }
 
-  window.PFD = { carregar, salvar, linhas, prevLojas: () => [...prev.lojas.values()] };
+  window.PFD = { carregar, salvar, linhas, garantirIcones, prevLojas: () => [...prev.lojas.values()] };
 })();

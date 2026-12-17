@@ -1643,6 +1643,8 @@
     if (!p) { toast('Localize primeiro a loja no mapa (pelo endereço)', true); $('lEndBusca').focus(); return; }
     const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
+    const de = Number($('locDe').value || 0);
+    if (de >= km) { toast('O "De" precisa ser menor que o "Até" (ex.: de 3 até 5 km)', true); $('locDe').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
     // o que o mapa (OpenStreetMap) chama de bairro: pontos e áreas de bairro/vila/localidade e divisões da cidade.
     // (Loteamentos "landuse" ficaram de fora: no teste real trouxeram dezenas de vielas e condomínios que não são bairro do CEP.)
@@ -1650,7 +1652,7 @@
     const q = `[out:json][timeout:25];(node["place"~"${PL}"]${at};way["place"~"${PL}"]${at};relation["place"~"${PL}"]${at};relation["boundary"="administrative"]["admin_level"~"^(8|9|10)$"]${at};);out center tags;`;
     const taxaRaio = $('locTaxa').value.trim();
     const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
-    $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja… pode levar alguns segundos.';
+    $('locMsg').textContent = 'Buscando bairros ' + (de ? 'de ' + kmTxt(de) + ' até ' : 'em até ') + kmTxt(km) + ' da loja… pode levar alguns segundos.';
     // o servidor gratuito principal às vezes fica fora: tenta os outros (alguns só trazem pontos de bairro)
     const soPontos = `[out:json][timeout:25];(node["place"~"${PL}"]${at};);out center tags;`;
     const MAILRU = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
@@ -1692,11 +1694,13 @@
     });
     // o bairro da própria loja (do endereço cadastrado) sempre entra, mesmo que o mapa não traga ou o centro dele fique longe
     const bLoja = String(lForm.hood || '').trim();
-    if (bLoja) { const kl = chaveB(bLoja); const ja = porNome.get(kl); porNome.set(kl, { ...(ja || {}), nome: ja ? ja.nome : bLoja, dist: 0, parcial: false, daLoja: true, cidade: (ja && ja.cidade) || '' }); }
+    if (bLoja && !de) { const kl = chaveB(bLoja); const ja = porNome.get(kl); porNome.set(kl, { ...(ja || {}), nome: ja ? ja.nome : bLoja, dist: 0, parcial: false, daLoja: true, cidade: (ja && ja.cidade) || '' }); }
     // só entra bairro cujo centro fica dentro do raio (com folga de 300 m); bairro grande que só encosta no raio fica de fora
     const FOLGA = 0.3;
     const longe = [...porNome.values()].filter((v) => v.dist > km + FOLGA).length;
-    achados = [...porNome.entries()].filter(([, v]) => v.daLoja || v.dist <= km + FOLGA).map(([k, v]) => {
+    // faixa: de X até Y km (a folga fica no fim da faixa; quem está na divisa entra na primeira busca)
+    const perto = de ? [...porNome.values()].filter((v) => !v.daLoja && v.dist <= de).length : 0;
+    achados = [...porNome.entries()].filter(([, v]) => v.daLoja || (v.dist > de && v.dist <= km + FOLGA)).map(([k, v]) => {
       const outra = outrasCidades.find((c) => chaveB(v.nome).includes(chaveB(c)) || (v.cidade && chaveB(v.cidade) === chaveB(c)));
       const t = taxaRaio || taxaSugerida(v.dist);
       return { ...v, k, ja: cad.has(k), outra: outra || '', taxa: t, sel: !cad.has(k) && !!t, parcial: false, alem: v.dist > km,
@@ -1704,7 +1708,7 @@
     }).sort((a, b) => a.dist - b.dist);
     if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
     const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
-    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (perto ? perto + ' bairro(s) a menos de ' + kmTxt(de) + ' ficaram de fora (são da faixa anterior). ' : '') + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
     $('locRes').hidden = false; $('locFiltro').value = '';
     renderAchados();
     // mostra no mapa
@@ -2565,6 +2569,7 @@
     // loja sem tabela usa a primeira (sem tabela o cardápio não abre)
     db.stores.forEach((st) => { if (!st.table) st.table = db.tables[0].id; });
     if (JSON.stringify([...PFD.linhas(db).lojas.values()]) !== JSON.stringify(PFD.prevLojas())) persist();
+    PFD.garantirIcones(db).catch(() => {});   // logo antigo sem ícone do app: cria agora
   }
   async function recarregar() {
     try { await carregarTudo(); } catch (e) { toast(e.message, true); return; }

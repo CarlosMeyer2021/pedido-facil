@@ -96,6 +96,7 @@
     // itens do carrinho que sumiram do cardápio saem
     cart = cart.filter((it) => P[it.produto_id]);
     document.title = C.loja.nome + ' · Cardápio';
+    if (window.PFIcone) PFIcone(C.loja.logo_url);
     $('cName').textContent = C.loja.nome;
     $('cLogo').innerHTML = C.loja.logo_url ? `<img src="${esc(C.loja.logo_url)}" alt="">` : esc((C.loja.nome || 'PF').slice(0, 2).toUpperCase());
     $('cCanal').textContent = canal !== 'loja' ? 'Delivery' : viagem() ? 'Para viagem' : mesaFixa() ? (recebe.mesaOk ? 'Mesa ' + Number(mesaQr) : 'Pedido na mesa') : comanda() ? 'Pedido no balcão' : 'Pedido na mesa';
@@ -624,8 +625,7 @@
       .filter((b) => !q || chaveBairro(b.bairro).includes(q));
     const cidades = new Set(((C.entrega || {}).bairros || []).map((b) => (b.cidade_uf || '').trim()).filter(Boolean));
     $('bList').innerHTML = lista.length ? lista.map((b) => `<button type="button" role="listitem" class="c-bitem ${b.id === $('kBairroSel').value ? 'on' : ''}" data-bairro="${b.id}">
-        <span><b>${esc(b.bairro)}</b>${cidades.size > 1 && b.cidade_uf ? `<small>${esc(b.cidade_uf)}</small>` : ''}</span>
-        <strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${Number(b.taxa) > 0 ? money(Number(b.taxa)) : 'Grátis'}</strong></button>`).join('')
+        <span><b>${esc(b.bairro)}</b>${cidades.size > 1 && b.cidade_uf ? `<small>${esc(b.cidade_uf)}</small>` : ''}</span></button>`).join('')
       : '<p class="muted small">Nenhum bairro com esse nome. A loja pode não entregar na sua região.</p>';
     if ((C.entrega || {}).aceitaCombinar) $('bList').innerHTML += '<button type="button" class="c-btn ghost full c-naolista" id="bNaoLista">Meu bairro não está na lista</button>';
   }

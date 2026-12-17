@@ -5,7 +5,7 @@ const KEY = 'sb_publishable_OXYlfW7pBrrQ5cHL47eguQ_1MIspway';
 
 module.exports = async (req, res) => {
   const slug = String((req.query && req.query.loja) || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 60);
-  let nome = 'Cardápio';
+  let nome = 'Cardápio', logo = '';
   if (slug) {
     try {
       const r = await fetch(SUPA + '/rest/v1/rpc/cardapio_publico', {
@@ -13,8 +13,20 @@ module.exports = async (req, res) => {
         headers: { apikey: KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_slug: slug, p_canal: 'delivery' })
       });
-      if (r.ok) { const j = await r.json(); if (j && j.loja && j.loja.nome) nome = j.loja.nome; }
+      if (r.ok) { const j = await r.json(); if (j && j.loja) { if (j.loja.nome) nome = j.loja.nome; logo = j.loja.logo_url || ''; } }
     } catch (e) { /* sem o nome, usa "Cardápio" */ }
+  }
+  // ícone com o logo da loja (gerado pelo portal ao salvar o logo); sem ele, o do Pedido Fácil
+  let icons = [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
+  ];
+  if (logo) {
+    const b = String(logo).split('?')[0].replace(/\.[a-z0-9]+$/i, '');
+    try {
+      const h = await fetch(b + '-icone-512.png', { method: 'HEAD' });
+      if (h.ok) icons = [192, 512].map((px) => ({ src: b + '-icone-' + px + '.png', sizes: px + 'x' + px, type: 'image/png', purpose: 'any' }));
+    } catch (e) { /* fica o ícone padrão */ }
   }
   const base = '/c/' + slug;
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
@@ -31,9 +43,6 @@ module.exports = async (req, res) => {
     background_color: '#ffffff',
     theme_color: '#1D4ED8',
     lang: 'pt-BR',
-    icons: [
-      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
-    ]
+    icons
   }));
 };

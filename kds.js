@@ -98,6 +98,7 @@
     $('kNome').textContent = r.loja.nome;
     $('kLogo').innerHTML = r.loja.logo_url ? `<img src="${esc(r.loja.logo_url)}" alt="">` : 'PF';
     document.title = 'Cozinha · ' + r.loja.nome;
+    if (window.PFIcone) PFIcone(r.loja.logo_url);
     temHistorico = r.pedidos.some((p) => 'atualizado_em' in p) || temHistorico;
     const ativos = r.pedidos.filter((p) => !FINAL.includes(p.situacao));
     const novos = ativos.filter((p) => conhecidos && !conhecidos.has(p.id));
