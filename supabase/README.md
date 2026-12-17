@@ -21,6 +21,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `015_trafego.sql` | Menos tráfego: versão por loja (`painel_versoes`, `painel_versao`) e listas só com o que está em andamento (`kds_lista`, `atend_lista`); cancelar item (`atend_cancelar_item`) e bloqueio de cancelar pedido já entregue em parte; fechar a conta encerra os pedidos da mesa; corrige pedidos presos em Prontos |
 | `016_viagem.sql` | Venda para viagem no lugar da comanda: mesas e viagem independentes (`atende_mesas`, `atende_viagem`, `viagem_pagamento`), tipo de venda no pedido (`tipo_venda`) para os relatórios, autorização de promoções no cliente, pedido lançado pelo Painel de atendimento (caixa e garçom) |
 | `017_clientes.sql` | Tela Clientes: resumo de consumo por cliente (`clientes_resumo`): pedidos, total, ticket, último pedido, onde compra, o que mais pede e se aceitou promoções. Só leitura |
+| `018_bairro_distancia.sql` | Entrega por bairro com reserva por distância: bairro do CEP fora da lista usa as faixas "até X km" (`criar_pedido`, `taxa_entrega`, `entrega_publica.por_distancia`) e entra em "procurados" |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 

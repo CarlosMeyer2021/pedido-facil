@@ -83,7 +83,7 @@
         canal === 'delivery' ? SB.rpc('entrega_publica', { p_slug: slug }).catch(() => null) : null   // script 013
       ]).then((x) => { entPub = x[2]; return x; });
       C = c;
-      if (entPub && C && C.entrega) { C.entrega.bairros = entPub.bairros || C.entrega.bairros; C.entrega.aceitaCombinar = !!entPub.aceita_combinar; }
+      if (entPub && C && C.entrega) { C.entrega.bairros = entPub.bairros || C.entrega.bairros; C.entrega.aceitaCombinar = !!entPub.aceita_combinar; C.entrega.porDistancia = !!entPub.por_distancia; }
       if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null,
         modo: r.atendimento_modo || 'mesa', qtdMesas: Number(r.qtd_mesas || 0), taxaPct: r.taxa_servico, mesaOk: !!r.mesa_ok,
         v016: 'atende_viagem' in r, atMesas: r.atende_mesas !== false, atViagem: !!r.atende_viagem, viagemPag: r.viagem_pagamento || 'antes' };
@@ -455,7 +455,11 @@
   function taxaEntrega() {
     if (canal !== 'delivery') return 0;
     const ent = C.entrega || {};
-    if (ent.por === 'bairro') { const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value); return b ? Number(b.taxa) : null; }
+    if (ent.por === 'bairro') {
+      const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
+      if (b) return Number(b.taxa);
+      return porKm === true && kmRes && kmRes.ok ? Number(kmRes.taxa) : null;   // bairro fora da lista: preço por distância
+    }
     if (ent.por === 'gratis' || ent.por === 'retirada') return 0;
     if (ent.por === 'distancia') return kmRes && kmRes.ok ? Number(kmRes.taxa) : null;
     return null;
@@ -515,6 +519,16 @@
     if (canal !== 'delivery' || (C.entrega || {}).por !== 'bairro') return;
     const b = ((C.entrega || {}).bairros || []).find((x) => x.id === $('kBairroSel').value);
     const box = $('kBairroInfo');
+    if (!b && porKm === 'buscando') {
+      box.className = 'c-bairro-info'; box.innerHTML = '<span>Calculando a entrega para o seu endereço…</span>';
+      return;
+    }
+    if (!b && porKm === true && kmRes && kmRes.ok) {
+      box.className = 'c-bairro-info ok';
+      box.innerHTML = `<span><small>Entrega para o seu endereço${bairroCep ? ' (' + esc(bairroCep) + ')' : ''}</small><b>${String(Number(kmRes.km).toFixed(1)).replace('.', ',')} km da loja</b></span><strong class="${Number(kmRes.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(kmRes.taxa)}</strong>`;
+      $('kBairroLista').textContent = 'Meu bairro tem outro nome: escolher na lista';
+      return;
+    }
     if (b) {
       box.className = 'c-bairro-info ok';
       box.innerHTML = `<span><small>Bairro</small><b>${esc(b.bairro)}</b>${b.tempo_min ? '<small>Entrega em cerca de ' + b.tempo_min + ' min</small>' : ''}</span><strong class="${Number(b.taxa) > 0 ? '' : 'gratis'}">${taxaTxt(b.taxa)}</strong>`;
@@ -532,6 +546,28 @@
       $('kBairroLista').textContent = 'Não sei meu CEP: escolher o bairro na lista';
     }
   }
+  // sem o bairro na lista e fora das distâncias: taxa a combinar (se a loja aceita) ou "não entregamos"
+  // (com taxa a combinar, a procura é registrada no pedido; sem ela, registra aqui — a loja vê em "Bairros procurados")
+  function semBairro(cep) {
+    if ((C.entrega || {}).aceitaCombinar) { entrarCombinar(bairroCep); return; }
+    SB.rpc('registrar_bairro_procurado', { p_slug: slug, p_bairro: bairroCep, p_cidade_uf: cidadeUf || null, p_cep: cep }).catch(() => {});
+    cepStatus = 'fora'; combinar = false; escolheBairro('');
+  }
+  let porKm = false;   // true: o bairro não está na lista, mas o endereço está dentro das distâncias da loja
+  async function reservaKm(cep, end) {
+    const seq = ++localSeq;
+    porKm = 'buscando'; combinar = false; kmRes = null; geo = null; escolheBairro('');
+    const g = await GeoCep.local(cep, { rua: end.logradouro, cidade: end.localidade, uf: end.uf });
+    if (seq !== localSeq) return;
+    if (g) {
+      geo = { lat: g.lat, lng: g.lng }; kmFonte = g.fonte;
+      try { kmRes = await SB.rpc('taxa_entrega', { p_slug: slug, p_lat: g.lat, p_lng: g.lng }); } catch (e) { kmRes = null; }
+      if (seq !== localSeq) return;
+    }
+    if (kmRes && kmRes.ok) { porKm = true; cepStatus = 'ok'; escolheBairro(''); return; }
+    porKm = false; kmRes = null;
+    semBairro(cep);
+  }
   function escolheBairro(id) { if (id) combinar = false; $('kBairroSel').value = id || ''; renderBairro(); atualizaBairroTxt(); renderCarrinho(); guardaRascunho(); }
   function atualizaBairroTxt() {
     const porBairro = canal === 'delivery' && (C.entrega || {}).por === 'bairro';
@@ -548,6 +584,7 @@
     const cep = digits($('kCep').value);
     if (cep.length !== 8) return;
     const seq = ++cepSeq;
+    porKm = false; ++localSeq;
     $('kCepMsg').className = 'c-cep-msg'; $('kCepMsg').textContent = 'Buscando endereço…';
     let r = null;
     try {
@@ -568,10 +605,9 @@
       cepStatus = b ? 'ok' : (bairroCep ? 'fora' : '');
       if (!bairroCep) { $('kCepMsg').className = 'c-cep-msg erro'; $('kCepMsg').textContent = 'Esse CEP não informa o bairro. Escolha o bairro na lista.'; }
       if (!b && bairroCep) {
-        // com taxa a combinar, a procura é registrada quando o pedido é feito; sem ela, registra aqui
-        // (a loja vê em "Bairros procurados e não atendidos")
-        if ((C.entrega || {}).aceitaCombinar) { entrarCombinar(bairroCep); return; }
-        SB.rpc('registrar_bairro_procurado', { p_slug: slug, p_bairro: bairroCep, p_cidade_uf: cidadeUf || null, p_cep: cep }).catch(() => {});
+        // bairro fora da lista (às vezes é o mesmo lugar com outro nome): tenta o preço por distância da loja
+        if ((C.entrega || {}).porDistancia) { reservaKm(cep, r); guardaRascunho(); return; }
+        semBairro(cep); return;
       }
       combinar = false;
       escolheBairro(b ? b.id : '');
@@ -712,6 +748,8 @@
       if (ent.por === 'bairro') {
         const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
         if (!b && combinar) { if (!bairro) return err('Digite o nome do seu bairro.', $('kBairroTxt')); }
+        else if (!b && porKm === 'buscando') return err('Aguarde: estamos calculando a entrega para o seu endereço.', $('kCep'));
+        else if (!b && porKm === true && kmRes && kmRes.ok) { bairro = bairro || bairroCep || ''; if (!bairro) return err('Digite o nome do seu bairro.', $('kBairroTxt')); }
         else if (!b) return err(cepStatus === 'fora' ? 'Infelizmente, ainda não realizamos entregas para o seu endereço. Se o seu bairro tem outro nome, escolha na lista.' : 'Informe o CEP ou escolha o bairro na lista.', digits($('kCep').value).length === 8 ? $('kBairroLista') : $('kCep'));
         else bairro = b.bairro;
       }
