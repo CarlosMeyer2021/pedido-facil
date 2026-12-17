@@ -1644,30 +1644,34 @@
     const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
-    // o que o mapa (OpenStreetMap) chama de bairro: pontos e áreas de bairro/vila/localidade, divisões da cidade e
-    // loteamentos residenciais com nome de bairro (Jardim, Vila, Parque, Conjunto...). Condomínio fica de fora.
+    // o que o mapa (OpenStreetMap) chama de bairro: pontos e áreas de bairro/vila/localidade e divisões da cidade.
+    // (Loteamentos "landuse" ficaram de fora: no teste real trouxeram dezenas de vielas e condomínios que não são bairro do CEP.)
     const PL = '^(suburb|neighbourhood|quarter|hamlet|locality|village)$';
-    const LOT = '^(Jardim|Jd|Vila|Vl|Parque|Pq|Conjunto|Conj|Cj|Chácara|Chacara|Recanto|Núcleo|Nucleo|Cidade|Bairro|Sítio|Sitio|Jardins|Morro|Favela|Comunidade)[ .]';
-    const q = `[out:json][timeout:25];(node["place"~"${PL}"]${at};way["place"~"${PL}"]${at};relation["place"~"${PL}"]${at};way["landuse"="residential"]["name"~"${LOT}",i]${at};relation["landuse"="residential"]["name"~"${LOT}",i]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};relation["boundary"="administrative"]["admin_level"="8"]${at};);out center tags;`;
+    const q = `[out:json][timeout:25];(node["place"~"${PL}"]${at};way["place"~"${PL}"]${at};relation["place"~"${PL}"]${at};relation["boundary"="administrative"]["admin_level"~"^(8|9|10)$"]${at};);out center tags;`;
     const taxaRaio = $('locTaxa').value.trim();
     const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
     $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja… pode levar alguns segundos.';
     // o servidor gratuito principal às vezes fica fora: tenta os outros (alguns só trazem pontos de bairro)
     const soPontos = `[out:json][timeout:25];(node["place"~"${PL}"]${at};);out center tags;`;
-    const SERV = [['https://overpass-api.de/api/interpreter', q], ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', q],
+    const MAILRU = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
+    const SERV = [['https://overpass-api.de/api/interpreter', q], [MAILRU, q], [MAILRU, q, 4000],
       ['https://overpass.private.coffee/api/interpreter', soPontos], ['https://overpass.kumi.systems/api/interpreter', soPontos]];
-    let j = null;
-    for (let n = 0; n < SERV.length && !j; n++) {
-      if (n) $('locMsg').textContent = 'O primeiro servidor de mapas não respondeu. Tentando outro (' + (n + 1) + ' de ' + SERV.length + ')…';
-      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+    const consulta = async (url, dados, ms) => {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
       try {
-        const resp = await fetch(SERV[n][0], { method: 'POST', body: new URLSearchParams({ data: SERV[n][1] }), signal: ctl.signal });
+        const resp = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: dados }), signal: ctl.signal });
         const t = resp.ok ? await resp.text() : '';
         const x = t.trim().startsWith('{') ? JSON.parse(t) : null;
-        if (x && Array.isArray(x.elements) && !(x.remark && /error/i.test(x.remark))) j = x;
-      } catch (e) { /* tenta o próximo */ }
-      clearTimeout(tm);
+        return x && Array.isArray(x.elements) && !(x.remark && /error/i.test(x.remark)) ? x : null;
+      } catch (e) { return null; } finally { clearTimeout(tm); }
+    };
+    let j = null;
+    for (let n = 0; n < SERV.length && !j; n++) {
+      if (n) $('locMsg').textContent = 'O servidor de mapas não respondeu. Tentando de novo (' + (n + 1) + ' de ' + SERV.length + ')…';
+      if (SERV[n][2]) await new Promise((ok) => setTimeout(ok, SERV[n][2]));   // servidor ocupado: espera um pouco e tenta outra vez
+      j = await consulta(SERV[n][0], SERV[n][1], 30000);
     }
+
     bt.disabled = false; bt.textContent = 'Buscar bairros';
     if (!j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
     const cad = new Set(lForm.bairros.map((b) => chaveB(b.bairro)));
@@ -1678,7 +1682,6 @@
     const porNome = new Map();
     (j.elements || []).forEach((el) => {
       if (el.tags && el.tags.admin_level === '8') return;   // a cidade inteira não é bairro
-      if (el.tags && el.tags.landuse === 'residential' && !new RegExp(LOT, 'i').test(el.tags.name || '')) return;   // condomínio não é bairro
       const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
       const c = el.type === 'node' ? [el.lat, el.lon] : el.center ? [el.center.lat, el.center.lon] : null; if (!c) return;
       const d = distKm(p, c);
