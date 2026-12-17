@@ -25,6 +25,26 @@
   <link rel="stylesheet" href="/cardapio.css">
 </head>
 <body>
+  <!-- boas-vindas do app instalado (delivery): ~3 s com o logo e o nome da loja; toque para pular -->
+  <div class="c-bemvindo" id="cBemVindo" hidden role="status" aria-live="polite">
+    <div class="c-bv-logo" id="cBvLogo"></div>
+    <p class="c-bv-txt">Seja bem-vindo ao</p>
+    <h1 class="c-bv-nome" id="cBvNome">…</h1>
+  </div>
+  <script>
+    // aparece antes de tudo, só quando o cardápio de delivery abre como app instalado, uma vez por abertura
+    (function () {
+      try {
+        var app = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        var q = new URLSearchParams(location.search);
+        if (app && (q.get('canal') || 'delivery') === 'delivery' && !sessionStorage.getItem('pf.bv')) {
+          sessionStorage.setItem('pf.bv', '1');
+          document.getElementById('cBemVindo').hidden = false;
+          window.PF_BV = Date.now();
+        }
+      } catch (e) { /* sem boas-vindas */ }
+    })();
+  </script>
   <p class="c-loading" id="cLoading">Carregando o cardápio…</p>
 
   <section class="c-unavailable" id="cOff" hidden>
