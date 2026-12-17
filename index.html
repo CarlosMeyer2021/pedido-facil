@@ -454,12 +454,27 @@
         <button type="button" class="btn-ghost" id="newCli">+ Novo cliente</button>
       </div>
       <label class="search"><span class="sr-only">Buscar cliente</span><input id="cliSearch" inputmode="tel" placeholder="Buscar pelo telefone ou nome" autocomplete="off"></label>
+      <div class="cli-filtros" id="cliFiltros" hidden>
+        <label>Loja <select id="cliLoja"><option value="">Todas as lojas</option></select></label>
+        <label>Período <select id="cliPer">
+          <option value="">Desde o início</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option>
+        </select></label>
+        <label>Ordenar por <select id="cliOrd">
+          <option value="total">Quem mais gastou</option><option value="pedidos">Quem mais pediu</option><option value="ultimo">Pediu mais recente</option>
+          <option value="sumidos">Sumidos (mais tempo sem pedir)</option><option value="nome">Nome</option>
+        </select></label>
+        <label class="cli-check"><input type="checkbox" id="cliPromo"> Só quem aceitou promoções</label>
+        <button type="button" class="btn-ghost" id="cliExport">Exportar lista (.csv)</button>
+      </div>
+      <div class="kpis" id="cliKpis" hidden></div>
+      <p class="muted small" id="cliNota" hidden>O cliente é reconhecido pelo telefone: quem pede sem informar telefone entra nos relatórios de venda, mas não aparece aqui. Só mande promoção para quem aceitou.</p>
       <ul class="plist" id="cliList"></ul>
     </section>
 
     <section class="card form-card" aria-labelledby="cliFormTitle">
       <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
       <h2 id="cliFormTitle">Cadastrar cliente</h2>
+      <div class="cli-resumo" id="cliResumo" hidden></div>
       <form id="cliForm" class="fields" novalidate>
         <div class="two">
           <label>Telefone / WhatsApp
@@ -769,6 +784,8 @@
               <p class="muted small-note" id="locMsg">Defina acima o preço por distância (ex.: até 3 km R$ 10,00; até 5 km R$ 20,00). Ou informe a taxa ao lado do raio: todos os bairros achados vêm com ela. Depois é só salvar a loja.</p>
               <div id="locRes" hidden>
                 <div class="loc-acoes"><label class="mini-toggle"><input type="checkbox" id="locTodos"> marcar todos</label><button type="button" class="btn-ghost" id="locCadastrar">Adicionar à lista agora</button></div>
+                <label class="search loc-busca"><span class="sr-only">Procurar bairro nos resultados</span><input id="locFiltro" placeholder="Procurar bairro nesta lista" autocomplete="off"></label>
+                <p class="muted small" id="locFiltroInfo" hidden></p>
                 <ul class="loc-list" id="locList"></ul>
                 <p class="muted small-note">Dados © colaboradores do OpenStreetMap. Pode faltar bairro ou o nome pode ser diferente do dos Correios: cadastre à mão o que faltar.</p>
               </div>

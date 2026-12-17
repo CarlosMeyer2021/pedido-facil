@@ -528,3 +528,21 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 #lFaixasBox.dentro { margin-top: 4px; padding: 10px 12px; border: 1px solid #BFDBFE; border-radius: 10px; background: #fff; }
 .loc-bar .loc-taxa { width: 96px; }
 .loc-outra { color: #B45309; }
+
+/* clientes: consumo e ranking (017) */
+.cli-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 4px 0 12px; }
+.cli-filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.cli-filtros select { min-width: 170px; }
+.cli-filtros .cli-check { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 10px; }
+.cli-filtros #cliExport { margin-left: auto; }
+.cli-item .pinfo { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
+.cli-pos { flex: none; min-width: 34px; font-weight: 800; color: var(--brand); text-align: center; }
+.cli-promo { font-style: normal; font-size: 12px; font-weight: 700; color: #15803D; background: #DCFCE7; border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
+.cli-num { color: var(--ink); }
+.cli-top, .cli-onde, .cli-sem { font-size: 13px; color: var(--muted); }
+.cli-resumo { margin-bottom: 18px; }
+.cli-det { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin: 12px 0 6px; }
+.cli-det ol, .cli-det ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.cli-det li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 720px) { .cli-det { grid-template-columns: 1fr; } .cli-filtros #cliExport { margin-left: 0; } }
+.loc-busca { margin: 8px 0 4px; }

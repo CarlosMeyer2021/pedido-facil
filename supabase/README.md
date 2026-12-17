@@ -20,6 +20,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `014_itens_conta.sql` | Item a item: a cozinha marca cada item pronto (`kds_item`), a conferência entrega só o que está pronto (`atend_entregar_itens`); "Pedir a conta" pelo celular (`conta_pedir`, mesa azul no mapa); comanda: o atendimento avisa o cliente que o pedido está pronto (`atend_chamar`, acompanhamento no celular); corrige a exclusão de bairro já usado em pedido (`protege_pedido`) |
 | `015_trafego.sql` | Menos tráfego: versão por loja (`painel_versoes`, `painel_versao`) e listas só com o que está em andamento (`kds_lista`, `atend_lista`); cancelar item (`atend_cancelar_item`) e bloqueio de cancelar pedido já entregue em parte; fechar a conta encerra os pedidos da mesa; corrige pedidos presos em Prontos |
 | `016_viagem.sql` | Venda para viagem no lugar da comanda: mesas e viagem independentes (`atende_mesas`, `atende_viagem`, `viagem_pagamento`), tipo de venda no pedido (`tipo_venda`) para os relatórios, autorização de promoções no cliente, pedido lançado pelo Painel de atendimento (caixa e garçom) |
+| `017_clientes.sql` | Tela Clientes: resumo de consumo por cliente (`clientes_resumo`): pedidos, total, ticket, último pedido, onde compra, o que mais pede e se aceitou promoções. Só leitura |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 

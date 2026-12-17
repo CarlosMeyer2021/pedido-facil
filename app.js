@@ -197,7 +197,7 @@
     if (view === 'categorias') { tEditing = null; renderCats(); }
     if (view === 'grupos') { gEditing = null; renderGroups(); }
     if (view === 'sugestoes') { sEditing = null; renderSugs(); }
-    if (view === 'clientes') { kEditing = null; renderClientes(); fillCliente(null); }
+    if (view === 'clientes') { kEditing = null; cliStats = null; renderClientes(); fillCliente(null); }
     if (view === 'lojas') { lEditing = null; renderLojas(); }
     if (view === 'formas') renderFormas();
     if (view === 'pedidos') { pedFiltros(); carregarPedidos(); }
@@ -1198,23 +1198,125 @@
   const KF = { kPhone: 'phone', kName: 'name', kStreet: 'street', kNum: 'num', kHood: 'hood', kComp: 'comp', kRef: 'ref', kNote: 'note' };
   onMask('kPhone', maskPhone);
   onMask('cliSearch', (v) => (/^[\d()\s-]+$/.test(v) ? maskPhone(v) : v));
-  function renderClientes() {
+  // ---------- resumo de consumo de cada cliente (017) ----------
+  let cliStats = null, cliStatsOk = true, cliCarregando = false;
+  async function carregarCliStats() {
+    if (!cliStatsOk || cliCarregando) return;
+    cliCarregando = true;
+    const dias = Number($('cliPer').value || 0);
+    try {
+      const r = await SB.rpc('clientes_resumo', { p_loja: $('cliLoja').value || null, p_de: dias ? new Date(Date.now() - dias * 864e5).toISOString() : null, p_ate: null });
+      cliStats = new Map((r || []).map((x) => [x.id, x]));
+    } catch (e) {
+      if (e.status === 404) { cliStatsOk = false; cliStats = null; } else toast('Não consegui carregar o resumo dos clientes: ' + e.message, true);
+    }
+    cliCarregando = false;
+    renderClientes();
+  }
+  const diasDesde = (d) => Math.floor((Date.now() - new Date(d).getTime()) / 864e5);
+  const quando = (d) => { const n = diasDesde(d); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : 'há ' + n + ' dias'; };
+  function clientesFiltrados() {
     const q = $('cliSearch').value.trim();
     const qd = digits(q), ql = q.toLowerCase();
-    const list = db.customers.filter((k) => !q || (qd && digits(k.phone).includes(qd)) || (k.name || '').toLowerCase().includes(ql));
+    let list = db.customers.filter((k) => !q || (qd && digits(k.phone).includes(qd)) || (k.name || '').toLowerCase().includes(ql))
+      .map((k) => ({ k, st: cliStats ? cliStats.get(k.id) : null }));
+    if (!cliStats) return list;
+    if ($('cliPromo').checked) list = list.filter((x) => x.st ? x.st.promo : x.k.promo);
+    // com filtro de loja ou período, só quem comprou nele
+    if ($('cliLoja').value || $('cliPer').value) list = list.filter((x) => x.st);
+    const o = $('cliOrd').value, v = (x, c) => (x.st ? x.st[c] : null);
+    const cmp = {
+      total: (a, b) => (Number(v(b, 'total')) || 0) - (Number(v(a, 'total')) || 0),
+      pedidos: (a, b) => (v(b, 'pedidos') || 0) - (v(a, 'pedidos') || 0) || (Number(v(b, 'total')) || 0) - (Number(v(a, 'total')) || 0),
+      ultimo: (a, b) => new Date(v(b, 'ultimo') || 0) - new Date(v(a, 'ultimo') || 0),
+      sumidos: (a, b) => (a.st ? 0 : 1) - (b.st ? 0 : 1) || new Date(v(a, 'ultimo') || 0) - new Date(v(b, 'ultimo') || 0),
+      nome: (a, b) => String(a.k.name || '').localeCompare(String(b.k.name || ''), 'pt-BR')
+    }[o];
+    return cmp ? list.sort(cmp) : list;
+  }
+  function renderCliKpis(list) {
+    const com = list.filter((x) => x.st);
+    const tot = com.reduce((a, x) => a + Number(x.st.total), 0), peds = com.reduce((a, x) => a + x.st.pedidos, 0);
+    $('cliKpis').innerHTML = `
+      <div class="kpi"><span>Clientes</span><strong>${list.length}</strong><small>${com.length} com pedido${$('cliPer').value ? ' no período' : ''}</small></div>
+      <div class="kpi"><span>Aceitaram promoções</span><strong>${list.filter((x) => (x.st ? x.st.promo : x.k.promo)).length}</strong><small>podem receber ofertas</small></div>
+      <div class="kpi"><span>Gasto total</span><strong>${money(tot)}</strong><small>${peds} pedido(s)</small></div>
+      <div class="kpi"><span>Ticket médio</span><strong>${money(peds ? tot / peds : 0)}</strong><small>por pedido</small></div>`;
+  }
+  function linhaStats(st) {
+    if (!st) return '<span class="cli-sem">Sem pedidos' + ($('cliPer').value ? ' no período' : '') + '</span>';
+    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery]].filter(([, n]) => n).map(([t, n]) => t + ' ' + n).join(' · ');
+    const top = (st.produtos || []).slice(0, 3).map((p) => Number(p.qtd) + 'x ' + esc(p.nome)).join(', ');
+    return `<span class="cli-num"><b>${st.pedidos} pedido(s)</b> · ${money(Number(st.total))} · ticket ${money(Number(st.ticket))} · último ${quando(st.ultimo)}</span>
+      ${top ? `<span class="cli-top">Mais pede: ${top}</span>` : ''}${onde ? `<span class="cli-onde">${onde}</span>` : ''}`;
+  }
+  function renderClientes() {
+    const temSt = cliStatsOk && !!cliStats;
+    $('cliFiltros').hidden = !cliStatsOk; $('cliKpis').hidden = !temSt; $('cliNota').hidden = !cliStatsOk;
+    if ($('cliLoja').options.length !== db.stores.length + 1) {
+      const atual = $('cliLoja').value;
+      $('cliLoja').innerHTML = '<option value="">Todas as lojas</option>' + db.stores.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+      $('cliLoja').value = atual;
+      $('cliLoja').closest('label').hidden = db.stores.length < 2;
+    }
+    if (cliStatsOk && !cliStats && !cliCarregando) carregarCliStats();
+    const q = $('cliSearch').value.trim();
+    const qd = digits(q);
+    const rows = clientesFiltrados();
+    const list = rows.map((x) => x.k);
+    if (temSt) renderCliKpis(rows);
+    if (temSt && db.customers.length && !rows.length) { $('cliList').innerHTML = '<li class="empty">Nenhum cliente com esses filtros.</li>'; return; }
     if (!db.customers.length && qd.length < 10) { $('cliList').innerHTML = '<li class="empty">Nenhum cliente cadastrado ainda. Digite o telefone na busca ou clique em "+ Novo cliente".</li>'; return; }
     if (!list.length) { $('cliList').innerHTML = `<li class="empty">Nenhum cliente com esse telefone.${qd.length >= 10 ? '<br><button type="button" class="btn-ghost" id="cliFromSearch" style="margin-top:10px">Cadastrar este telefone</button>' : ''}</li>`; return; }
-    $('cliList').innerHTML = list.map((k) => `
-      <li class="pitem">
+    $('cliList').innerHTML = rows.map(({ k, st }, i) => `
+      <li class="pitem${temSt ? ' cli-item' : ''}">
+        ${temSt && st && ['total', 'pedidos'].includes($('cliOrd').value) ? `<span class="cli-pos" aria-label="Posição ${i + 1}">${i + 1}º</span>` : ''}
         <button type="button" class="pinfo" data-kid="${k.id}">
-          <strong>${esc(k.name || 'Sem nome')}</strong>
+          <strong>${esc(k.name || 'Sem nome')}${(st ? st.promo : k.promo) ? ' <em class="cli-promo">Aceita promoções</em>' : ''}</strong>
           <span>${esc(k.phone)}${k.street ? ' · ' + esc(k.street) + (k.num ? ', ' + esc(k.num) : '') : ''}${k.hood ? ' · ' + esc(k.hood) : ''}</span>
+          ${temSt ? linhaStats(st) : ''}
         </button>
       </li>`).join('');
+  }
+  ['cliLoja', 'cliPer'].forEach((id) => $(id).addEventListener('change', () => { cliStats = null; carregarCliStats(); }));
+  ['cliOrd', 'cliPromo'].forEach((id) => $(id).addEventListener('change', renderClientes));
+  // planilha para o Excel (separada por ponto e vírgula, com acentos)
+  $('cliExport').addEventListener('click', () => {
+    const rows = clientesFiltrados();
+    const c = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const n = (v) => String(Number(v || 0).toFixed(2)).replace('.', ',');
+    const linhas = [['Nome', 'Telefone', 'Aceita promoções', 'Pedidos', 'Total gasto', 'Ticket médio', 'Último pedido', 'Mesa', 'Viagem', 'Delivery', 'Mais pede'].map(c).join(';')]
+      .concat(rows.map(({ k, st }) => [k.name || '', k.phone, (st ? st.promo : k.promo) ? 'Sim' : 'Não', st ? st.pedidos : 0, n(st && st.total), n(st && st.ticket),
+        st ? new Date(st.ultimo).toLocaleDateString('pt-BR') : '', st ? st.mesa : 0, st ? st.viagem : 0, st ? st.delivery : 0,
+        st ? (st.produtos || []).slice(0, 5).map((p) => Number(p.qtd) + 'x ' + p.nome).join(', ') : ''].map(c).join(';')));
+    const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'clientes-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(rows.length + ' cliente(s) exportado(s).');
+  });
+  function renderCliResumo(k) {
+    const st = k && cliStats ? cliStats.get(k.id) : null;
+    $('cliResumo').hidden = !st;
+    if (!st) return;
+    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery]];
+    $('cliResumo').innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><span>Pedidos</span><strong>${st.pedidos}</strong><small>desde ${new Date(st.primeiro).toLocaleDateString('pt-BR')}</small></div>
+        <div class="kpi"><span>Gasto total</span><strong>${money(Number(st.total))}</strong><small>ticket ${money(Number(st.ticket))}</small></div>
+        <div class="kpi"><span>Último pedido</span><strong>${quando(st.ultimo)}</strong><small>${new Date(st.ultimo).toLocaleDateString('pt-BR')}</small></div>
+        <div class="kpi"><span>Promoções</span><strong>${st.promo ? 'Aceita' : 'Não aceitou'}</strong><small>${st.promo && st.promo_em ? 'desde ' + new Date(st.promo_em).toLocaleDateString('pt-BR') : 'não mande ofertas'}</small></div>
+      </div>
+      <div class="cli-det">
+        <div><strong>O que mais pede</strong><ol>${(st.produtos || []).map((p) => `<li><span>${esc(p.nome)}</span><b>${Number(p.qtd)}x</b></li>`).join('')}</ol></div>
+        <div><strong>Onde compra</strong><ul>${onde.map(([t, n]) => `<li><span>${t}</span><b>${n}</b></li>`).join('')}</ul></div>
+      </div>
+      <p class="muted small">${$('cliLoja').value || $('cliPer').value ? 'Conforme a loja e o período escolhidos na lista.' : 'Todas as lojas, desde o primeiro pedido.'} Pedidos cancelados não contam.</p>`;
   }
   function fillCliente(k) {
     Object.keys(KF).forEach((id) => { $(id).value = k ? k[KF[id]] || '' : ''; });
     $('cliFormTitle').textContent = kEditing ? 'Editar cliente' : 'Cadastrar cliente';
+    renderCliResumo(k);
     $('kDel').hidden = !kEditing;
     $('kErr').textContent = '';
   }
@@ -1542,12 +1644,16 @@
     const km = $('locRaio').value === 'outro' ? dec($('locOutro').value) : Number($('locRaio').value);
     if (!(km > 0 && km <= 30)) { toast('Informe um raio entre 0,5 e 30 km', true); $('locOutro').focus(); return; }
     const r = Math.round(km * 1000), at = `(around:${r},${p[0]},${p[1]})`;
-    const q = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};way["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["place"~"^(suburb|neighbourhood|quarter)$"]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};relation["boundary"="administrative"]["admin_level"="8"]${at};);out center tags;`;
+    // o que o mapa (OpenStreetMap) chama de bairro: pontos e áreas de bairro/vila/localidade, divisões da cidade e
+    // loteamentos residenciais com nome de bairro (Jardim, Vila, Parque, Conjunto...). Condomínio fica de fora.
+    const PL = '^(suburb|neighbourhood|quarter|hamlet|locality|village)$';
+    const LOT = '^(Jardim|Jd|Vila|Vl|Parque|Pq|Conjunto|Conj|Cj|Chácara|Chacara|Recanto|Núcleo|Nucleo|Cidade|Bairro|Sítio|Sitio|Jardins|Morro|Favela|Comunidade)[ .]';
+    const q = `[out:json][timeout:25];(node["place"~"${PL}"]${at};way["place"~"${PL}"]${at};relation["place"~"${PL}"]${at};way["landuse"="residential"]["name"~"${LOT}",i]${at};relation["landuse"="residential"]["name"~"${LOT}",i]${at};relation["boundary"="administrative"]["admin_level"~"^(9|10)$"]${at};relation["boundary"="administrative"]["admin_level"="8"]${at};);out center tags;`;
     const taxaRaio = $('locTaxa').value.trim();
     const bt = $('locBuscar'); bt.disabled = true; bt.textContent = 'Buscando…';
     $('locMsg').textContent = 'Buscando bairros em até ' + kmTxt(km) + ' da loja… pode levar alguns segundos.';
     // o servidor gratuito principal às vezes fica fora: tenta os outros (alguns só trazem pontos de bairro)
-    const soPontos = `[out:json][timeout:25];(node["place"~"^(suburb|neighbourhood|quarter)$"]${at};);out center tags;`;
+    const soPontos = `[out:json][timeout:25];(node["place"~"${PL}"]${at};);out center tags;`;
     const SERV = [['https://overpass-api.de/api/interpreter', q], ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', q],
       ['https://overpass.private.coffee/api/interpreter', soPontos], ['https://overpass.kumi.systems/api/interpreter', soPontos]];
     let j = null;
@@ -1572,6 +1678,7 @@
     const porNome = new Map();
     (j.elements || []).forEach((el) => {
       if (el.tags && el.tags.admin_level === '8') return;   // a cidade inteira não é bairro
+      if (el.tags && el.tags.landuse === 'residential' && !new RegExp(LOT, 'i').test(el.tags.name || '')) return;   // condomínio não é bairro
       const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
       const c = el.type === 'node' ? [el.lat, el.lon] : el.center ? [el.center.lat, el.center.lon] : null; if (!c) return;
       const d = distKm(p, c);
@@ -1579,10 +1686,13 @@
       const atual = porNome.get(k);
       if (!atual || d < atual.dist) porNome.set(k, { nome, dist: d, centro: c, parcial: el.type !== 'node' && d > km, cidade: (el.tags['addr:city'] || el.tags['is_in:city'] || '') });
     });
+    // o bairro da própria loja (do endereço cadastrado) sempre entra, mesmo que o mapa não traga ou o centro dele fique longe
+    const bLoja = String(lForm.hood || '').trim();
+    if (bLoja) { const kl = chaveB(bLoja); const ja = porNome.get(kl); porNome.set(kl, { ...(ja || {}), nome: ja ? ja.nome : bLoja, dist: 0, parcial: false, daLoja: true, cidade: (ja && ja.cidade) || '' }); }
     // só entra bairro cujo centro fica dentro do raio (com folga de 300 m); bairro grande que só encosta no raio fica de fora
     const FOLGA = 0.3;
     const longe = [...porNome.values()].filter((v) => v.dist > km + FOLGA).length;
-    achados = [...porNome.entries()].filter(([, v]) => v.dist <= km + FOLGA).map(([k, v]) => {
+    achados = [...porNome.entries()].filter(([, v]) => v.daLoja || v.dist <= km + FOLGA).map(([k, v]) => {
       const outra = outrasCidades.find((c) => chaveB(v.nome).includes(chaveB(c)) || (v.cidade && chaveB(v.cidade) === chaveB(c)));
       const t = taxaRaio || taxaSugerida(v.dist);
       return { ...v, k, ja: cad.has(k), outra: outra || '', taxa: t, sel: !cad.has(k) && !!t, parcial: false, alem: v.dist > km,
@@ -1591,7 +1701,7 @@
     if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
     const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
     $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
-    $('locRes').hidden = false;
+    $('locRes').hidden = false; $('locFiltro').value = '';
     renderAchados();
     // mostra no mapa
     try {
@@ -1602,18 +1712,28 @@
       mapa.fitBounds(L.circle(p, { radius: r }).addTo(mapa).getBounds()); 
     } catch (e) { /* sem mapa */ }
   });
+  // procurar dentro dos resultados (lista grande): "marcar todos" vale só para o que está aparecendo
+  const visivelLoc = (a) => { const q = chaveB($('locFiltro').value); return !q || chaveB(a.nome).includes(q); };
+  function marcaTodosLoc() { const livres = achados.filter((a) => !a.ja && visivelLoc(a)); $('locTodos').checked = livres.length > 0 && livres.every((a) => a.sel); }
+  function filtrarLoc() {
+    let n = 0;
+    $('locList').querySelectorAll('li[data-li]').forEach((li) => { const v = visivelLoc(achados[+li.dataset.li]); li.hidden = !v; if (v) n++; });
+    const q = $('locFiltro').value.trim();
+    $('locFiltroInfo').hidden = !q; $('locFiltroInfo').textContent = q ? (n ? n + ' de ' + achados.length + ' bairro(s)' : 'Nenhum bairro com esse nome nos resultados.') : '';
+    marcaTodosLoc();
+  }
+  $('locFiltro').addEventListener('input', filtrarLoc);
   function renderAchados() {
-    const livres = achados.filter((a) => !a.ja);
-    $('locTodos').checked = livres.length > 0 && livres.every((a) => a.sel);
-    $('locList').innerHTML = achados.map((a, i) => `<li class="${a.ja ? 'ja' : ''}">
+    $('locList').innerHTML = achados.map((a, i) => `<li data-li="${i}" class="${a.ja ? 'ja' : ''}">
       <label class="loc-chk"><input type="checkbox" data-loc="${i}" ${a.sel ? 'checked' : ''} ${a.ja ? 'disabled' : ''} aria-label="Atender ${esc(a.nome)}"></label>
-      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${a.outra ? '<b class="loc-outra">' + esc(a.cidade) + ' (outra cidade)</b>' : esc(a.cidade)} · ~${kmTxt(a.dist)}${a.alem ? ' · um pouco além do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
+      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${a.outra ? '<b class="loc-outra">' + esc(a.cidade) + ' (outra cidade)</b>' : esc(a.cidade)}${a.daLoja ? '' : ' · ~' + kmTxt(a.dist)}${a.daLoja ? ' · bairro da loja' : a.alem ? ' · um pouco além do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
       ${a.ja ? '' : `<label class="b-campo">Taxa<input class="promo" data-loctx="${i}" inputmode="numeric" value="${esc(a.taxa)}" placeholder="${a.taxa ? '' : 'fora das faixas'}"></label>`}
     </li>`).join('');
+    filtrarLoc();
   }
-  $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) { achados[+i].sel = e.target.checked; const livres = achados.filter((a) => !a.ja); $('locTodos').checked = livres.length > 0 && livres.every((a) => a.sel); } });
+  $('locList').addEventListener('change', (e) => { const i = e.target.dataset.loc; if (i !== undefined) { achados[+i].sel = e.target.checked; marcaTodosLoc(); } });
   $('locList').addEventListener('input', (e) => { const i = e.target.dataset.loctx; if (i !== undefined) { e.target.value = maskPrice(e.target.value); achados[+i].taxa = e.target.value; if (e.target.value && !achados[+i].sel) { achados[+i].sel = true; const c = $('locList').querySelector(`[data-loc="${i}"]`); if (c) c.checked = true; } } });
-  $('locTodos').addEventListener('change', () => { achados.forEach((a) => { if (!a.ja) a.sel = $('locTodos').checked; }); renderAchados(); });
+  $('locTodos').addEventListener('change', () => { achados.forEach((a) => { if (!a.ja && visivelLoc(a)) a.sel = $('locTodos').checked; }); renderAchados(); });
   // bairros marcados na busca entram na lista (pelo botão ou ao salvar a loja)
   function incluirAchados(silencioso) {
     const sel = achados.filter((a) => a.sel && !a.ja);

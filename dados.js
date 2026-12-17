@@ -66,7 +66,7 @@
         id: c.id, phone: maskPhone(c.telefone), name: c.nome || '', note: c.observacoes || '',
         addrId: e ? e.id : null, street: e ? e.rua : '', num: e ? e.numero || '' : '', hood: e ? e.bairro || '' : '',
         comp: e ? e.complemento || '' : '', ref: e ? e.referencia || '' : '',
-        lastOrder: c.ultimo_pedido_em || null
+        lastOrder: c.ultimo_pedido_em || null, promo: !!c.aceita_promocoes
       };
     });
     db.formas = R.formas_pagamento.sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR'))
