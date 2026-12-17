@@ -19,8 +19,9 @@
   </header>
 
   <nav class="a-tabs" role="tablist" aria-label="Telas do atendimento">
-    <button type="button" role="tab" class="a-tab on" data-aba="mesas" aria-selected="true"><span id="tMesasT">Mesas</span> <span class="a-cnt" id="cMesas">0</span></button>
-    <button type="button" role="tab" class="a-tab" data-aba="delivery" aria-selected="false">Delivery <span class="a-cnt" id="cDelivery">0</span></button>
+    <button type="button" role="tab" class="a-tab on" data-aba="mesas" id="tMesas" aria-selected="true"><span id="tMesasT">Mesas</span> <span class="a-cnt" id="cMesas">0</span></button>
+    <button type="button" role="tab" class="a-tab" data-aba="viagem" id="tViagem" aria-selected="false" hidden>Viagem <span class="a-cnt" id="cViagem">0</span></button>
+    <button type="button" role="tab" class="a-tab" data-aba="delivery" id="tDelivery" aria-selected="false">Delivery <span class="a-cnt" id="cDelivery">0</span></button>
     <button type="button" role="tab" class="a-tab" data-aba="conferencia" aria-selected="false">Conferência <span class="a-cnt alerta" id="cConf">0</span></button>
     <button type="button" role="tab" class="a-tab" data-aba="cozinha" aria-selected="false">Cozinha <span class="a-cnt" id="cCozinha">0</span></button>
   </nav>
@@ -31,6 +32,10 @@
     <section class="a-aba" id="abaMesas" aria-label="Mapa de mesas">
       <div class="a-legenda" id="aLegenda"></div>
       <div class="a-mapa" id="aMapa"></div>
+    </section>
+    <section class="a-aba" id="abaViagem" hidden aria-label="Viagem">
+      <div class="a-barra"><button type="button" class="a-btn ok" id="aNovoVia">＋ Novo pedido para viagem</button><span class="a-nota">Para o cliente que pede no caixa. Quem pede pelo QR Code do balcão aparece aqui sozinho.</span></div>
+      <div id="aVia"></div>
     </section>
     <section class="a-aba" id="abaDelivery" hidden aria-label="Delivery"><div id="aDel"></div></section>
     <section class="a-aba" id="abaConferencia" hidden aria-label="Conferência">
@@ -48,6 +53,14 @@
     <div class="a-modal-box" role="dialog" aria-modal="true" aria-labelledby="mMesaT">
       <header><h2 id="mMesaT"></h2><button type="button" class="a-x" id="mMesaX" aria-label="Fechar">×</button></header>
       <div class="a-modal-body" id="mMesaBody"></div>
+    </div>
+  </div>
+
+  <!-- lançar pedido: o próprio cardápio, em modo balcão -->
+  <div class="a-modal a-lanc" id="mLanc" hidden>
+    <div class="a-modal-box a-lanc-box" role="dialog" aria-modal="true" aria-labelledby="mLancT">
+      <header><h2 id="mLancT">Novo pedido</h2><button type="button" class="a-x" id="mLancX" aria-label="Fechar">×</button></header>
+      <iframe id="mLancF" title="Cardápio para lançar o pedido" src="about:blank"></iframe>
     </div>
   </div>
 

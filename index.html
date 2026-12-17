@@ -110,6 +110,9 @@
         <label>Loja <select id="pedLoja"></select></label>
         <label>De <input type="date" id="pedDe"></label>
         <label>Até <input type="date" id="pedAte"></label>
+        <label>Tipo de venda <select id="pedTipo">
+          <option value="">Todos</option><option value="mesa">Mesa</option><option value="viagem">Viagem</option><option value="delivery">Delivery</option>
+        </select></label>
         <label>Situação <select id="pedSit">
           <option value="">Todas</option>
           <option value="abertos">Em andamento</option>
@@ -579,14 +582,11 @@
         <fieldset class="ficha">
           <legend>Atendimento</legend>
           <div class="fields">
-            <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Recebe pedidos na loja (mesa)</strong><small>Pelo QR Code fixo na mesa, com o preço da loja</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Atende nas mesas</strong><small>Cada mesa tem o seu QR Code, com o preço da loja</small></span></label>
+            <label class="toggle" id="lAtViagemBox"><input type="checkbox" id="lAtViagem"><span><strong>Vende para viagem (balcão)</strong><small>Um único QR Code no balcão, com o preço da loja. O cliente recebe só o número do pedido e é avisado no celular quando fica pronto.</small></span></label>
             <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
             <div class="mesa-pag" id="lSalaoBox">
-              <strong>Na loja</strong>
-              <div role="radiogroup" aria-label="Como o cliente é identificado na loja" class="radio-col">
-                <label class="radio-line"><input type="radio" name="lModo" value="mesa"><span><strong>Mesas com QR Code</strong><small>Cada mesa tem o seu QR Code. O cliente não digita a mesa: o pedido já chega com a mesa certa.</small></span></label>
-                <label class="radio-line"><input type="radio" name="lModo" value="comanda"><span><strong>Comanda (sem mesa)</strong><small>Para balcão ou praça de alimentação. Cada cliente recebe um número de comanda, que recomeça a cada dia.</small></span></label>
-              </div>
+              <strong>Mesas</strong>
               <div class="inline-fields" id="lQtdBox">
                 <label class="short">Quantidade de mesas <input id="lQtdMesas" type="number" inputmode="numeric" min="0" max="300" step="1"></label>
                 <label class="short">Alerta de mesa sem pedir (minutos) <input id="lAlerta" type="number" inputmode="numeric" min="5" max="600" step="5"></label>
@@ -595,11 +595,16 @@
                 <label class="toggle"><input type="checkbox" id="lTaxaServ"><span><strong>Cobrar taxa de serviço</strong><small>Sobre os itens consumidos na loja. Delivery não tem taxa de serviço.</small></span></label>
                 <label class="short" id="lTaxaPctBox">Taxa de serviço (%) <input id="lTaxaPct" inputmode="decimal" autocomplete="off"></label>
               </div>
-              <strong id="lMesaPagT">Pagamento na loja</strong>
+              <strong id="lMesaPagT">Pagamento na mesa</strong>
               <div role="radiogroup" aria-labelledby="lMesaPagT" class="radio-col">
                 <label class="radio-line"><input type="radio" name="lMesaPag" value="final"><span><strong>Conta aberta: paga no final</strong><small>O pedido vai direto para a cozinha e soma na conta. O cliente pode continuar pedindo. A conta é fechada no Painel de atendimento.</small></span></label>
                 <label class="radio-line"><input type="radio" name="lMesaPag" value="antes"><span><strong>Só envia para a cozinha depois de pago</strong><small>Cada pedido espera a confirmação do pagamento no Painel de atendimento.</small></span></label>
               </div>
+            </div>
+            <div class="mesa-pag" id="lViagemPagBox" role="radiogroup" aria-labelledby="lViagemPagT">
+              <strong id="lViagemPagT">Pagamento da viagem</strong>
+              <label class="radio-line"><input type="radio" name="lViagemPag" value="antes"><span><strong>Paga ao pedir</strong><small>O pedido só vai para a cozinha depois de pago (Pix no celular ou no caixa). O pagamento é confirmado no Painel de atendimento.</small></span></label>
+              <label class="radio-line"><input type="radio" name="lViagemPag" value="retirada"><span><strong>Paga na retirada</strong><small>O pedido vai direto para a cozinha e o cliente paga quando busca. Atenção: se ele não vier, a loja perde o pedido.</small></span></label>
             </div>
             <div class="mesa-pag" id="lDelivPagBox" role="radiogroup" aria-labelledby="lDelivPagT">
               <strong id="lDelivPagT">Pagamento no delivery</strong>
@@ -646,7 +651,7 @@
           <div class="qr-grid">
             <div class="qr-card"><strong>Delivery</strong><small>Mande para o cliente pelo WhatsApp ou redes sociais</small><div class="qr-img" id="qrDel"></div><code id="urlDel"></code>
               <span class="lic-actions"><button type="button" class="linkish small" data-copy="del">Copiar link</button><button type="button" class="linkish small" data-png="del">Baixar QR Code</button></span></div>
-            <div class="qr-card" id="qrLojaCard"><strong id="qrLojaT">Na loja (mesa)</strong><small id="qrLojaS">Imprima e deixe fixo na mesa. O cliente digita o número da mesa.</small><div class="qr-img" id="qrLoja"></div><code id="urlLoja"></code>
+            <div class="qr-card" id="qrLojaCard"><strong id="qrLojaT">Para viagem (balcão)</strong><small id="qrLojaS">Imprima e deixe no balcão ou no caixa. O cliente faz o pedido e recebe o número no celular.</small><div class="qr-img" id="qrLoja"></div><code id="urlLoja"></code>
               <span class="lic-actions"><button type="button" class="linkish small" data-copy="loja">Copiar link</button><button type="button" class="linkish small" data-png="loja">Baixar QR Code</button></span></div>
             <div class="qr-card" id="qrMesasCard" hidden><strong>QR Code de cada mesa</strong><small id="qrMesasS">Imprima a folha e cole cada QR na sua mesa. O cliente não digita a mesa.</small>
               <span class="lic-actions"><button type="button" class="btn-ghost" id="lQrFolha">Imprimir QR Codes das mesas</button></span>

@@ -96,6 +96,11 @@
         mesaPagOk: 'mesa_pagamento' in l, mesaPag: l.mesa_pagamento || 'final',
         // atendimento (script 012)
         atendOk: 'atend_chave' in l, atendChave: l.atend_chave || '', modo: l.atendimento_modo || 'mesa',
+        // mesas e viagem independentes (script 016); antes dele, a comanda fazia o papel da viagem
+        viagemOk: 'atende_viagem' in l,
+        atMesas: 'atende_viagem' in l ? !!l.atende_mesas : l.atende_na_loja !== false && l.atendimento_modo !== 'comanda',
+        atViagem: 'atende_viagem' in l ? !!l.atende_viagem : l.atende_na_loja !== false && l.atendimento_modo === 'comanda',
+        viagemPag: l.viagem_pagamento || 'antes',
         qtdMesas: l.qtd_mesas ?? 0, taxaServ: !!l.taxa_servico_ativa, taxaPct: l.taxa_servico_pct ?? 10,
         alertaMin: l.alerta_mesa_min ?? 30, virada: l.virada_hora ?? 5, delivPag: l.delivery_pagamento || 'pix_antes',
         kdsOk: 'receber_kds' in l, recebeWa: l.receber_whatsapp !== false, recebeKds: !!l.receber_kds, kdsChave: l.kds_chave || ''
@@ -202,14 +207,15 @@
         logo_url: s.logo || null, tabela_preco_id: s.table || null, slug: s.slug,
         latitude: s.lat === '' || s.lat === null || s.lat === undefined ? null : Number(String(s.lat).replace(',', '.')),
         longitude: s.lng === '' || s.lng === null || s.lng === undefined ? null : Number(String(s.lng).replace(',', '.')),
-        fechada_agora: !!s.closedNow, atende_na_loja: s.atendeLoja !== false, faz_delivery: s.fazDelivery !== false,
+        fechada_agora: !!s.closedNow, atende_na_loja: s.atMesas !== undefined ? !!(s.atMesas || s.atViagem) : s.atendeLoja !== false,
+        ...(s.viagemOk ? { atende_mesas: !!s.atMesas, atende_viagem: !!s.atViagem, viagem_pagamento: s.viagemPag === 'retirada' ? 'retirada' : 'antes' } : {}), faz_delivery: s.fazDelivery !== false,
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
         entrega_por: s.entregaPor || 'bairro', ...(s.bairrosOk ? { aceita_bairro_combinar: !!s.combinar } : {}), pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
         ...(s.mesaPagOk ? { mesa_pagamento: s.mesaPag === 'antes' ? 'antes' : 'final' } : {}),
         ...(s.atendOk ? {
           atend_chave: s.atendChave, atendimento_modo: s.modo === 'comanda' ? 'comanda' : 'mesa',
           qtd_mesas: Math.max(0, Math.min(300, parseInt(s.qtdMesas, 10) || 0)),
-          taxa_servico_ativa: !!s.taxaServ && s.modo !== 'comanda', taxa_servico_pct: Math.max(0, Math.min(30, parseFloat(String(s.taxaPct ?? '').replace(',', '.')) || 0)),
+          taxa_servico_ativa: !!s.taxaServ && !!s.atMesas, taxa_servico_pct: Math.max(0, Math.min(30, parseFloat(String(s.taxaPct ?? '').replace(',', '.')) || 0)),
           alerta_mesa_min: Math.max(5, Math.min(600, parseInt(s.alertaMin, 10) || 30)),
           virada_hora: Math.max(0, Math.min(23, parseInt(s.virada, 10) || 0)),
           delivery_pagamento: s.delivPag === 'direto' ? 'direto' : 'pix_antes'

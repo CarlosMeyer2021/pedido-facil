@@ -1776,22 +1776,20 @@
     const slug = lForm.slug;
     const ok = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/.test(slug || '');
     ['del', 'loja'].forEach((k) => {
-      const url = ok ? cardapioUrl(slug, k === 'del' ? 'delivery' : 'loja') : '';
+      const url = ok ? cardapioUrl(slug, k === 'del' ? 'delivery' : 'viagem') : '';
       $(k === 'del' ? 'urlDel' : 'urlLoja').textContent = url || 'Link inválido';
-      $(k === 'del' ? 'qrDel' : 'qrLoja').innerHTML = url ? QR.svg(url, { label: 'QR Code ' + (k === 'del' ? 'delivery' : 'da mesa') }) : '';
+      $(k === 'del' ? 'qrDel' : 'qrLoja').innerHTML = url ? QR.svg(url, { label: 'QR Code ' + (k === 'del' ? 'delivery' : 'para viagem') }) : '';
     });
     // mesas com QR Code próprio: a folha de impressão substitui o QR único da mesa
     const sv = db.stores.find((s) => s.id === lEditing) || {};
-    const porMesa = !!sv.atendOk && (sv.modo || 'mesa') === 'mesa' && Number(sv.qtdMesas) > 0;
+    // mesas (folha com um QR por mesa) e viagem (um QR no balcão) são independentes
+    const porMesa = !!sv.atendOk && !!sv.atMesas && Number(sv.qtdMesas) > 0;
     $('qrMesasCard').hidden = !porMesa;
-    $('qrLojaCard').hidden = porMesa;
+    $('qrLojaCard').hidden = !lForm.atViagem;
     if (porMesa) $('qrMesasS').textContent = 'São ' + sv.qtdMesas + ' mesas. Imprima a folha e cole cada QR na sua mesa. O cliente não digita a mesa.';
-    const comanda = !!sv.atendOk && sv.modo === 'comanda';
-    $('qrLojaT').textContent = comanda ? 'Na loja (comanda)' : 'Na loja (mesa)';
-    $('qrLojaS').textContent = comanda ? 'Imprima e deixe no balcão. Cada cliente recebe o número da comanda no celular.' : 'Imprima e deixe fixo na mesa. O cliente digita o número da mesa.';
     const salvo = db.stores.find((s) => s.id === lEditing);
     $('qrNote').textContent = salvo && salvo.slug !== slug ? 'O link mudou: salve a loja para os QR Codes valerem.' :
-      (!lForm.atendeLoja ? 'A loja não recebe pedidos na mesa: o QR da mesa mostra o aviso.' : '') + (!lForm.fazDelivery ? ' A loja não faz delivery: o QR de delivery mostra o aviso.' : '');
+      (!lForm.atMesas && !lForm.atViagem ? 'A loja não atende nas mesas nem vende para viagem: só o delivery recebe pedidos. ' : '') + (!lForm.fazDelivery ? 'A loja não faz delivery: o QR de delivery mostra o aviso.' : '');
   }
   $('lSlug').addEventListener('input', () => { lForm.slug = $('lSlug').value; renderQr(); });
 
@@ -1799,19 +1797,16 @@
   $('lVirada').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
   const atUrl = (slug, chave) => new URL('a/' + slug + '?chave=' + chave, location.href).href;
   function renderAtend() {
-    const modo = (document.querySelector('input[name=lModo]:checked') || {}).value || 'mesa';
-    $('lSalaoBox').hidden = !$('lAtLoja').checked;
+    $('lSalaoBox').hidden = !$('lAtLoja').checked;   // mesas: quantidade, taxa de serviço, pagamento na mesa
+    $('lViagemPagBox').hidden = !$('lAtViagem').checked;
+    $('lAtViagemBox').hidden = !lForm.viagemOk;
     $('lDelivPagBox').hidden = !$('lAtDel').checked;
-    $('lQtdBox').querySelector('label').hidden = modo === 'comanda';
-    // comanda (balcão) não tem taxa de serviço
-    $('lTaxaServ').closest('.inline-fields').hidden = modo === 'comanda';
     $('lTaxaPctBox').hidden = !$('lTaxaServ').checked;
     $('lAtBox').hidden = !lForm.atendOk;
     const salvo = db.stores.find((x) => x.id === lEditing) || {};
     $('lAtUrl').textContent = lForm.atendChave ? atUrl(salvo.slug || lForm.slug, lForm.atendChave) : '';
   }
-  ['lAtLoja', 'lAtDel', 'lTaxaServ'].forEach((id) => $(id).addEventListener('change', renderAtend));
-  document.querySelectorAll('input[name=lModo]').forEach((r) => r.addEventListener('change', renderAtend));
+  ['lAtLoja', 'lAtViagem', 'lAtDel', 'lTaxaServ'].forEach((id) => $(id).addEventListener('change', renderAtend));
   $('lAtCopy').addEventListener('click', () => {
     const url = $('lAtUrl').textContent;
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link do atendimento copiado'), () => toast(url));
@@ -1864,16 +1859,16 @@
     const c = e.target.closest('[data-copy]'), g = e.target.closest('[data-png]');
     const k = (c || g || {}).dataset;
     if (!k) return;
-    const canal = (k.copy || k.png) === 'del' ? 'delivery' : 'loja';
+    const canal = (k.copy || k.png) === 'del' ? 'delivery' : 'viagem';
     const url = cardapioUrl(lForm.slug, canal);
     if (c) { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copiado'), () => toast(url)); return; }
-    const cv = QR.canvas(url, 900, { titulo: canal === 'delivery' ? 'Peça pelo delivery' : 'Faça seu pedido pela mesa', rodape: lForm.fantasy || '' });
+    const cv = QR.canvas(url, 900, { titulo: canal === 'delivery' ? 'Peça pelo delivery' : 'Peça para viagem', rodape: lForm.fantasy || '' });
     const a = document.createElement('a');
-    a.download = 'qrcode-' + lForm.slug + '-' + (canal === 'delivery' ? 'delivery' : 'mesa') + '.png';
+    a.download = 'qrcode-' + lForm.slug + '-' + (canal === 'delivery' ? 'delivery' : 'viagem') + '.png';
     a.href = cv.toDataURL('image/png');
     document.body.appendChild(a); a.click(); a.remove();
   });
-  ['lAtLoja', 'lAtDel'].forEach((id) => $(id).addEventListener('change', () => { lForm.atendeLoja = $('lAtLoja').checked; lForm.fazDelivery = $('lAtDel').checked; renderQr(); }));
+  ['lAtLoja', 'lAtViagem', 'lAtDel'].forEach((id) => $(id).addEventListener('change', () => { lForm.atMesas = $('lAtLoja').checked; lForm.atViagem = $('lAtViagem').checked; lForm.fazDelivery = $('lAtDel').checked; renderQr(); }));
 
   function fillLoja(s) {
     lForm = JSON.parse(JSON.stringify(s));
@@ -1882,14 +1877,15 @@
     $('lTable').innerHTML = (lForm.table ? '' : '<option value="">Escolha a tabela</option>') + db.tables.map((t) => `<option value="${t.id}" ${lForm.table === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('lPixTipo').value = lForm.pixTipo || '';
     $('lEntregaPor').value = lForm.entregaPor || 'bairro';
-    $('lAtLoja').checked = lForm.atendeLoja !== false;
+    $('lAtLoja').checked = !!lForm.atMesas;
+    $('lAtViagem').checked = !!lForm.atViagem;
+    document.querySelectorAll('input[name=lViagemPag]').forEach((r) => { r.checked = r.value === (lForm.viagemPag || 'antes'); });
     $('lAtDel').checked = lForm.fazDelivery !== false;
     $('lClosed').checked = !!lForm.closedNow;
     document.querySelectorAll('input[name=lMesaPag]').forEach((r) => { r.checked = r.value === (lForm.mesaPag || 'final'); r.disabled = !lForm.mesaPagOk; });
     const at = !!lForm.atendOk;
     $('lAtendAviso').hidden = at;
     document.querySelectorAll('#lSalaoBox input:not([name=lMesaPag]), #lDelivPagBox input').forEach((x) => { x.disabled = !at; });
-    document.querySelectorAll('input[name=lModo]').forEach((r) => { r.checked = r.value === (lForm.modo || 'mesa'); });
     document.querySelectorAll('input[name=lDelivPag]').forEach((r) => { r.checked = r.value === (lForm.delivPag || 'pix_antes'); });
     $('lQtdMesas').value = lForm.qtdMesas ?? 0;
     $('lAlerta').value = lForm.alertaMin ?? 30;
@@ -1946,14 +1942,15 @@
     return st ? st.textContent.trim() : '';
   };
   const CONFIRMAR = {
-    lAtLoja: (el) => [el.checked ? 'Passar a receber pedidos na loja (mesa)?' : 'Parar de receber pedidos na loja (mesa)?', el.checked ? '' : 'O cardápio de mesa deixa de aceitar pedidos.'],
+    lAtLoja: (el) => [el.checked ? 'Passar a atender nas mesas?' : 'Parar de atender nas mesas?', el.checked ? 'Cada mesa vai precisar do seu QR Code (imprima a folha depois de salvar).' : 'Os QR Codes das mesas deixam de aceitar pedidos.'],
+    lAtViagem: (el) => [el.checked ? 'Passar a vender para viagem?' : 'Parar de vender para viagem?', el.checked ? 'Imprima o QR Code de viagem e deixe no balcão (depois de salvar).' : 'O QR Code de viagem deixa de aceitar pedidos.'],
+    lViagemPag: (el) => ['Trocar o pagamento da viagem para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lAtDel: (el) => [el.checked ? 'Passar a fazer delivery?' : 'Parar de fazer delivery?', el.checked ? '' : 'O cardápio de delivery deixa de aceitar pedidos.'],
     lClosed: (el) => [el.checked ? 'Fechar a loja agora?' : 'Reabrir a loja?', el.checked ? 'Os clientes não conseguem fazer pedidos até você desmarcar, mesmo dentro do horário.' : 'A loja volta a seguir o horário de funcionamento.'],
-    lModo: (el) => ['Trocar o atendimento na loja para "' + nomeOpcao(el) + '"?', el.value === 'comanda' ? 'Os QR Codes das mesas deixam de ser usados: cada cliente recebe um número de comanda.' : 'Cada mesa vai precisar do seu QR Code (imprima a folha depois de salvar).'],
     lMesaPag: (el) => ['Trocar o pagamento na loja para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lDelivPag: (el) => ['Trocar o pagamento no delivery para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lEntregaPor: (el) => ['Trocar a forma de cobrar a entrega para "' + nomeOpcao(el) + '"?', 'Muda o que o cliente informa e quanto paga de entrega.'],
-    lTaxaServ: (el) => [el.checked ? 'Passar a cobrar taxa de serviço?' : 'Parar de cobrar a taxa de serviço?', 'Vale para os pedidos feitos na loja (mesa e comanda).'],
+    lTaxaServ: (el) => [el.checked ? 'Passar a cobrar taxa de serviço?' : 'Parar de cobrar a taxa de serviço?', 'Vale para os pedidos feitos nas mesas.'],
     lCombinar: (el) => [el.checked ? 'Aceitar pedidos de bairros não cadastrados?' : 'Parar de aceitar pedidos de bairros não cadastrados?', el.checked ? 'Você vai informar a taxa desses pedidos no Painel de atendimento.' : 'O cliente de bairro fora da lista vê que a loja não entrega no endereço dele.'],
     lRecWa: (el) => [el.checked ? 'Passar a receber os pedidos pelo WhatsApp?' : 'Parar de receber os pedidos pelo WhatsApp?', ''],
     lRecKds: (el) => [el.checked ? 'Passar a receber os pedidos no painel da cozinha?' : 'Parar de receber os pedidos no painel da cozinha?', '']
@@ -2016,11 +2013,14 @@
     lForm.logo = lLogo;
     lForm.pixTipo = $('lPixTipo').value;
     lForm.entregaPor = $('lEntregaPor').value;
-    lForm.atendeLoja = $('lAtLoja').checked;
+    lForm.atMesas = $('lAtLoja').checked;
+    lForm.atViagem = $('lAtViagem').checked && !!lForm.viagemOk;
+    lForm.atendeLoja = lForm.atMesas || lForm.atViagem;
     lForm.fazDelivery = $('lAtDel').checked;
     lForm.closedNow = $('lClosed').checked;
     const mp = document.querySelector('input[name=lMesaPag]:checked'); if (mp) lForm.mesaPag = mp.value;
-    const md = document.querySelector('input[name=lModo]:checked'); if (md) lForm.modo = md.value;
+    const vp = document.querySelector('input[name=lViagemPag]:checked'); if (vp) lForm.viagemPag = vp.value;
+    lForm.modo = lForm.viagemOk ? 'mesa' : (lForm.atViagem && !lForm.atMesas ? 'comanda' : 'mesa');
     const dp = document.querySelector('input[name=lDelivPag]:checked'); if (dp) lForm.delivPag = dp.value;
     lForm.qtdMesas = $('lQtdMesas').value; lForm.alertaMin = $('lAlerta').value;
     lForm.taxaServ = $('lTaxaServ').checked; lForm.taxaPct = $('lTaxaPct').value; lForm.virada = $('lVirada').value;
@@ -2036,7 +2036,7 @@
     if (v.cnpj && !cnpjValido(v.cnpj)) return err('CNPJ inválido. Confira ou deixe em branco.', $('lCnpj'));
     if (digits(v.phone).length < 10) return err('Informe o WhatsApp que recebe os pedidos.', $('lPhone'));
     // o link (slug) é gerado pelo banco a partir do nome da loja na primeira vez e não é editado aqui
-    if (v.atendOk && v.atendeLoja && v.modo !== 'comanda' && !(parseInt(v.qtdMesas, 10) > 0)) return err('Informe a quantidade de mesas da loja (ou escolha Comanda).', $('lQtdMesas'));
+    if (v.atendOk && v.atMesas && !(parseInt(v.qtdMesas, 10) > 0)) return err('Informe a quantidade de mesas da loja (ou desligue "Atende nas mesas").', $('lQtdMesas'));
     if (v.atendOk && v.taxaServ) { const pc = parseFloat(String(v.taxaPct).replace(',', '.')); if (!(pc > 0 && pc <= 30)) return err('Taxa de serviço: informe um percentual entre 0,1 e 30.', $('lTaxaPct')); }
     if (!v.recebeWa && !v.recebeKds) return err('Escolha como a loja recebe os pedidos: WhatsApp, painel da cozinha ou os dois.', $('lRecWa'));
     if (!v.table) return err('Escolha a tabela de preço da loja. Sem tabela, o cardápio não abre.', $('lTable'));
@@ -2105,7 +2105,7 @@
     let de = $('pedDe').value || hojeISO(), ate = $('pedAte').value || de;
     if (ate < de) { [de, ate] = [ate, de]; $('pedDe').value = de; $('pedAte').value = ate; }
     const ini = new Date(de + 'T00:00:00'), fim = new Date(new Date(ate + 'T00:00:00').getTime() + 86400000);
-    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : '') + (db.stores.some((x) => x.bairrosOk) ? ',retirada,taxa_status' : ''))
+    let q = SB.from('pedidos').select('id,loja_id,numero,canal,mesa,situacao,cliente_nome,cliente_telefone,bairro,total,forma_pagamento_nome,troco,criado_em' + (tem010() ? ',aguarda_pagamento,pago_em,mesa_conta_id' : '') + (db.stores.some((x) => x.bairrosOk) ? ',retirada,taxa_status' : '') + (tem016() ? ',tipo_venda' : ''))
       .gte('criado_em', ini.toISOString()).lt('criado_em', fim.toISOString()).order('criado_em', { ascending: false });
     if ($('pedLoja').value) q = q.eq('loja_id', $('pedLoja').value);
     try { pedidos = await q; } catch (e) { if (!silencioso) toast(e.message, true); return; }
@@ -2140,24 +2140,26 @@
     marcaPeriodo(); carregarPedidos();
   });
   function renderPedidos() {
-    const f = $('pedSit').value;
-    const ativos = pedidos.filter((p) => p.situacao !== 'cancelado');
+    const f = $('pedSit').value, ft = $('pedTipo').value;
+    const doTipo = pedidos.filter((p) => !ft || tipoVenda(p) === ft);
+    const ativos = doTipo.filter((p) => p.situacao !== 'cancelado');
     const soma = (rs) => rs.reduce((a, p) => a + Number(p.total), 0);
-    const del = ativos.filter((p) => p.canal === 'delivery'), mesa = ativos.filter((p) => p.canal === 'loja');
+    const del = ativos.filter((p) => tipoVenda(p) === 'delivery'), mesa = ativos.filter((p) => tipoVenda(p) === 'mesa'), viagem = ativos.filter((p) => tipoVenda(p) === 'viagem');
     $('pedKpis').innerHTML = `
       <div class="kpi"><span>Pedidos no período</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
       <div class="kpi"><span>Delivery</span><strong>${del.length}</strong><small>${money(soma(del))}</small></div>
-      <div class="kpi"><span>Na loja (mesa)</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
+      <div class="kpi"><span>Mesa</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
+      ${tem016() || viagem.length ? `<div class="kpi"><span>Viagem</span><strong>${viagem.length}</strong><small>${money(soma(viagem))}</small></div>` : ''}
       ${tem010() ? `<div class="kpi ${ativos.some((p) => p.aguarda_pagamento) ? 'alerta' : ''}"><span>Aguardando pagamento</span><strong>${ativos.filter((p) => p.aguarda_pagamento).length}</strong><small>${money(soma(ativos.filter((p) => p.aguarda_pagamento)))}</small></div>` : ''}
-      <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${pedidos.length - ativos.length} cancelado(s)</small></div>`;
-    const list = pedidos.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : f === 'aguarda' ? p.aguarda_pagamento && p.situacao !== 'cancelado' : p.situacao === f));
+      <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${doTipo.length - ativos.length} cancelado(s)</small></div>`;
+    const list = doTipo.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : f === 'aguarda' ? p.aguarda_pagamento && p.situacao !== 'cancelado' : p.situacao === f));
     if (!list.length) { $('pedList').innerHTML = '<li class="empty">Nenhum pedido ' + (f ? 'nessa situação ' : '') + 'neste período.</li>'; return; }
     const variosDias = $('pedDe').value !== $('pedAte').value;
     const loja = (id) => (db.stores.find((s) => s.id === id) || {}).code || '';
     $('pedList').innerHTML = list.map((p) => {
       const h = new Date(p.criado_em);
       return `<li class="pitem"><button type="button" class="pinfo" data-pid="${p.id}">
-        <strong>Nº ${p.numero} · ${p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}${['aguardando_loja', 'aguardando_cliente'].includes(p.taxa_status) && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Taxa a combinar</span>' : ''}</strong>
+        <strong>Nº ${p.numero} · ${rotuloVenda(p)} · ${money(Number(p.total))} <span class="ped-st ${p.situacao}">${SIT_PED[p.situacao]}</span>${p.aguarda_pagamento && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Aguardando pagamento</span>' : ''}${p.mesa_conta_id ? ' <span class="ped-st conta">Conta da mesa</span>' : ''}${['aguardando_loja', 'aguardando_cliente'].includes(p.taxa_status) && p.situacao !== 'cancelado' ? ' <span class="ped-st aguarda">Taxa a combinar</span>' : ''}</strong>
         <span>${variosDias ? pad(h.getDate()) + '/' + pad(h.getMonth() + 1) + ' ' : ''}${pad(h.getHours())}:${pad(h.getMinutes())} · ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}${p.bairro ? ' · ' + esc(p.bairro) : ''} · ${esc(p.forma_pagamento_nome)}${db.stores.length > 1 ? ' · Loja ' + esc(loja(p.loja_id)) : ''}</span>
       </button></li>`;
     }).join('');
@@ -2167,7 +2169,10 @@
     pedAberto = id;
     const [p] = await SB.from('pedidos').select('*').eq('id', id);
     if (!p) return;
-    const itens = await SB.from('pedido_itens').select('id,item_pai_id,nome,quantidade,preco_unitario,total,sem,escolhas,itens_sugestao,observacao,ordem').eq('pedido_id', id).order('ordem');
+    const COLS = 'id,item_pai_id,nome,quantidade,preco_unitario,total,sem,escolhas,itens_sugestao,observacao,ordem';
+    let itens;
+    try { itens = (await SB.from('pedido_itens').select(COLS + ',cancelado_em').eq('pedido_id', id).order('ordem')).filter((i) => !i.cancelado_em); }   // item cancelado (015) não entra
+    catch (e) { itens = await SB.from('pedido_itens').select(COLS).eq('pedido_id', id).order('ordem'); }
     const st = db.stores.find((s) => s.id === p.loja_id) || {};
     let ehComanda = false;
     if (p.mesa_conta_id) { try { const [mc] = await SB.from('mesa_contas').select('tipo').eq('id', p.mesa_conta_id); ehComanda = !!mc && mc.tipo === 'comanda'; } catch (e) { /* antes do 012 */ } }
@@ -2196,7 +2201,7 @@
         ${st.street ? `<div class="cp-c cp-p">${esc([st.street + (st.num ? ', ' + st.num : ''), st.hood, st.city].filter(Boolean).join(' · '))}</div>` : ''}
         <div class="cp-hr"></div>
         <div class="cp-c"><b>PEDIDO Nº ${p.numero}</b></div>
-        <div class="cp-c cp-grande">${p.canal === 'loja' ? (ehComanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</div>
+        <div class="cp-c cp-grande">${tipoVenda(p) === 'viagem' ? 'PARA VIAGEM' : p.canal === 'loja' ? (ehComanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</div>
         <div class="cp-c cp-p">${quando} · ${esc(sit)}</div>
         <div class="cp-hr"></div>
         ${corpo}
@@ -2235,6 +2240,7 @@
   });
   ['pedLoja', 'pedDe', 'pedAte'].forEach((id) => $(id).addEventListener('change', () => { marcaPeriodo(); carregarPedidos(); }));
   $('pedSit').addEventListener('change', renderPedidos);
+  $('pedTipo').addEventListener('change', renderPedidos);
   $('pedReload').addEventListener('click', () => carregarPedidos().then(() => toast('Pedidos atualizados')));
   function vigiarPedidos(on) {
     clearInterval(pedTimer);
@@ -2245,6 +2251,10 @@
   }
 
   const tem010 = () => db.stores.some((s) => s.mesaPagOk);
+  const tem016 = () => db.stores.some((s) => s.viagemOk);
+  // tipo de venda: mesa, viagem ou delivery (antes do 016, pelo canal)
+  const tipoVenda = (p) => p.tipo_venda || (p.canal === 'delivery' ? 'delivery' : 'mesa');
+  const rotuloVenda = (p) => (tipoVenda(p) === 'viagem' ? 'VIAGEM' : p.canal === 'loja' ? 'MESA ' + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY');
 
   // ---------- início ----------
   // ================= PLANILHA (exportar / importar produtos) =================

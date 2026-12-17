@@ -30,11 +30,17 @@
   const partes = location.pathname.split('/').filter(Boolean);
   const qs = new URLSearchParams(location.search);
   const slug = (partes[0] === 'c' && partes[1]) ? decodeURIComponent(partes[1]) : (qs.get('loja') || '');
-  const canal = qs.get('canal') === 'loja' ? 'loja' : 'delivery';
-  const CART_KEY = 'pf.carrinho.' + slug + '.' + canal;
-  const ME_KEY = 'pf.cliente';
-  const DRAFT_KEY = 'pf.rascunho.' + slug + '.' + canal;
-  const ATIVO_KEY = 'pf.ativo.' + slug + '.' + canal;     // última vez que o cliente mexeu no pedido
+  // canal=viagem: pedido para viagem no balcão (usa o cardápio e o preço da loja, sem mesa)
+  const canalUrl = qs.get('canal');
+  const canal = canalUrl === 'loja' || canalUrl === 'viagem' ? 'loja' : 'delivery';
+  // balcao=<chave do Painel de atendimento>: o caixa ou o garçom lança o pedido pelo painel (016)
+  const balcaoK = qs.get('balcao') || '';
+  const balcao = !!balcaoK && canal === 'loja';
+  const modoK = (canalUrl === 'viagem' ? 'viagem' : canal) + (balcao ? '.balcao' : '');
+  const CART_KEY = 'pf.carrinho.' + slug + '.' + modoK;
+  const ME_KEY = balcao ? 'pf.balcao.cliente' : 'pf.cliente';   // no balcão não aparecem os dados de outro cliente
+  const DRAFT_KEY = 'pf.rascunho.' + slug + '.' + modoK;
+  const ATIVO_KEY = 'pf.ativo.' + slug + '.' + modoK;     // última vez que o cliente mexeu no pedido
   const PARADO_MS = 2 * 60 * 60 * 1000;                     // depois disso, pergunta se continua
   const TEL_MS = 10 * 60 * 1000;                            // depois disso, esconde o fim do WhatsApp
   const ultimoUso = store.get(ATIVO_KEY) || 0;
@@ -46,19 +52,21 @@
   let C = null;              // cardápio
   let P = {};                // produtos por id
   let grupoSel = null, catSel = null;
-  let cart = store.get(CART_KEY) || [];
-  let recebe = { whatsapp: true, kds: false, mesaPag: null, modo: 'mesa', qtdMesas: 0, taxaPct: null, mesaOk: false };   // 009, 010 e 012
+  let cart = balcao ? [] : (store.get(CART_KEY) || []);
+  let recebe = { whatsapp: true, kds: false, mesaPag: null, modo: 'mesa', qtdMesas: 0, taxaPct: null, mesaOk: false, v016: false, atMesas: true, atViagem: false, viagemPag: 'antes' };   // 009, 010, 012 e 016
   // mesa vem do QR Code da própria mesa (?mesa=7&k=...), o cliente não digita
   const qsMesa = new URLSearchParams(location.search);
   const mesaQr = (qsMesa.get('mesa') || '').replace(/\D/g, ''), mesaK = qsMesa.get('k') || '';
-  const mesaFixa = () => canal === 'loja' && recebe.modo === 'mesa' && recebe.qtdMesas > 0;
-  const comanda = () => canal === 'loja' && recebe.modo === 'comanda';
-  const taxaServ = () => (canal === 'loja' && recebe.modo !== 'comanda' && recebe.taxaPct ? Number(recebe.taxaPct) : 0);   // comanda (balcão) não tem taxa de serviço
+  // viagem: pelo link de viagem, ou pelo link antigo da loja quando ela só vende para viagem (QR da comanda já impresso)
+  const viagem = () => canal === 'loja' && recebe.v016 && (canalUrl === 'viagem' || (!mesaQr && recebe.atViagem && !recebe.atMesas));
+  const comanda = () => canal === 'loja' && !recebe.v016 && recebe.modo === 'comanda';   // antes do 016
+  const mesaFixa = () => canal === 'loja' && !viagem() && !comanda() && (recebe.v016 ? recebe.atMesas : recebe.modo === 'mesa') && recebe.qtdMesas > 0;
+  const taxaServ = () => (canal === 'loja' && !viagem() && !comanda() && recebe.taxaPct ? Number(recebe.taxaPct) : 0);   // só mesa tem taxa de serviço
   const CONTA_KEY = 'pf.conta.' + slug;
   const ACOMP_KEY = 'pf.acomp.' + slug;
   const MEUPED_KEY = 'pf.meuped.' + slug;   // comanda: acompanhar até ficar pronto   // pedido com taxa a combinar esperando resposta
   let entPub = null, combinar = false;
-  const contaAberta = () => canal === 'loja' && recebe.mesaPag === 'final';
+  const contaAberta = () => canal === 'loja' && !viagem() && recebe.mesaPag === 'final';
 
   function off(msg) {
     $('cLoading').hidden = true; $('cApp').hidden = true; $('cOff').hidden = false;
@@ -77,7 +85,10 @@
       C = c;
       if (entPub && C && C.entrega) { C.entrega.bairros = entPub.bairros || C.entrega.bairros; C.entrega.aceitaCombinar = !!entPub.aceita_combinar; }
       if (r && typeof r === 'object') recebe = { whatsapp: r.whatsapp !== false, kds: !!r.kds, mesaPag: r.mesa_pagamento || null,
-        modo: r.atendimento_modo || 'mesa', qtdMesas: Number(r.qtd_mesas || 0), taxaPct: r.taxa_servico, mesaOk: !!r.mesa_ok };
+        modo: r.atendimento_modo || 'mesa', qtdMesas: Number(r.qtd_mesas || 0), taxaPct: r.taxa_servico, mesaOk: !!r.mesa_ok,
+        v016: 'atende_viagem' in r, atMesas: r.atende_mesas !== false, atViagem: !!r.atende_viagem, viagemPag: r.viagem_pagamento || 'antes' };
+      // pedido lançado pelo painel na mesa: o garçom não tem a chave do QR da mesa (o banco confere a chave do painel)
+      if (balcao && mesaQr && Number(mesaQr) >= 1 && Number(mesaQr) <= recebe.qtdMesas) recebe.mesaOk = true;
     } catch (e) { return off(e.message); }
     if (!C || !C.disponivel) return off(C && C.motivo);
     P = {};
@@ -87,7 +98,8 @@
     document.title = C.loja.nome + ' · Cardápio';
     $('cName').textContent = C.loja.nome;
     $('cLogo').innerHTML = C.loja.logo_url ? `<img src="${esc(C.loja.logo_url)}" alt="">` : esc((C.loja.nome || 'PF').slice(0, 2).toUpperCase());
-    $('cCanal').textContent = canal !== 'loja' ? 'Delivery' : mesaFixa() ? (recebe.mesaOk ? 'Mesa ' + Number(mesaQr) : 'Pedido na mesa') : comanda() ? 'Pedido no balcão' : 'Pedido na mesa';
+    $('cCanal').textContent = canal !== 'loja' ? 'Delivery' : viagem() ? 'Para viagem' : mesaFixa() ? (recebe.mesaOk ? 'Mesa ' + Number(mesaQr) : 'Pedido na mesa') : comanda() ? 'Pedido no balcão' : 'Pedido na mesa';
+    if (balcao) iniciarBalcao();
     // QR de mesa inválido (ou o QR geral da loja numa loja com QR por mesa): avisa antes de montar o pedido
     $('cMesaQr').hidden = !(mesaFixa() && !recebe.mesaOk);
     $('cOpen').textContent = C.loja.aberta ? 'Aberto agora' : 'Fechado agora';
@@ -356,7 +368,7 @@
   });
 
   // ---------- carrinho ----------
-  function salvarCart() { store.set(CART_KEY, cart); marcaAtividade(); renderCartBar(); if (C) { renderGrupos(); renderMenu(); } }
+  function salvarCart() { if (!balcao) store.set(CART_KEY, cart); marcaAtividade(); renderCartBar(); if (C) { renderGrupos(); renderMenu(); } }
   function linha(it) {
     const p = P[it.produto_id];
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
@@ -386,13 +398,15 @@
   $('cCartBar').addEventListener('click', abrirCarrinho);
   function abrirCarrinho() {
     const me = store.get(ME_KEY) || {};
-    if (!$('kNome').value) $('kNome').value = me.nome || '';
-    if (!$('kTel').value) $('kTel').value = me.tel || '';
+    if (!$('kNome').value) $('kNome').value = balcao ? (viagem() ? '' : 'Mesa ' + Number(mesaQr)) : me.nome || '';
+    if (!$('kTel').value && !balcao) $('kTel').value = me.tel || '';
     if (!$('kRua').value) { $('kCep').value = me.cep || ''; cidadeUf = me.cidade_uf || ''; $('kRua').value = me.rua || ''; $('kNum').value = me.num || ''; $('kComp').value = me.comp || ''; $('kRef').value = me.ref || ''; $('kBairroTxt').value = me.bairro || ''; }
-    $('kMesaBox').hidden = canal !== 'loja' || mesaFixa() || comanda();
+    $('kMesaBox').hidden = canal !== 'loja' || mesaFixa() || comanda() || viagem();
     if (mesaFixa() && recebe.mesaOk) $('kMesa').value = String(Number(mesaQr));
     $('kTelBox').querySelector('input').placeholder = '(11) 90000-0000';
-    $('kTelBox').firstChild.textContent = canal === 'loja' ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
+    $('kTelBox').firstChild.textContent = canal === 'loja' || balcao ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
+    $('kPromoTxt').hidden = canal !== 'loja';
+    renderPromo();
     const ent = C.entrega || {};
     const retirada = canal === 'delivery' && ent.por === 'retirada';
     $('kEndBox').hidden = canal !== 'delivery' || retirada;
@@ -411,11 +425,14 @@
     }
     $('kPayConta').hidden = !contaAberta();
     $('kPay').hidden = contaAberta();
+    // balcão: o caixa marca se já recebeu (viagem paga na retirada começa desmarcado)
+    $('kPagoBox').hidden = !balcao || contaAberta();
+    if (balcao && !$('kPagoBox').dataset.feito) { $('kPagoAgora').checked = !(viagem() && recebe.viagemPag === 'retirada'); $('kPagoBox').dataset.feito = '1'; }
     $('kPay').innerHTML = C.formas_pagamento.length
       ? C.formas_pagamento.map((f) => `<label class="c-radio"><input type="radio" name="kForma" value="${f.id}" data-tipo="${f.tipo}"><span>${esc(f.nome)}</span></label>`).join('')
       : '<p class="c-err">A loja ainda não configurou as formas de pagamento.</p>';
     // volta o que já tinha sido preenchido (mesa, forma de pagamento, troco, observações…)
-    const r = store.get(DRAFT_KEY) || {};
+    const r = balcao ? {} : (store.get(DRAFT_KEY) || {});
     CAMPOS.forEach((id) => { if (r[id] !== undefined && r[id] !== '') $(id).value = r[id]; });
     if (r.bairro && [...$('kBairroSel').options].some((o) => o.value === r.bairro)) $('kBairroSel').value = r.bairro;
     $('kSemTroco').checked = !!r.semTroco; $('kTroco').disabled = !!r.semTroco;
@@ -427,7 +444,7 @@
     $('kMesaBox').classList.toggle('c-conferir', !$('kMesaAviso').hidden);
     // WhatsApp digitado há mais de 10 minutos: mostra com os 4 últimos números escondidos
     const tel = telReal || digits($('kTel').value);
-    if (!telReal && tel.length >= 10 && Date.now() - ((store.get(ME_KEY) || {}).telEm || 0) > TEL_MS) telReal = tel;
+    if (!balcao && !telReal && tel.length >= 10 && Date.now() - ((store.get(ME_KEY) || {}).telEm || 0) > TEL_MS) telReal = tel;
     if (telReal) $('kTel').value = maskPhone(telReal).replace(/\d{4}$/, '****');
     $('kTelHint').hidden = !telReal;
     $('kErr').textContent = '';
@@ -656,7 +673,7 @@
     r.semTroco = $('kSemTroco').checked;
     const f = document.querySelector('input[name=kForma]:checked');
     r.forma = f ? f.value : '';
-    store.set(DRAFT_KEY, r);
+    if (!balcao) store.set(DRAFT_KEY, r);   // no balcão cada pedido começa limpo
   }
   $('kForm').addEventListener('input', guardaRascunho);
   $('kForm').addEventListener('change', guardaRascunho);
@@ -686,7 +703,7 @@
     const nome = $('kNome').value.trim(), tel = telReal || digits($('kTel').value);
     if (!nome) return err('Informe seu nome.', $('kNome'));
     if (mesaFixa() && !recebe.mesaOk) return err('Mesa não identificada. Leia o QR Code que está na sua mesa.');
-    if (canal === 'loja' && !mesaFixa() && !comanda() && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
+    if (canal === 'loja' && !mesaFixa() && !comanda() && !viagem() && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
     if (canal === 'delivery' && tel.length < 10) return err('Informe seu WhatsApp com DDD.', $('kTel'));
     if (tel && tel.length < 10) return err('WhatsApp incompleto: informe com DDD.', $('kTel'));
     const ent = C.entrega || {};
@@ -714,9 +731,11 @@
       if (!pagoCom) return err('Informe com quanto vai pagar, ou marque "Não preciso de troco".', $('kTroco'));
     }
     const pedido = {
-      loja: slug, canal, mesa: canal === 'loja' ? (mesaFixa() ? String(Number(mesaQr)) : $('kMesa').value.trim()) : undefined,
-      mesa_chave: mesaFixa() ? mesaK : undefined, conta_token: comanda() ? (store.get(CONTA_KEY) || undefined) : undefined,
-      cliente: { nome, telefone: tel || undefined },
+      loja: slug, canal, tipo: viagem() ? 'viagem' : undefined,
+      mesa: canal === 'loja' && !viagem() ? (mesaFixa() ? String(Number(mesaQr)) : $('kMesa').value.trim()) : undefined,
+      mesa_chave: mesaFixa() && !balcao ? mesaK : undefined, conta_token: comanda() ? (store.get(CONTA_KEY) || undefined) : undefined,
+      balcao_chave: balcao ? balcaoK : undefined, pago_agora: balcao && !$('kPagoBox').hidden ? $('kPagoAgora').checked : undefined,
+      cliente: { nome, telefone: tel || undefined, aceita_promocoes: tel && $('kPromo').checked ? true : undefined },
       retirada_por: canal === 'delivery' && ent.por === 'retirada' ? ($('kRetPor').value.trim() || undefined) : undefined,
       taxa_a_combinar: canal === 'delivery' && ent.por === 'bairro' && combinar && !$('kBairroSel').value ? true : undefined,
       endereco: canal === 'delivery' && ent.por !== 'retirada' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
@@ -735,13 +754,15 @@
       if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
       return;
     }
-    store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
+    if (!balcao) store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
     cart = []; salvarCart();
-    store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
+    if (balcao) { ['kNome', 'kTel'].forEach((id) => { $(id).value = ''; }); telReal = ''; $('kPromo').checked = false; delete $('kPagoBox').dataset.feito; }
+    else store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
     conferirMesa = false;
     ['kTroco', 'kObs'].forEach((id) => { $(id).value = ''; });
     $('kSemTroco').checked = false; $('kTroco').disabled = false;
     fechar('kSheet');
+    if (balcao) { balcaoFeito(r, f ? f.dataset.tipo : null); return; }
     if (r.conta_token) { store.set(CONTA_KEY, r.conta_token); verConta(); }
     mostrarFeito(r, f ? f.dataset.tipo : null);
   });
@@ -757,15 +778,16 @@
     $('dWa').hidden = !recebe.whatsapp;
     let m = '';
     if (r.comanda) m = `<span class="c-comanda">Sua comanda: <b>${esc(r.mesa)}</b></span>Guarde este número: a loja chama por ele. `;
+    if (r.viagem) m = `<span class="c-comanda">Seu pedido: <b>nº ${esc(r.numero)}</b></span>Guarde este número: a loja chama por ele. `;
     if (r.conta_aberta) m += (r.comanda ? 'Pode continuar pedindo pela mesma comanda: você paga tudo no final. ' : '<b>Pedido na conta da mesa.</b> Pode continuar pedindo: você paga tudo no final. ');
     else if (r.aguarda_pagamento) m = '<b>Falta o pagamento.</b> ' + (tipo === 'pix' ? 'Pague com o Pix acima. ' : 'Pague no caixa ou com o atendente. ') + 'Seu pedido vai para a cozinha assim que a loja confirmar o pagamento. ';
     if (!recebe.kds) m += '<b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.';
     else {
-      if (!r.aguarda_pagamento) m += canal === 'loja' ? (r.conta_aberta ? 'Ele já foi para a cozinha.' : '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.') : '<b>Seu pedido já chegou na loja.</b>';
+      if (!r.aguarda_pagamento) m += r.viagem ? '<b>Seu pedido já foi para a cozinha.</b>' + (recebe.viagemPag === 'retirada' ? ' Você paga na retirada.' : '') : canal === 'loja' ? (r.conta_aberta ? 'Ele já foi para a cozinha.' : '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.') : '<b>Seu pedido já chegou na loja.</b>';
       if (recebe.whatsapp) m += ' Se quiser, envie também pelo WhatsApp.';
     }
     if (r.retirada) m = '<b>Pedido para retirada:</b> mande o seu motoboy buscar na loja. ' + m;
-    if (r.comanda && r.token) { store.set(MEUPED_KEY, { token: r.token, numero: r.numero, mesa: r.mesa }); acompanharComanda(); }
+    if ((r.comanda || r.viagem) && r.token) { store.set(MEUPED_KEY, { token: r.token, numero: r.numero, mesa: r.mesa }); acompanharComanda(); }
     $('dPasso').innerHTML = m.trim();
     $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
     mostrarPix(tipo, r.total);
@@ -839,7 +861,7 @@
   let conta = null;
   async function verConta() {
     const tk = store.get(CONTA_KEY);
-    if (!tk || canal !== 'loja') { $('cContaBtn').hidden = true; return; }
+    if (!tk || canal !== 'loja' || balcao) { $('cContaBtn').hidden = true; return; }
     try { conta = await SB.rpc('conta_mesa', { p_slug: slug, p_token: tk }); } catch (e) { return; }
     // conta fechada (ou de outro dia): esquece, o próximo pedido abre uma nova
     if (!conta || !conta.aberta) { store.del ? store.del(CONTA_KEY) : store.set(CONTA_KEY, null); $('cContaBtn').hidden = true; if (!$('mSheet').hidden && conta) desenharConta(); return; }
@@ -902,6 +924,34 @@
   }
   window.__brcode = brcode; // usado nos testes
 
+  // ---------- autorização para promoções: só aparece quando o cliente informa o WhatsApp ----------
+  function renderPromo() {
+    const tem = (telReal || digits($('kTel').value)).length >= 10 || /\*{4}$/.test($('kTel').value);
+    $('kPromoBox').hidden = !tem;
+    if (!tem) $('kPromo').checked = false;
+  }
+  $('kTel').addEventListener('input', renderPromo);
+
+  // ---------- pedido lançado pelo Painel de atendimento (caixa ou garçom) ----------
+  function iniciarBalcao() {
+    document.title = 'Lançar pedido · ' + C.loja.nome;
+    const bar = document.createElement('div');
+    bar.className = 'c-balcao-bar';
+    bar.innerHTML = `<span>Lançando pedido · ${viagem() ? 'Para viagem' : 'Mesa ' + esc(Number(mesaQr))}</span>${window.parent !== window ? '<button type="button" id="cBalcaoX">Fechar</button>' : ''}`;
+    document.body.prepend(bar);
+    const x = $('cBalcaoX'); if (x) x.addEventListener('click', () => window.parent.postMessage({ pf: 'balcao-fechar' }, location.origin));
+    $('cInstalar').hidden = true;
+  }
+  function balcaoFeito(r, tipo) {
+    if (window.parent !== window) window.parent.postMessage({ pf: 'balcao-lancado', numero: r.numero, total: r.total, aguarda: !!r.aguarda_pagamento }, location.origin);
+    $('dTitle').textContent = 'Pedido nº ' + r.numero + ' lançado';
+    $('dTaxa').hidden = true; $('dStatus').hidden = true; $('dWa').hidden = true;
+    $('dInfo').innerHTML = `Total: <b>${money(r.total)}</b>${r.troco !== null && r.troco !== undefined ? ' · Troco: <b>' + money(r.troco) + '</b>' : ''}`;
+    $('dPasso').innerHTML = r.conta_aberta ? 'Entrou na conta da mesa e já foi para a cozinha.' : r.aguarda_pagamento ? '<b>Aguardando pagamento.</b> Confirme no Painel de atendimento quando receber.' : 'Já foi para a cozinha.';
+    mostrarPix(r.aguarda_pagamento ? tipo : null, r.total);   // Pix pendente: o cliente paga lendo o QR na tela do caixa
+    abrir('dSheet');
+  }
+
   // ---------- comanda (balcão): o cliente acompanha e é avisado quando fica pronto ----------
   let meuT = null, meuUlt = '';
   function avisoPronto() {
@@ -914,13 +964,14 @@
   async function acompanharComanda() {
     const a = store.get(MEUPED_KEY);
     clearInterval(meuT);
-    if (!a || !a.token || canal !== 'loja') { $('cMeuPed').hidden = true; return; }
+    if (!a || !a.token || canal !== 'loja' || balcao) { $('cMeuPed').hidden = true; return; }
     const passo = async () => {
       let p; try { p = await SB.rpc('pedido_acompanhar', { p_slug: slug, p_token: a.token }); } catch (e) { return; }
       if (!p) return;
       const pronto = !!p.chamado && p.situacao !== 'concluido' && p.situacao !== 'cancelado';
       const fim = p.situacao === 'concluido' || p.situacao === 'cancelado';
-      const st = fim ? (p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido retirado. Bom apetite!') : pronto ? 'PRONTO! Retire no balcão' : p.situacao === 'pronto' || p.situacao === 'em_preparo' ? 'Preparando…' : 'Na fila da cozinha';
+      const st = fim ? (p.situacao === 'cancelado' ? 'Pedido cancelado' : 'Pedido retirado. Bom apetite!') : pronto ? 'PRONTO! Retire no balcão'
+        : p.aguarda_pagamento ? 'Aguardando pagamento' : p.situacao === 'pronto' || p.situacao === 'em_preparo' ? 'Preparando…' : 'Na fila da cozinha';
       const html = `<span class="c-mp-n">Pedido nº ${p.numero}${p.mesa ? ' · Comanda ' + esc(p.mesa) : ''}</span><b class="c-mp-st">${st}</b>`;
       $('dStatus').className = 'c-meuped' + (pronto ? ' pronto' : ''); $('dStatus').innerHTML = html + (pronto || fim ? '' : '<small>Deixe esta tela aberta: o celular avisa quando ficar pronto.</small>');
       $('dStatus').hidden = false;

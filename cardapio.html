@@ -119,6 +119,8 @@
             <label class="c-field" id="kMesaBox"><span class="c-mesa-aviso" id="kMesaAviso" hidden>Confira: você ainda está nesta mesa?</span>Número da mesa<input id="kMesa" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" autocomplete="off"></label>
             <label class="c-field" id="kTelBox"><span id="kTelLabel">WhatsApp (com DDD)</span><input id="kTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000"></label>
             <p class="muted small c-telhint" id="kTelHint" hidden>Por segurança, parte do número fica escondida. Para usar outro número, é só digitar.</p>
+            <p class="small c-promo-txt" id="kPromoTxt" hidden>Informe seu WhatsApp e receba descontos e promoções.</p>
+            <label class="c-aceite c-promo" id="kPromoBox" hidden><input type="checkbox" id="kPromo"><span>Quero receber descontos e promoções da loja pelo WhatsApp</span></label>
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
@@ -152,6 +154,7 @@
             <legend>Pagamento</legend>
             <p class="c-conta-nota" id="kPayConta" hidden>Este pedido entra na <b>conta da mesa</b>. Você pode continuar pedindo e paga tudo no final.</p>
             <div id="kPay" class="c-pay"></div>
+            <label class="c-aceite c-pago" id="kPagoBox" hidden><input type="checkbox" id="kPagoAgora"><span><b>Pagamento recebido agora</b> (o pedido vai direto para a cozinha)</span></label>
             <div id="kTrocoBox" hidden>
               <label class="c-field">Vai pagar com quanto? (para o troco)<input id="kTroco" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Ex.: 100,00" autocomplete="off"></label>
               <label class="c-check"><input type="checkbox" id="kSemTroco"> Não preciso de troco</label>
