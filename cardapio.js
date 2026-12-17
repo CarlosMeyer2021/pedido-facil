@@ -89,6 +89,12 @@
         v016: 'atende_viagem' in r, atMesas: r.atende_mesas !== false, atViagem: !!r.atende_viagem, viagemPag: r.viagem_pagamento || 'antes' };
       // pedido lançado pelo painel na mesa: o garçom não tem a chave do QR da mesa (o banco confere a chave do painel)
       if (balcao && mesaQr && Number(mesaQr) >= 1 && Number(mesaQr) <= recebe.qtdMesas) recebe.mesaOk = true;
+      // acompanhamentos (script 019): por tipo de venda; sem o script, o cardápio segue sem eles
+      if (C && C.disponivel !== false) {
+        const tipoAc = canal === 'delivery' ? 'delivery' : viagem() ? 'viagem' : 'mesa';
+        const a = await SB.rpc('acomps_publico', { p_slug: slug, p_canal: canal, p_tipo: tipoAc }).catch(() => null);
+        C.acomps = a && a.grupos ? a : { grupos: {}, produtos: {} };
+      }
     } catch (e) { return off(e.message); }
     if (!C || !C.disponivel) return off(C && C.motivo);
     P = {};
@@ -261,8 +267,12 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') ['pSheet', 'kSheet'].forEach((id) => { if (!$(id).hidden) fechar(id); }); });
 
   $('cMenu').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) abrirProduto(P[b.dataset.p]); });
+  // acompanhamentos do produto: [{ grupo_id, tipo, qtd_gratis, maximo, g: { nome, titulo_pago, itens } }]
+  const acompsDo = (p) => ((C.acomps || {}).produtos || {})[p.id] ? C.acomps.produtos[p.id]
+    .map((l) => ({ ...l, g: C.acomps.grupos[l.grupo_id] })).filter((l) => l.g && l.g.itens.length) : [];
+  const acK = (l) => l.grupo_id + '|' + l.tipo;
   function abrirProduto(p) {
-    atual = { p, qtd: 1, sem: new Set(), escolhas: {}, sugs: new Set() };
+    atual = { p, qtd: 1, sem: new Set(), escolhas: {}, sugs: new Set(), ac: {} };
     (p.etapas || []).forEach((e) => {
       atual.escolhas[e.id] = [];
       // etapa com uma única opção obrigatória já vem marcada
@@ -302,12 +312,29 @@
     let base = p.tipo === 'comum' ? Number(p.preco) : 0;
     (p.etapas || []).forEach((e) => atual.escolhas[e.id].forEach((x) => { const o = e.opcoes.find((y) => y.id === x.opcao_id); if (o) base += Number(o.preco); }));
     const sugs = p.sugestoes.filter((s) => atual.sugs.has(s.id)).reduce((a, s) => a + Number(s.preco), 0);
+    acompsDo(p).filter((l) => l.tipo === 'pago').forEach((l) => (atual.ac[acK(l)] || []).forEach((pid) => { const it = l.g.itens.find((x) => x.produto_id === pid); if (it) base += Number(it.preco); }));
     return (base + sugs) * atual.qtd;
   }
   function renderProduto() {
     const p = atual.p;
     $('pPrice').textContent = p.tipo === 'comum' ? money(p.preco) : 'Monte o seu combo';
     $('pRemove').innerHTML = p.pode_tirar.length ? `<h3>Quer tirar algum ingrediente?</h3><p class="muted small">Toque para tirar.</p>${semList(p.pode_tirar, atual.sem, 'sem')}` : '';
+    // acompanhamentos: grátis com limite (os outros ficam apagados ao chegar no limite); os pagos aparecem
+    // depois que o cliente usa todos os grátis do mesmo grupo (ou sempre, se o grupo não tem grátis no produto)
+    const ls = acompsDo(p);
+    $('pAcomps').innerHTML = ls.map((l) => {
+      const sel = atual.ac[acK(l)] || [];
+      if (l.tipo === 'gratis') {
+        const lim = l.qtd_gratis, cheio = lim && sel.length >= lim;
+        return `<div class="c-ac"><h3>${esc(l.g.nome)} <small class="c-ac-regra${cheio ? ' cheio' : ''}">${lim ? `Escolha até ${lim} grátis · <b>${sel.length} de ${lim}</b>` : 'Grátis · escolha quantos quiser'}</small></h3>
+          ${l.g.itens.map((it) => { const on = sel.includes(it.produto_id); const off = cheio && !on; return `<label class="c-ac-it${on ? ' on' : ''}${off ? ' off' : ''}"><input type="checkbox" data-ac="${acK(l)}" value="${it.produto_id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(nice(it.nome))}</span><b class="gratis">grátis</b></label>`; }).join('')}</div>`;
+      }
+      const gratis = ls.find((x) => x.tipo === 'gratis' && x.grupo_id === l.grupo_id);
+      if (gratis && gratis.qtd_gratis && (atual.ac[acK(gratis)] || []).length < gratis.qtd_gratis && !sel.length) return '';
+      const cheio = l.maximo && sel.length >= l.maximo;
+      return `<div class="c-ac pago"><h3>${esc(l.g.titulo_pago || 'Deixe mais saboroso')} <small class="c-ac-regra">${esc(l.g.nome)}${l.maximo ? ' · até ' + l.maximo : ''}</small></h3>
+        ${l.g.itens.map((it) => { const on = sel.includes(it.produto_id); const off = cheio && !on; return `<label class="c-ac-it${on ? ' on' : ''}${off ? ' off' : ''}"><input type="checkbox" data-ac="${acK(l)}" value="${it.produto_id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${esc(nice(it.nome))}</span><b>${Number(it.preco) > 0 ? '+ ' + money(Number(it.preco)) : 'grátis'}</b></label>`; }).join('')}</div>`;
+    }).join('');
     $('pSteps').innerHTML = (p.etapas || []).map((e) => {
       const esc_ = atual.escolhas[e.id];
       const regra = e.minimo === e.maximo ? 'Escolha ' + e.minimo : e.minimo === 0 ? 'Opcional · até ' + e.maximo : 'Escolha de ' + e.minimo + ' a ' + e.maximo;
@@ -348,6 +375,14 @@
     }
   });
   $('pSheet').addEventListener('change', (e) => {
+    const k = e.target.dataset.ac;
+    if (k) {
+      const lst = atual.ac[k] || (atual.ac[k] = []);
+      const i = lst.indexOf(e.target.value);
+      if (e.target.checked && i < 0) lst.push(e.target.value); else if (!e.target.checked && i >= 0) lst.splice(i, 1);
+      // tirou um grátis: os pagos do mesmo grupo voltam a esperar (só se ainda não marcou nenhum)
+      renderProduto(); return;
+    }
     const id = e.target.dataset.sug; if (!id) return;
     e.target.checked ? atual.sugs.add(id) : atual.sugs.delete(id); renderProduto();
   });
@@ -363,6 +398,7 @@
       key: Date.now() + Math.random(),
       produto_id: p.id, quantidade: atual.qtd, observacao: $('pObs').value.trim() || undefined,
       sem: [...atual.sem], sugestoes: [...atual.sugs],
+      acomps: Object.entries(atual.ac).flatMap(([k, ids]) => { const [grupo_id, tipo] = k.split('|'); return ids.map((produto_id) => ({ grupo_id, tipo, produto_id })); }),
       escolhas: (p.etapas || []).map((e) => ({ etapa_id: e.id, opcoes: atual.escolhas[e.id].map((x) => ({ opcao_id: x.opcao_id, sem: [...x.sem] })) })).filter((e) => e.opcoes.length)
     });
     salvarCart(); fechar('pSheet'); toast(nice(p.nome) + ' no carrinho');
@@ -384,6 +420,11 @@
         det.push(nice(o.nome) + (x.sem.length ? ' (sem ' + x.sem.map((id) => (o.pode_tirar.find((z) => z.id === id) || {}).nome).filter(Boolean).join(', ').toLowerCase() + ')' : ''));
       });
     });
+    // acompanhamentos: grátis numa linha; pagos somam no preço
+    const grupos = (C.acomps || {}).grupos || {}, nomeAc = (a) => { const g = grupos[a.grupo_id]; const x = g && g.itens.find((y) => y.produto_id === a.produto_id); return x; };
+    const gr = (it.acomps || []).filter((a) => a.tipo === 'gratis').map(nomeAc).filter(Boolean);
+    if (gr.length) det.push('Com ' + gr.map((x) => nice(x.nome)).join(', '));
+    (it.acomps || []).filter((a) => a.tipo === 'pago').map(nomeAc).filter(Boolean).forEach((x) => { base += Number(x.preco); det.push('+ ' + nice(x.nome)); });
     let sugs = 0;
     it.sugestoes.forEach((id) => { const s = p.sugestoes.find((x) => x.id === id); if (s) { sugs += Number(s.preco); det.push('+ ' + s.nome); } });
     if (it.observacao) det.push('Obs.: ' + it.observacao);
@@ -464,7 +505,16 @@
     if (ent.por === 'distancia') return kmRes && kmRes.ok ? Number(kmRes.taxa) : null;
     return null;
   }
+  // acompanhamentos do pedido inteiro (sachês, talheres...): grátis, marcados no carrinho
+  const acPed = new Set();
+  function renderAcPed() {
+    const gs = Object.entries(((C || {}).acomps || {}).grupos || {}).filter(([, g]) => g.no_pedido && g.itens.length);
+    $('kAcPed').hidden = !gs.length || !cart.length;
+    $('kAcPed').innerHTML = gs.map(([, g]) => `<h3>${esc(g.nome)} <small>grátis, para o pedido</small></h3>${g.itens.map((it) => `<label class="c-ac-it${acPed.has(it.produto_id) ? ' on' : ''}"><input type="checkbox" data-acped value="${it.produto_id}" ${acPed.has(it.produto_id) ? 'checked' : ''}><span>${esc(nice(it.nome))}</span><b class="gratis">grátis</b></label>`).join('')}`).join('');
+  }
+  $('kAcPed').addEventListener('change', (e) => { if (!e.target.matches('[data-acped]')) return; e.target.checked ? acPed.add(e.target.value) : acPed.delete(e.target.value); renderAcPed(); });
   function renderCarrinho() {
+    renderAcPed();
     if (!cart.length) { $('kItems').innerHTML = '<li class="muted">Seu carrinho está vazio.</li>'; }
     else $('kItems').innerHTML = cart.map((it, i) => {
       const l = linha(it);
@@ -780,7 +830,8 @@
       entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
       forma_pagamento_id: f ? f.value : undefined, pago_com: pagoCom || undefined,
       observacoes: $('kObs').value.trim() || undefined,
-      itens: cart.map((it) => ({ produto_id: it.produto_id, quantidade: it.quantidade, sem: it.sem, sugestoes: it.sugestoes, escolhas: it.escolhas, observacao: it.observacao }))
+      acomps_pedido: acPed.size ? [...acPed] : undefined,
+      itens: cart.map((it) => ({ produto_id: it.produto_id, quantidade: it.quantidade, sem: it.sem, sugestoes: it.sugestoes, escolhas: it.escolhas, observacao: it.observacao, acomps: it.acomps && it.acomps.length ? it.acomps : undefined }))
     };
     $('kSend').disabled = true; $('kSend').textContent = 'Enviando…';
     let r;
@@ -793,7 +844,7 @@
       return;
     }
     if (!balcao) store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
-    cart = []; salvarCart();
+    cart = []; acPed.clear(); salvarCart();
     if (balcao) { ['kNome', 'kTel'].forEach((id) => { $(id).value = ''; }); telReal = ''; $('kPromo').checked = false; delete $('kPagoBox').dataset.feito; }
     else store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
     conferirMesa = false;

@@ -75,6 +75,7 @@
       <button type="button" data-view="categorias"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categorias</button>
       <button type="button" data-view="produtos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 6 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>Produtos</button>
       <button type="button" data-view="sugestoes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>Sugestões</button>
+      <button type="button" data-view="acomps" id="navAcomps" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>Acompanhamentos</button>
       <button type="button" data-view="precos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Tabelas de preço</button>
       <button type="button" data-view="planilha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Planilha</button>
       <span class="nav-grupo" aria-hidden="true">Relatórios</span>
@@ -231,6 +232,13 @@
           <div class="combo-total" id="cTotal"></div>
         </fieldset>
 
+        <fieldset class="ficha" id="fAcompsBox" hidden>
+          <legend>Acompanhamentos</legend>
+          <p class="muted">Ligue os grupos que este produto aceita. <b>Grátis</b>: diga quantos o cliente pode escolher (em branco = sem limite). <b>Pago</b>: aparece como "Deixe mais saboroso", cada item cobra o preço dele.</p>
+          <div id="fAcomps" class="f-acomps"></div>
+          <button type="button" class="btn-ghost" id="fAcAdd">+ Ligar grupo de acompanhamentos</button>
+        </fieldset>
+
         <fieldset class="ficha">
           <legend>Oferecer sugestão</legend>
           <p class="muted">Marque as sugestões que o cliente vê ao escolher este produto ou combo. Elas são montadas em Sugestões, no menu, com os itens e o preço.</p>
@@ -242,6 +250,7 @@
           <label class="toggle"><input type="checkbox" id="fLoja" checked><span><strong>Vende na loja</strong><small>Desmarcado, não aparece para pedidos na loja</small></span></label>
           <label class="toggle"><input type="checkbox" id="fDelivery" checked><span><strong>Vende no delivery</strong><small>Desmarcado, não aparece para pedidos de delivery</small></span></label>
           <label class="toggle"><input type="checkbox" id="fFeat"><span><strong>Em destaque</strong><small>Aparece no topo do cardápio</small></span></label>
+          <label class="toggle" id="fSoloBox" hidden><input type="checkbox" id="fSolo" checked><span><strong>Aparece sozinho no cardápio</strong><small>Desmarcado, o item só aparece como acompanhamento (ex.: granola, gelo, maionese)</small></span></label>
         </div>
 
         <div class="actions">
@@ -329,6 +338,60 @@
   </main>
 
   <!-- SUGESTÕES -->
+  <!-- ACOMPANHAMENTOS (019) -->
+  <main class="wrap" id="view-acomps" data-mode="list" hidden>
+    <section class="card list-card" aria-labelledby="acListTitle">
+      <div class="row-between">
+        <h2 id="acListTitle">Acompanhamentos</h2>
+        <button type="button" class="btn-ghost" id="newAc">+ Novo grupo</button>
+      </div>
+      <p class="muted">Um grupo junta itens que o cliente escolhe junto com o produto: coberturas do açaí, gelo e limão, molhos. Cada item é um produto cadastrado (pode ser R$ 0,00 e não aparecer sozinho no cardápio). No produto você diz quantos são grátis e quais entram pagos.</p>
+      <ul class="plist" id="acList"></ul>
+    </section>
+    <section class="card form-card" aria-labelledby="acFormTitle">
+      <button type="button" class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Voltar para a lista</button>
+      <h2 id="acFormTitle">Novo grupo de acompanhamentos</h2>
+      <form id="acForm" class="fields" novalidate>
+        <label>Nome do grupo (o que o cliente vê)
+          <input id="acName" placeholder="Ex.: Coberturas, Gelo e limão, Molhos" autocomplete="off">
+        </label>
+        <fieldset class="ficha" style="margin-top: 0">
+          <legend>Itens do grupo</legend>
+          <p class="muted">Escolha os produtos. O preço de cada um vem da tabela de preço e só é cobrado quando o grupo entra como pago no produto.</p>
+          <ul class="ings" id="acItems"></ul>
+          <div class="add-ing">
+            <label for="acSearch" class="sr-only">Buscar produto</label>
+            <input id="acSearch" type="search" placeholder="Buscar por código ou nome" autocomplete="off">
+          </div>
+          <div class="add-ing">
+            <label for="acPick" class="sr-only">Produto</label>
+            <select id="acPick"></select>
+            <button type="button" class="btn-dark" id="acAdd">Adicionar item</button>
+          </div>
+        </fieldset>
+        <fieldset class="ficha">
+          <legend>Onde aparece</legend>
+          <div class="ac-onde">
+            <label class="cli-check"><input type="checkbox" id="acMesa" checked> Mesa</label>
+            <label class="cli-check"><input type="checkbox" id="acViagem" checked> Viagem</label>
+            <label class="cli-check"><input type="checkbox" id="acDelivery" checked> Delivery</label>
+          </div>
+          <label class="toggle"><input type="checkbox" id="acPedido"><span><strong>Também no carrinho, para o pedido inteiro</strong><small>Ex.: sachês, talheres, guardanapo. O cliente marca no carrinho, sem custo.</small></span></label>
+        </fieldset>
+        <label>Título da parte paga para o cliente
+          <input id="acTitulo" placeholder="Deixe mais saboroso" autocomplete="off">
+          <small class="muted">Aparece quando o grupo entra como pago no produto. Em branco: "Deixe mais saboroso".</small>
+        </label>
+        <label class="toggle"><input type="checkbox" id="acActive" checked><span><strong>Ativo</strong><small>Desativado, some de todos os produtos para o cliente</small></span></label>
+        <div class="actions">
+          <span class="error" id="acErr" role="alert"></span>
+          <button type="button" class="btn-danger" id="acDel" hidden>Excluir</button>
+          <button type="submit" class="btn-primary">Salvar grupo</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
   <main class="wrap" id="view-sugestoes" data-mode="list" hidden>
     <section class="card list-card" aria-labelledby="sugListTitle">
       <div class="row-between">

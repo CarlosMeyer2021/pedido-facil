@@ -19,10 +19,18 @@
     T.forEach((t, i) => { R[t] = res[i]; });
     // nomes alternativos dos bairros (script 013); sem ele, segue sem
     R.entrega_bairro_nomes = await SB.from('entrega_bairro_nomes').select('*').catch(() => []);
+    // acompanhamentos (script 019); sem ele, o portal abre do mesmo jeito
+    let acompOk = true;
+    const [ag, ai, pa] = await Promise.all(['acomp_grupos', 'acomp_itens', 'produto_acomps'].map((t) => SB.from(t).select('*').catch(() => { acompOk = false; return []; })));
+    R.acomp_grupos = ag; R.acomp_itens = ai; R.produto_acomps = pa;
     const codeOf = {};
     R.produtos.forEach((p) => { codeOf[p.id] = p.codigo; });
 
-    const db = { orderNo: 1 };
+    const db = { orderNo: 1, acompOk };
+    db.acomps = R.acomp_grupos.sort(byOrdem).map((g) => ({
+      id: g.id, name: g.nome, tituloPago: g.titulo_pago || '', mesa: g.na_mesa, viagem: g.na_viagem, delivery: g.no_delivery, pedido: g.no_pedido, active: g.ativo,
+      items: R.acomp_itens.filter((i) => i.grupo_id === g.id).sort(byOrdem).map((i) => codeOf[i.produto_id]).filter(Boolean)
+    }));
     db.groups = R.grupos.sort(byOrdem).map((g) => ({ id: g.id, name: g.nome, desc: g.descricao || '', photo: g.foto_url || '', active: g.ativo }));
     db.categories = R.categorias.sort(byOrdem).map((c) => ({ id: c.id, name: c.nome, group: c.grupo_id, active: c.ativo }));
     db.suggestions = R.sugestoes.sort(byOrdem).map((s) => ({
@@ -40,7 +48,9 @@
           id: o.id, code: codeOf[o.produto_id], promo: o.preco_promocional !== null, price: o.preco_promocional !== null ? priceTxt(o.preco_promocional) : ''
         })).filter((o) => o.code)
       })),
-      sugs: R.produto_sugestoes.filter((x) => x.produto_id === p.id).sort(byOrdem).map((x) => x.sugestao_id)
+      sugs: R.produto_sugestoes.filter((x) => x.produto_id === p.id).sort(byOrdem).map((x) => x.sugestao_id),
+      solo: p.vende_sozinho !== false,
+      acomps: R.produto_acomps.filter((x) => x.produto_id === p.id).sort(byOrdem).map((x) => ({ grupo: x.grupo_id, tipo: x.tipo, qtd: x.qtd_gratis || '', max: x.maximo || '' }))
     }));
     db.tables = R.tabelas_preco.sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em))).map((t) => {
       const prices = {}, delivery = {};
@@ -129,6 +139,9 @@
     { t: 'sugestoes', k: 'id' },
     { t: 'sugestao_itens', k: 'grupo', pai: 'sugestao_id' },
     { t: 'produto_sugestoes', k: 'pk', cols: ['produto_id', 'sugestao_id'] },
+    { t: 'acomp_grupos', k: 'id' },
+    { t: 'acomp_itens', k: 'grupo', pai: 'grupo_id' },
+    { t: 'produto_acomps', k: 'grupo', pai: 'produto_id' },
     { t: 'tabelas_preco', k: 'id' },
     { t: 'precos', k: 'pk', cols: ['tabela_id', 'produto_id'] },
     { t: 'combo_precos', k: 'pk', cols: ['tabela_id', 'opcao_id'] },
@@ -154,8 +167,14 @@
       add('produtos', {
         id: p.id, tipo: p.type, codigo: p.code, nome: p.name, descricao: p.desc || null,
         categoria_id: p.cat === 'combo' || !p.cat ? null : p.cat, foto_url: p.photo || null,
-        ativo: p.active !== false, destaque: !!p.feat, vende_loja: p.sellLoja !== false, vende_delivery: p.sellDelivery !== false, ordem: i
+        ativo: p.active !== false, destaque: !!p.feat, vende_loja: p.sellLoja !== false, vende_delivery: p.sellDelivery !== false, ordem: i,
+        ...(db.acompOk ? { vende_sozinho: p.solo !== false } : {})
       });
+      if (db.acompOk) (p.acomps || []).forEach((a, j) => add('produto_acomps', {
+        produto_id: p.id, grupo_id: a.grupo, tipo: a.tipo === 'pago' ? 'pago' : 'gratis',
+        qtd_gratis: a.tipo === 'pago' ? null : (parseInt(a.qtd, 10) > 0 ? parseInt(a.qtd, 10) : null),
+        maximo: a.tipo === 'pago' && parseInt(a.max, 10) > 0 ? parseInt(a.max, 10) : null, ordem: j
+      }, p.id + '|' + j));
       if (p.type !== 'combo') (p.ings || []).forEach((g, j) => { if (!g.id) g.id = novoId(); add('produto_ingredientes', { id: g.id, produto_id: p.id, nome: g.name, pode_tirar: g.removable !== false, ordem: j }); });
       if (p.type === 'combo') (p.steps || []).forEach((s, j) => {
         if (!s.id) s.id = novoId();
@@ -167,6 +186,12 @@
         });
       });
       (p.sugs || []).forEach((sid, j) => add('produto_sugestoes', { produto_id: p.id, sugestao_id: sid, ordem: j }, p.id + '|' + sid));
+    });
+    if (db.acompOk) (db.acomps || []).forEach((g, i) => {
+      if (!g.id) g.id = novoId();
+      add('acomp_grupos', { id: g.id, nome: g.name, titulo_pago: g.tituloPago || null, na_mesa: g.mesa !== false, na_viagem: g.viagem !== false,
+        no_delivery: g.delivery !== false, no_pedido: !!g.pedido, ativo: g.active !== false, ordem: i });
+      (g.items || []).forEach((code, j) => { if (idOf[code]) add('acomp_itens', { grupo_id: g.id, produto_id: idOf[code], ordem: j }, g.id + '|' + j); });
     });
     const opcoes = new Set([...L.combo_opcoes.keys()]);
     db.suggestions.forEach((s, i) => {

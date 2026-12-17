@@ -22,6 +22,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `016_viagem.sql` | Venda para viagem no lugar da comanda: mesas e viagem independentes (`atende_mesas`, `atende_viagem`, `viagem_pagamento`), tipo de venda no pedido (`tipo_venda`) para os relatórios, autorização de promoções no cliente, pedido lançado pelo Painel de atendimento (caixa e garçom) |
 | `017_clientes.sql` | Tela Clientes: resumo de consumo por cliente (`clientes_resumo`): pedidos, total, ticket, último pedido, onde compra, o que mais pede e se aceitou promoções. Só leitura |
 | `018_bairro_distancia.sql` | Entrega por bairro com reserva por distância: bairro do CEP fora da lista usa as faixas "até X km" (`criar_pedido`, `taxa_entrega`, `entrega_publica.por_distancia`) e entra em "procurados" |
+| `019_acompanhamentos.sql` | Acompanhamentos: produto que não aparece sozinho (`vende_sozinho`), grupos (`acomp_grupos`, `acomp_itens`) por mesa/viagem/delivery e no carrinho, ligação no produto com quantidade grátis e pagos (`produto_acomps`), `acomps_publico` e conferência no `criar_pedido` |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 

@@ -148,12 +148,15 @@
       let h = `<b>${it.quantidade}x ${esc(it.nome)}</b>`;
       if (it.sem && it.sem.length) h += `<span class="a-sem">SEM ${esc(it.sem.join(', ').toUpperCase())}</span>`;
       (it.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => { h += `<span class="a-op">› ${esc(o.nome)}${o.sem && o.sem.length ? ` <em class="a-sem">SEM ${esc(o.sem.join(', ').toUpperCase())}</em>` : ''}</span>`; }));
+      const gr = (it.acomps || []).filter((x) => x.tipo === 'gratis');
+      if (gr.length) h += `<span class="a-op">Com: ${esc(gr.map((x) => x.nome).join(', '))}</span>`;
+      (it.acomps || []).filter((x) => x.tipo === 'pago').forEach((x) => { h += `<span class="a-op">+ ${esc(x.nome)}</span>`; });
       (it.sugestoes || []).forEach((s) => { h += `<span class="a-op">+ ${esc(s.nome)}${s.itens && s.itens.length ? ' (' + esc(s.itens.join(' + ')) + ')' : ''}</span>`; });
       if (it.observacao) h += `<span class="a-obs">Obs.: ${esc(it.observacao)}</span>`;
       if (!conferir) return `<li>${h}${xit(it)}</li>`;
       const ok = marc.has(i);
       return `<li><button type="button" class="a-chk ${ok ? 'on' : ''}" data-chk="${p.id}" data-i="${i}" aria-pressed="${ok}"><span class="a-box" aria-hidden="true">${ok ? '✓' : ''}</span><span class="a-chk-t">${h}</span></button></li>`;
-    }).join('') + risc + '</ul>';
+    }).join('') + risc + '</ul>' + (!conferir && p.acomps && p.acomps.length ? `<p class="a-acped">Mandar junto: ${esc(p.acomps.map((x) => x.nome).join(', '))}</p>` : '');
   }
   const chip = (p) => (taxaPend(p) ? '<span class="a-sit aguarda">Taxa a combinar</span>'
     : `<span class="a-sit ${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'aguarda' : p.situacao}">${p.aguarda_pagamento && p.situacao !== 'cancelado' ? 'Aguardando pagamento' : SIT[p.situacao]}</span>`);

@@ -166,3 +166,4 @@ a.a-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .a-sep { grid-column: 1 / -1; margin: 10px 0 0; font-weight: 800; color: #475569; }
 .a-lanc .a-lanc-box { width: min(600px, 100%); }
 .a-lanc iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.a-acped { margin: 4px 0 0; font-weight: 700; color: #9A3412; }

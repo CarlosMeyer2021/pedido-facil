@@ -546,3 +546,10 @@ a.btn-ghost { display: inline-flex; align-items: center; min-height: 44px; paddi
 .cli-det li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 720px) { .cli-det { grid-template-columns: 1fr; } .cli-filtros #cliExport { margin-left: 0; } }
 .loc-busca { margin: 8px 0 4px; }
+
+/* acompanhamentos (019) */
+.ac-onde { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
+.f-acomps { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.f-ac { display: grid; grid-template-columns: 2fr 1.6fr 1fr auto; gap: 8px; align-items: end; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.f-ac label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+@media (max-width: 720px) { .f-ac { grid-template-columns: 1fr 1fr; } }

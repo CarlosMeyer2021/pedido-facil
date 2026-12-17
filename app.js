@@ -121,6 +121,7 @@
     if (c && !c.active) return 'Oculto: categoria inativa';
     const g = groupOf(p.cat);
     if (g && !g.active) return 'Oculto: grupo inativo';
+    if (p.solo === false) return '';   // só acompanhamento: pode ser R$ 0,00 e não aparece sozinho
     // sem preço na tabela não aparece para o cliente (delivery em branco usa o preço da loja)
     if (!opt.ignorePrice && !priceIn(table, p.code, canal || 'loja')) return 'Oculto: sem preço' + (canal === 'delivery' ? ' no delivery' : canal === 'loja' ? ' na loja' : '') + ' na tabela';
     return '';
@@ -183,7 +184,7 @@
   const rangeText = (r) => (r.min === r.max ? money(r.min) : money(r.min) + ' a ' + money(r.max));
 
   // ---------- navegação ----------
-  const VIEWS = ['pedidos', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'precos', 'planilha'];
+  const VIEWS = ['pedidos', 'lojas', 'formas', 'clientes', 'grupos', 'categorias', 'produtos', 'sugestoes', 'acomps', 'precos', 'planilha'];
   function show(view) {
     VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
     document.querySelectorAll('.sidenav [data-view]').forEach((b) => {
@@ -191,7 +192,8 @@
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    ['produtos', 'clientes', 'lojas', 'grupos', 'categorias', 'sugestoes'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    ['produtos', 'clientes', 'lojas', 'grupos', 'categorias', 'sugestoes', 'acomps'].forEach((v) => { $('view-' + v).dataset.mode = 'list'; });
+    if (view === 'acomps') { acEditing = null; renderAcomps(); }
     if (view === 'produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (view === 'precos') renderPrices();
     if (view === 'categorias') { tEditing = null; renderCats(); }
@@ -212,6 +214,7 @@
     if (main.id === 'view-produtos') { editing = null; form = blank(); fillForm(); renderList(); }
     if (main.id === 'view-clientes') { kEditing = null; renderClientes(); }
     if (main.id === 'view-lojas') { lEditing = null; renderLojas(); }
+    if (main.id === 'view-acomps') { acEditing = null; renderAcomps(); }
     marca(main.id.replace('view-', ''));
     if (main.id === 'view-pedidos') { pedAberto = null; carregarPedidos(true); }
     if (main.id === 'view-grupos') { gEditing = null; renderGroups(); }
@@ -225,7 +228,7 @@
   let form = blank();
   let listFilter = 'todos';
   function blank() {
-    return { active: true, sellLoja: true, sellDelivery: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, sugs: [], photo: '', ings: [], steps: [] };
+    return { active: true, sellLoja: true, sellDelivery: true, type: 'comum', code: '', name: '', desc: '', cat: db.categories[0] ? db.categories[0].id : null, feat: false, sugs: [], photo: '', ings: [], steps: [], solo: true, acomps: [] };
   }
 
   function priceSummary(p) {
@@ -272,7 +275,7 @@
         <span class="pos">${i + 1}</span>
         ${p.photo ? `<img class="thumb" src="${p.photo}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}
         <button type="button" class="pinfo" data-act="edit" data-i="${i}">
-          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}${channelBadge(p)}</strong>
+          <strong>${esc(p.name)}${p.type === 'combo' ? ' <span class="badge">Combo</span>' : ''}${hiddenReason(p) ? ` <span class="badge off">${hiddenReason(p)}</span>` : ''}${channelBadge(p)}${p.solo === false ? ' <span class="badge ch">Só acompanhamento</span>' : ''}</strong>
           <span>Cód. ${p.code} · ${p.type === 'combo' ? p.steps.length + ' etapas' + (p.cat && p.cat !== 'combo' ? ' · ' + esc(catName(p.cat)) : '') : esc(catName(p.cat)) + ' · ' + p.ings.length + ' itens na ficha'}<br>${esc(tableById(db.activeTable).name)}: ${priceSummary(p)}</span>
         </button>
         ${switchBtn(`data-act="active" data-i="${i}"`, p.active, p.name)}
@@ -350,7 +353,41 @@
     setPhoto(form.photo);
     renderIngs();
     renderSteps();
+    $('fSoloBox').hidden = !db.acompOk || form.type === 'combo';
+    $('fSolo').checked = form.solo !== false;
+    form.acomps = (form.acomps || []).map((a) => ({ ...a }));
+    renderFAcomps();
   }
+  // ---------- acompanhamentos ligados ao produto (019) ----------
+  function renderFAcomps() {
+    $('fAcompsBox').hidden = !db.acompOk;
+    if (!db.acompOk) return;
+    const gs = db.acomps || [];
+    if (!gs.length) { $('fAcomps').innerHTML = '<p class="muted">Nenhum grupo cadastrado. Cadastre em Acompanhamentos, no menu.</p>'; $('fAcAdd').hidden = true; return; }
+    $('fAcAdd').hidden = false;
+    $('fAcomps').innerHTML = (form.acomps || []).map((a, i) => `<div class="f-ac">
+        <label>Grupo<select data-fac="grupo" data-i="${i}">${gs.map((g) => `<option value="${g.id}" ${g.id === a.grupo ? 'selected' : ''}>${esc(g.name)}${g.active ? '' : ' (inativo)'}</option>`).join('')}</select></label>
+        <label>Como entra<select data-fac="tipo" data-i="${i}"><option value="gratis" ${a.tipo !== 'pago' ? 'selected' : ''}>Grátis</option><option value="pago" ${a.tipo === 'pago' ? 'selected' : ''}>Pago ("Deixe mais saboroso")</option></select></label>
+        ${a.tipo === 'pago'
+          ? `<label>No máximo<input data-fac="max" data-i="${i}" inputmode="numeric" placeholder="sem limite" value="${esc(a.max || '')}"></label>`
+          : `<label>Quantos grátis<input data-fac="qtd" data-i="${i}" inputmode="numeric" placeholder="sem limite" value="${esc(a.qtd || '')}"></label>`}
+        <button type="button" class="x" data-fac-del="${i}" aria-label="Tirar este grupo">${xSvg}</button>
+      </div>`).join('') || '<p class="muted">Nenhum grupo ligado a este produto.</p>';
+  }
+  $('fAcAdd').addEventListener('click', () => {
+    const gs = db.acomps || []; if (!gs.length) return;
+    const usado = new Set((form.acomps || []).map((a) => a.grupo + '|' + a.tipo));
+    const g = gs.find((x) => !usado.has(x.id + '|gratis')) || gs[0];
+    form.acomps = (form.acomps || []).concat([{ grupo: g.id, tipo: usado.has(g.id + '|gratis') ? 'pago' : 'gratis', qtd: '', max: '' }]);
+    renderFAcomps();
+  });
+  $('fAcomps').addEventListener('change', (e) => {
+    const el = e.target.closest('[data-fac]'); if (!el) return;
+    const a = form.acomps[+el.dataset.i]; a[el.dataset.fac] = el.value;
+    if (el.dataset.fac === 'qtd' || el.dataset.fac === 'max') { const n = parseInt(el.value, 10); a[el.dataset.fac] = n > 0 ? String(Math.min(99, n)) : ''; el.value = a[el.dataset.fac]; }
+    if (el.dataset.fac === 'tipo') renderFAcomps();
+  });
+  $('fAcomps').addEventListener('click', (e) => { const b = e.target.closest('[data-fac-del]'); if (b) { form.acomps.splice(+b.dataset.facDel, 1); renderFAcomps(); } });
 
   function setPhoto(src) {
     $('photoImg').hidden = !src;
@@ -552,7 +589,10 @@
     form.active = $('fActive').checked;
     form.sellLoja = $('fLoja').checked;
     form.sellDelivery = $('fDelivery').checked;
+    form.solo = form.type === 'combo' || !db.acompOk ? true : $('fSolo').checked;
     const err = (m, el) => { $('err').textContent = m; if (el) el.focus(); };
+    const dup = (form.acomps || []).map((a) => a.grupo + '|' + a.tipo).find((k, i, arr) => arr.indexOf(k) !== i);
+    if (dup) return err('O mesmo grupo está ligado duas vezes do mesmo jeito (grátis ou pago). Tire um deles.', $('fAcomps'));
     if (!form.name) return err(form.type === 'combo' ? 'Dê um nome ao combo.' : 'Dê um nome ao produto.', $('fName'));
     if (!form.code) return err('Clique em "Gerar código".', $('genCode'));
     if (!form.sellLoja && !form.sellDelivery) return err('Marque onde o produto é vendido: loja, delivery ou os dois. Para tirar de tudo, desative o produto.', $('fLoja'));
@@ -589,6 +629,8 @@
     fillForm();
     $('err').textContent = saved ? '' : 'Não consegui salvar no navegador (foto grande demais?).';
     renderList();
+    // item que só existe como acompanhamento não aparece sozinho: sem a prévia do cardápio
+    if (form.solo === false) { toast(form.name + ' salvo (só como acompanhamento)'); return; }
     openModal();
     if (form.type === 'comum' && !priceIn(db.activeTable, form.code)) toast('Salvo. Falta o preço na tabela "' + tableById(db.activeTable).name + '".', true);
   });
@@ -1027,6 +1069,86 @@
     else { sEditing = SB.uuid(); db.suggestions.push({ ...v, id: sEditing }); }
     persist(); fillSug(db.suggestions.find((s) => s.id === sEditing)); renderSugs();
     toast('Sugestão ' + v.name + ' salva');
+  });
+
+  // ================= ACOMPANHAMENTOS (019) =================
+  let acEditing = null, acItems = [];
+  const acPreco = (code) => priceIn(db.activeTable, code, 'loja');
+  function renderAcomps() {
+    const ul = $('acList');
+    if (!(db.acomps || []).length) { ul.innerHTML = '<li class="empty">Nenhum grupo. Clique em "+ Novo grupo". Ex.: "Coberturas" com granola, banana e leite em pó.</li>'; return; }
+    ul.innerHTML = db.acomps.map((g, i) => {
+      const n = db.products.filter((p) => (p.acomps || []).some((a) => a.grupo === g.id)).length;
+      const onde = [g.mesa !== false && 'mesa', g.viagem !== false && 'viagem', g.delivery !== false && 'delivery'].filter(Boolean).join(', ');
+      return `<li class="pitem">
+        <button type="button" class="pinfo" data-ac="edit" data-i="${i}">
+          <strong>${esc(g.name)}${g.active ? '' : ' <span class="badge off">Inativo</span>'}${g.pedido ? ' <span class="badge ch">Também no carrinho</span>' : ''}</strong>
+          <span>${esc((g.items || []).map((c) => (productBy(c) || {}).name).filter(Boolean).join(', ') || 'sem itens')}<br>Em ${n === 1 ? '1 produto' : n + ' produtos'} · ${onde || 'nenhum lugar'}</span>
+        </button>
+        ${switchBtn(`data-ac="active" data-i="${i}"`, g.active, g.name)}
+      </li>`;
+    }).join('');
+  }
+  $('acList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ac]'); if (!b) return;
+    const g = db.acomps[+b.dataset.i];
+    if (b.dataset.ac === 'active') { g.active = !g.active; persist(); renderAcomps(); toast('Grupo ' + g.name + (g.active ? ' ativado' : ' desativado'), !g.active); return; }
+    acEditing = g.id; fillAc(g); mode('acomps', 'form');
+  });
+  function renderAcItems() {
+    $('acItems').innerHTML = acItems.map((code, i) => {
+      const x = productBy(code);
+      return `<li class="citem"><span class="cname"><strong>${esc(x ? x.name : 'Produto removido')}${x && x.solo === false ? ' <span class="badge ch">Só acompanhamento</span>' : ''}</strong><small>Cód. ${code} · tabela: ${acPreco(code) ? money(acPreco(code)) : 'R$ 0,00 (grátis)'}</small></span>
+        <button type="button" class="x" data-aci-del="${i}" aria-label="Tirar ${esc(x ? x.name : code)}">${xSvg}</button></li>`;
+    }).join('') || '<li class="muted">Nenhum item ainda.</li>';
+    const q = semAcento($('acSearch').value.trim());
+    const opts = db.products.filter((x) => x.type !== 'combo' && !acItems.includes(x.code))
+      .filter((x) => !q || semAcento(x.code + ' ' + x.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    $('acPick').innerHTML = opts.length ? (opts.length > 1 ? `<option value="">Escolha um produto (${opts.length})…</option>` : '') + opts.map((x) => `<option value="${x.code}">${esc(x.name)}${x.solo === false ? ' (só acompanhamento)' : ''} · ${x.code}</option>`).join('') : '<option value="">Nenhum produto encontrado</option>';
+  }
+  $('acSearch').addEventListener('input', renderAcItems);
+  $('acSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if ($('acPick').value) $('acAdd').click(); } });
+  $('acAdd').addEventListener('click', () => {
+    const code = $('acPick').value; if (!code) { toast('Escolha um produto para adicionar', true); return; }
+    acItems.push(code); $('acSearch').value = ''; renderAcItems(); $('acSearch').focus();
+  });
+  $('acItems').addEventListener('click', (e) => { const b = e.target.closest('[data-aci-del]'); if (b) { acItems.splice(+b.dataset.aciDel, 1); renderAcItems(); } });
+  function fillAc(g) {
+    acItems = g ? (g.items || []).slice() : [];
+    $('acSearch').value = '';
+    $('acName').value = g ? g.name : '';
+    $('acTitulo').value = g ? g.tituloPago || '' : '';
+    $('acMesa').checked = !g || g.mesa !== false; $('acViagem').checked = !g || g.viagem !== false; $('acDelivery').checked = !g || g.delivery !== false;
+    $('acPedido').checked = !!(g && g.pedido);
+    $('acActive').checked = !g || g.active !== false;
+    $('acFormTitle').textContent = acEditing ? 'Editar grupo de acompanhamentos' : 'Novo grupo de acompanhamentos';
+    $('acDel').hidden = !acEditing; $('acErr').textContent = '';
+    renderAcItems();
+  }
+  $('newAc').addEventListener('click', () => { acEditing = null; fillAc(null); mode('acomps', 'form'); $('acName').focus(); });
+  $('acDel').addEventListener('click', async () => {
+    if (!acEditing) return;
+    const g = db.acomps.find((x) => x.id === acEditing);
+    const n = db.products.filter((p) => (p.acomps || []).some((a) => a.grupo === acEditing)).length;
+    if (!(await confirma({ titulo: 'Excluir o grupo ' + g.name + '?', texto: n ? 'Ele sai de ' + (n === 1 ? '1 produto' : n + ' produtos') + '. Os produtos dos itens continuam cadastrados.' : 'Os produtos dos itens continuam cadastrados.', ok: 'Excluir', perigo: true }))) return;
+    db.products.forEach((p) => { p.acomps = (p.acomps || []).filter((a) => a.grupo !== acEditing); });
+    db.acomps = db.acomps.filter((x) => x.id !== acEditing);
+    acEditing = null; persist(); renderAcomps(); mode('acomps', 'list'); toast('Grupo excluído');
+  });
+  $('acForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = { name: $('acName').value.trim(), tituloPago: $('acTitulo').value.trim(), mesa: $('acMesa').checked, viagem: $('acViagem').checked,
+      delivery: $('acDelivery').checked, pedido: $('acPedido').checked, active: $('acActive').checked, items: acItems.slice() };
+    const err = (m, el) => { $('acErr').textContent = m; if (el) el.focus(); };
+    if (!v.name) return err('Informe o nome do grupo.', $('acName'));
+    if (!v.items.length) return err('Adicione pelo menos um item ao grupo.', $('acPick'));
+    if (!v.mesa && !v.viagem && !v.delivery) return err('Marque onde o grupo aparece: mesa, viagem ou delivery.', $('acMesa'));
+    if ((db.acomps || []).some((g) => g.name.toLowerCase() === v.name.toLowerCase() && g.id !== acEditing)) return err('Já existe um grupo com esse nome.', $('acName'));
+    db.acomps = db.acomps || [];
+    if (acEditing) db.acomps = db.acomps.map((g) => (g.id === acEditing ? { ...g, ...v } : g));
+    else { acEditing = SB.uuid(); db.acomps.push({ ...v, id: acEditing }); }
+    persist(); fillAc(db.acomps.find((g) => g.id === acEditing)); renderAcomps();
+    toast('Grupo ' + v.name + ' salvo');
   });
 
   // ================= TABELAS DE PREÇO =================
@@ -2295,8 +2417,12 @@
     if (!p) return;
     const COLS = 'id,item_pai_id,nome,quantidade,preco_unitario,total,sem,escolhas,itens_sugestao,observacao,ordem';
     let itens;
-    try { itens = (await SB.from('pedido_itens').select(COLS + ',cancelado_em').eq('pedido_id', id).order('ordem')).filter((i) => !i.cancelado_em); }   // item cancelado (015) não entra
-    catch (e) { itens = await SB.from('pedido_itens').select(COLS).eq('pedido_id', id).order('ordem'); }
+    // item cancelado (015) não entra; acompanhamentos vêm do 019
+    try { itens = (await SB.from('pedido_itens').select(COLS + ',cancelado_em,acomps').eq('pedido_id', id).order('ordem')).filter((i) => !i.cancelado_em); }
+    catch (e) {
+      try { itens = (await SB.from('pedido_itens').select(COLS + ',cancelado_em').eq('pedido_id', id).order('ordem')).filter((i) => !i.cancelado_em); }
+      catch (e2) { itens = await SB.from('pedido_itens').select(COLS).eq('pedido_id', id).order('ordem'); }
+    }
     const st = db.stores.find((s) => s.id === p.loja_id) || {};
     let ehComanda = false;
     if (p.mesa_conta_id) { try { const [mc] = await SB.from('mesa_contas').select('tipo').eq('id', p.mesa_conta_id); ehComanda = !!mc && mc.tipo === 'comanda'; } catch (e) { /* antes do 012 */ } }
@@ -2308,6 +2434,9 @@
     const corpo = pais.map((i) => {
       let h = linha(esc(i.quantidade + 'x ' + i.nome), money(Number(i.total)), 'cp-item');
       if (i.sem && i.sem.length) h += `<div class="cp-sub cp-sem">SEM ${esc(i.sem.join(', '))}</div>`;
+      const acG = (i.acomps || []).filter((a) => a.tipo === 'gratis');
+      if (acG.length) h += `<div class="cp-sub">Com: ${esc(acG.map((a) => a.nome).join(', '))}</div>`;
+      (i.acomps || []).filter((a) => a.tipo === 'pago').forEach((a) => { h += `<div class="cp-sub">+ ${esc(a.nome)} (${money(Number(a.preco))})</div>`; });
       (i.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => {
         h += `<div class="cp-sub">› ${esc(o.nome)}${o.sem && o.sem.length ? ' (sem ' + esc(o.sem.join(', ')) + ')' : ''}</div>`;
       }));
@@ -2566,6 +2695,7 @@
     db.stores.forEach((st) => { if (!st.table) st.table = db.tables[0].id; });
     if (JSON.stringify([...PFD.linhas(db).lojas.values()]) !== JSON.stringify(PFD.prevLojas())) persist();
     PFD.garantirIcones(db).catch(() => {});   // logo antigo sem ícone do app: cria agora
+    $('navAcomps').hidden = !db.acompOk;
   }
   async function recarregar() {
     try { await carregarTudo(); } catch (e) { toast(e.message, true); return; }

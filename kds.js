@@ -126,6 +126,9 @@
     (it.escolhas || []).forEach((e) => (e.opcoes || []).forEach((o) => {
       h += `<span class="k-op">› ${esc(o.nome)}${o.sem && o.sem.length ? ` <em class="k-sem">SEM ${esc(o.sem.join(', ').toUpperCase())}</em>` : ''}</span>`;
     }));
+    const gr = (it.acomps || []).filter((a) => a.tipo === 'gratis');
+    if (gr.length) h += `<span class="k-op k-ac">COM: ${esc(gr.map((a) => a.nome).join(', '))}</span>`;
+    (it.acomps || []).filter((a) => a.tipo === 'pago').forEach((a) => { h += `<span class="k-op k-ac">+ ${esc(a.nome)}</span>`; });
     (it.sugestoes || []).forEach((s) => { h += `<span class="k-op">+ ${esc(s.nome)}${s.itens && s.itens.length ? ' (' + esc(s.itens.join(' + ')) + ')' : ''}</span>`; });
     if (it.observacao) h += `<span class="k-obs">Obs.: ${esc(it.observacao)}</span>`;
     if (marcavel) h += '</span></button>'; else if (it.pronto) h += '</span>';
@@ -151,6 +154,7 @@
           <header><strong class="k-canal ${p.tipo_venda === 'viagem' ? 'viagem' : p.canal}">${p.tipo_venda === 'viagem' ? 'VIAGEM' : p.canal === 'loja' ? (p.comanda ? 'COMANDA ' : 'MESA ') + esc(p.mesa) : p.retirada ? 'RETIRADA' : 'DELIVERY'}</strong><span class="k-num">Nº ${p.numero}</span><span class="k-tempo" data-t="${esc(p.criado_em)}">${m} min</span></header>
           <p class="k-cli">${esc(p.cliente)}${p.canal === 'delivery' && p.bairro ? ' · ' + esc(p.bairro) : ''}</p>
           <ul class="k-itens">${(pedAtual = p, p.itens.map(itemHtml).join(''))}</ul>
+          ${p.acomps && p.acomps.length ? `<p class="k-acped">MANDAR JUNTO: ${esc(p.acomps.map((a) => a.nome).join(', '))}</p>` : ''}
           ${p.itens.some((i) => i.pronto) && p.situacao !== 'pronto' ? `<p class="k-parcial">${p.itens.filter((i) => i.pronto).length} de ${p.itens.length} item(ns) pronto(s)</p>` : ''}
           ${p.observacoes ? `<p class="k-obs pedido">Obs. do pedido: ${esc(p.observacoes)}</p>` : ''}
           <div class="k-acoes">${acoes(p)}</div>

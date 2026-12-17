@@ -253,3 +253,18 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-meuped-bar.entregue { background: #166534; }
 .c-comp-acoes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 .c-comp { text-align: left; white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px dashed #94A3B8; border-radius: 10px; padding: 12px; margin: 8px 0 0; max-height: 50vh; overflow: auto; }
+
+/* acompanhamentos (019) */
+.c-ac, .c-acped { margin: 14px 0; }
+.c-ac h3, .c-acped h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; font-size: 16px; }
+.c-ac-regra { font-size: 13px; font-weight: 600; color: #475569; }
+.c-ac-regra.cheio { color: #15803D; }
+.c-ac.pago { background: #FFF7ED; border: 1px solid #FDBA74; border-radius: 14px; padding: 10px 12px; }
+.c-ac.pago h3 { color: #9A3412; }
+.c-ac-it { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px; border-bottom: 1px solid #E2E8F0; cursor: pointer; }
+.c-ac-it input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--brand); }
+.c-ac-it span { flex: 1; }
+.c-ac-it b { white-space: nowrap; font-size: 14px; }
+.c-ac-it b.gratis { color: #15803D; font-weight: 700; }
+.c-ac-it.off { opacity: .45; cursor: not-allowed; }
+.c-ac-it.on span { font-weight: 700; }
