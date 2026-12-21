@@ -58,3 +58,13 @@ Configuração no Supabase (Authentication > URL Configuration): **Site URL** = 
 ## Rodar
 
 Não precisa de build: é HTML, CSS e JavaScript puro, publicado na Vercel como site estático (framework "Other"). O `vercel.json` faz o endereço `/c/<link-da-loja>` abrir o cardápio.
+
+## Base de bairros (IBGE, Censo 2022)
+
+A busca "Localizar bairros próximos" do portal usa primeiro a base de endereços do IBGE (CNEFE, Censo 2022),
+publicada junto com o site em `bairros/t/` (só nome do bairro e pontos do mapa, sem endereços). Onde a cidade
+ainda não tem base, o portal usa o mapa OpenStreetMap, como antes.
+
+Para incluir cidades: acrescente o código IBGE da cidade (7 dígitos) em `bairros/pedido.txt` e envie para o `main`.
+A tarefa automática do GitHub (`.github/workflows/bairros.yml`) baixa do IBGE, processa e grava a base sozinha.
+Nada vai para o Supabase.
