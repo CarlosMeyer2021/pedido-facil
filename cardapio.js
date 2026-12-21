@@ -66,6 +66,16 @@
   const ACOMP_KEY = 'pf.acomp.' + slug;
   const MEUPED_KEY = 'pf.meuped.' + slug;   // comanda: acompanhar até ficar pronto   // pedido com taxa a combinar esperando resposta
   let entPub = null, combinar = false;
+  // ---------- entrega ou retirada no delivery (script 020) ----------
+  // sem o 020 no banco: "o cliente manda buscar" (entrega_por = retirada) continua como antes
+  const RECEBER_KEY = 'pf.receber.' + slug;
+  let receber = store.get(RECEBER_KEY) === 'retirada' ? 'retirada' : 'entrega';
+  const temCampo = (k) => !!entPub && typeof entPub === 'object' && k in entPub;
+  const fazEntrega = () => canal === 'delivery' && (temCampo('faz_entrega') ? !!entPub.faz_entrega : ((C && C.entrega) || {}).por !== 'retirada');
+  const fazRetirada = () => canal === 'delivery' && (temCampo('faz_retirada') ? !!entPub.faz_retirada : ((C && C.entrega) || {}).por === 'retirada');
+  const ehRetira = () => fazRetirada() && (!fazEntrega() || receber === 'retirada');
+  const minimoNaRetirada = () => !temCampo('retirada_minimo') || entPub.retirada_minimo !== false;
+  const temTab = () => canal === 'delivery' && !balcao;     // menu de baixo: Cardápio, Pedidos, Perfil
   const contaAberta = () => canal === 'loja' && !viagem() && recebe.mesaPag === 'final';
 
   function off(msg) {
@@ -123,6 +133,8 @@
     $('cNext').textContent = C.loja.aberta ? '' : proximaAbertura(C.loja.horarios || []);
     $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
     $('cLoading').hidden = true; $('cApp').hidden = false;
+    if (temTab()) { $('cTabBar').hidden = false; $('cApp').classList.add('com-tab'); }
+    renderRecebe();
     renderGrupos(); renderMenu(); renderCartBar();
     // pedido montado e parado há mais de 2 horas: pergunta em vez de apagar
     if (cart.length && ultimoUso && Date.now() - ultimoUso > PARADO_MS) {
@@ -279,17 +291,22 @@
   const acompsDo = (p) => ((C.acomps || {}).produtos || {})[p.id] ? C.acomps.produtos[p.id]
     .map((l) => ({ ...l, g: C.acomps.grupos[l.grupo_id] })).filter((l) => l.g && l.g.itens.length) : [];
   const acK = (l) => l.grupo_id + '|' + l.tipo;
-  function abrirProduto(p) {
-    atual = { p, qtd: 1, sem: new Set(), escolhas: {}, sugs: new Set(), ac: {} };
+  // idx: editar o item que já está no carrinho (vem com as escolhas dele)
+  function abrirProduto(p, idx) {
+    const ed = idx !== undefined && idx !== null ? cart[idx] : null;
+    atual = { p, qtd: ed ? ed.quantidade : 1, sem: new Set(ed ? ed.sem : []), escolhas: {}, sugs: new Set(ed ? ed.sugestoes : []), ac: {}, idx: ed ? idx : null };
     (p.etapas || []).forEach((e) => {
       atual.escolhas[e.id] = [];
+      const es = ed && (ed.escolhas || []).find((x) => x.etapa_id === e.id);
+      if (es) es.opcoes.forEach((x) => atual.escolhas[e.id].push({ opcao_id: x.opcao_id, sem: new Set(x.sem || []) }));
       // etapa com uma única opção obrigatória já vem marcada
-      if (e.minimo >= 1 && e.opcoes.length === 1) atual.escolhas[e.id].push({ opcao_id: e.opcoes[0].id, sem: new Set() });
+      else if (!ed && e.minimo >= 1 && e.opcoes.length === 1) atual.escolhas[e.id].push({ opcao_id: e.opcoes[0].id, sem: new Set() });
     });
+    if (ed) (ed.acomps || []).forEach((a) => { const k = a.grupo_id + '|' + a.tipo; (atual.ac[k] || (atual.ac[k] = [])).push(a.produto_id); });
     $('pImg').hidden = !p.foto_url; if (p.foto_url) $('pImg').src = p.foto_url;
     $('pName').textContent = nice(p.nome);
     $('pDesc').textContent = p.descricao || '';
-    $('pObs').value = ''; $('pErr').textContent = '';
+    $('pObs').value = ed ? (ed.observacao || '') : ''; $('pErr').textContent = '';
     renderProduto();
     abrir('pSheet');
   }
@@ -303,7 +320,8 @@
   function bloqueados(p) {
     const b = new Set([chave(p.nome)]);
     (p.etapas || []).forEach((e) => e.opcoes.forEach((o) => b.add(chave(o.nome))));
-    cart.forEach((it) => {
+    cart.forEach((it, i) => {
+      if (atual && i === atual.idx) return;   // editando: o próprio item não bloqueia as sugestões dele
       const x = P[it.produto_id]; if (!x) return;
       b.add(chave(x.nome));
       (it.escolhas || []).forEach((es) => {
@@ -357,7 +375,7 @@
     atual.sugs.forEach((id) => { if (!sugs.some((x) => x.id === id)) atual.sugs.delete(id); });
     $('pSugs').innerHTML = sugs.length ? `<h3>Aproveite também</h3>${sugs.map((s) => `<label class="c-sug"><input type="checkbox" data-sug="${s.id}" ${atual.sugs.has(s.id) ? 'checked' : ''}><span>${esc(s.nome)}<small>${esc((s.itens || []).map(nice).join(' + '))}</small></span><b>+ ${money(s.preco)}</b></label>`).join('')}` : '';
     $('pQty').textContent = atual.qtd;
-    $('pAdd').textContent = 'Adicionar · ' + money(totalAtual());
+    $('pAdd').textContent = (atual.idx !== null && atual.idx !== undefined ? 'Salvar · ' : 'Adicionar · ') + money(totalAtual());
   }
   $('pSheet').addEventListener('click', (e) => {
     if (!atual) return;
@@ -402,14 +420,17 @@
       const n = atual.escolhas[e.id].length;
       if (n < e.minimo) { $('pErr').textContent = e.titulo + ': ' + (e.minimo === 1 ? 'escolha uma opção.' : 'escolha ' + e.minimo + ' opções.'); return; }
     }
-    cart.push({
+    const novo = ({
       key: Date.now() + Math.random(),
       produto_id: p.id, quantidade: atual.qtd, observacao: $('pObs').value.trim() || undefined,
       sem: [...atual.sem], sugestoes: [...atual.sugs],
       acomps: Object.entries(atual.ac).flatMap(([k, ids]) => { const [grupo_id, tipo] = k.split('|'); return ids.map((produto_id) => ({ grupo_id, tipo, produto_id })); }),
       escolhas: (p.etapas || []).map((e) => ({ etapa_id: e.id, opcoes: atual.escolhas[e.id].map((x) => ({ opcao_id: x.opcao_id, sem: [...x.sem] })) })).filter((e) => e.opcoes.length)
     });
-    salvarCart(); fechar('pSheet'); toast(nice(p.nome) + ' no carrinho');
+    const editando = atual.idx !== null && atual.idx !== undefined && cart[atual.idx];
+    if (editando) { novo.key = cart[atual.idx].key; cart[atual.idx] = novo; } else cart.push(novo);
+    salvarCart(); fechar('pSheet'); toast(editando ? nice(p.nome) + ' atualizado' : nice(p.nome) + ' no carrinho');
+    if (!$('kSheet').hidden) renderCarrinho();
   });
 
   // ---------- carrinho ----------
@@ -457,16 +478,20 @@
     $('kTelBox').firstChild.textContent = canal === 'loja' || balcao ? 'WhatsApp (opcional)' : 'WhatsApp (com DDD)';
     $('kPromoTxt').hidden = canal !== 'loja';
     renderPromo();
+    if (!balcao && me.promo && !$('kPromoBox').hidden) $('kPromo').checked = true;
     const ent = C.entrega || {};
-    const retirada = canal === 'delivery' && ent.por === 'retirada';
+    const retirada = ehRetira();
+    renderRecebe();
+    $('kRepAviso').hidden = true;
     $('kEndBox').hidden = canal !== 'delivery' || retirada;
     $('kRetBox').hidden = !retirada;
-    const porBairro = canal === 'delivery' && ent.por === 'bairro';
+    $('kEndSalvos').hidden = balcao || (store.get(ENDS_KEY) || []).length < 2;
+    const porBairro = canal === 'delivery' && !retirada && ent.por === 'bairro';
     $('kBairroSelBox').hidden = !porBairro;
     $('kBairroTxtBox').hidden = canal !== 'delivery' || (porBairro && !combinar);
     $('kBairroTxtT').textContent = porBairro && combinar ? 'Seu bairro' : 'Bairro';
     $('kGeoBox').hidden = !(canal === 'delivery' && ent.por === 'distancia');
-    if (canal === 'delivery' && ent.por === 'distancia' && !geo && digits($('kCep').value).length === 8) buscarCep(true);
+    if (canal === 'delivery' && !retirada && ent.por === 'distancia' && !geo && digits($('kCep').value).length === 8) buscarCep(true);
     if (porBairro) {
       const antes = $('kBairroSel').value || me.bairro_id || '';
       $('kBairroSel').innerHTML = '<option value=""></option>' + (ent.bairros || []).map((b) => `<option value="${b.id}">${esc(b.bairro)}</option>`).join('');
@@ -503,6 +528,7 @@
   }
   function taxaEntrega() {
     if (canal !== 'delivery') return 0;
+    if (ehRetira()) return 0;
     const ent = C.entrega || {};
     if (ent.por === 'bairro') {
       const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
@@ -526,29 +552,32 @@
     if (!cart.length) { $('kItems').innerHTML = '<li class="muted">Seu carrinho está vazio.</li>'; }
     else $('kItems').innerHTML = cart.map((it, i) => {
       const l = linha(it);
-      return `<li class="c-cart-it"><div><strong>${it.quantidade}x ${esc(nice(l.p.nome))}</strong>${l.det.map((d) => `<small>${esc(d)}</small>`).join('')}</div>
+      return `<li class="c-cart-it"><div><strong>${it.quantidade}x ${esc(nice(l.p.nome))}</strong>${l.det.map((d) => `<small>${esc(d)}</small>`).join('')}<button type="button" class="c-cart-ed" data-ke="${i}" aria-label="Editar ${esc(nice(l.p.nome))}">Editar</button></div>
         <div class="c-cart-r"><b>${money(l.total)}</b><span class="c-qty mini" role="group" aria-label="Quantidade de ${esc(nice(l.p.nome))}">
           <button type="button" data-km="${i}" aria-label="Diminuir">−</button><span>${it.quantidade}</span><button type="button" data-kp="${i}" aria-label="Aumentar">+</button></span></div></li>`;
     }).join('');
     const sub = subtotal(), tx = taxaEntrega();
     const ent = C.entrega || {};
-    const bSel = canal === 'delivery' && ent.por === 'bairro' ? (ent.bairros || []).find((x) => x.id === $('kBairroSel').value) : null;
-    const min = Math.max(canal === 'delivery' && ent.pedido_minimo ? Number(ent.pedido_minimo) : 0, bSel && bSel.pedido_minimo ? Number(bSel.pedido_minimo) : 0);
+    const ret = ehRetira();
+    const bSel = canal === 'delivery' && !ret && ent.por === 'bairro' ? (ent.bairros || []).find((x) => x.id === $('kBairroSel').value) : null;
+    const min = Math.max(canal === 'delivery' && ent.pedido_minimo && (!ret || minimoNaRetirada()) ? Number(ent.pedido_minimo) : 0, bSel && bSel.pedido_minimo ? Number(bSel.pedido_minimo) : 0);
     // taxa de serviço: na conta aberta é cobrada no fechamento; na mesa "só depois de pago" entra neste pedido
     const pct = taxaServ(), noPedido = pct && recebe.mesaPag === 'antes';
     const serv = noPedido ? Math.round(sub * pct) / 100 : 0;
     const pctTxt = String(pct).replace('.', ',') + '%';
     $('kSum').innerHTML = `<div><span>Subtotal</span><b>${money(sub)}</b></div>` +
-      (canal === 'delivery' ? (ent.por === 'retirada' ? '<div><span>Retirada na loja</span><b>sem taxa</b></div>' : `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : combinar ? 'a combinar' : 'escolha o bairro') : ent.por === 'gratis' ? 'grátis' : money(tx)}</b></div>`) : '') +
+      (canal === 'delivery' ? (ret ? '<div><span>Retirada na loja</span><b>sem taxa</b></div>' : `<div><span>Entrega</span><b>${tx === null ? (ent.por === 'distancia' ? 'informe o CEP' : combinar ? 'a combinar' : 'escolha o bairro') : ent.por === 'gratis' ? 'grátis' : money(tx)}</b></div>`) : '') +
       (noPedido ? `<div><span>Taxa de serviço (${pctTxt})</span><b>${money(serv)}</b></div>` : '') +
       `<div class="tot"><span>Total</span><b>${money(sub + (tx || 0) + serv)}${tx === null && canal === 'delivery' ? ' + entrega' : ''}</b></div>` +
       (pct && !noPedido ? `<p class="muted small">Taxa de serviço de ${pctTxt} cobrada no fechamento da conta.</p>` : '') +
-      (min && sub < min ? `<p class="c-err">Pedido mínimo para delivery: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
+      (min && sub < min ? `<p class="c-err">Pedido mínimo${ret ? '' : ' para delivery'}: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
     $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min) || (mesaFixa() && !recebe.mesaOk);
     $('kSend').textContent = C.loja.aberta ? 'Fazer pedido' : 'Loja fechada agora';
     renderTroco();
   }
   $('kItems').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-ke]');
+    if (ed) { const it = cart[+ed.dataset.ke]; if (it && P[it.produto_id]) abrirProduto(P[it.produto_id], +ed.dataset.ke); return; }
     const m = e.target.closest('[data-km]'), p = e.target.closest('[data-kp]');
     if (m) { const it = cart[+m.dataset.km]; it.quantidade--; if (it.quantidade < 1) cart.splice(+m.dataset.km, 1); }
     else if (p) { const it = cart[+p.dataset.kp]; if (it.quantidade < 99) it.quantidade++; }
@@ -629,7 +658,7 @@
   function escolheBairro(id) { if (id) combinar = false; $('kBairroSel').value = id || ''; renderBairro(); atualizaBairroTxt(); renderCarrinho(); guardaRascunho(); }
   function atualizaBairroTxt() {
     const porBairro = canal === 'delivery' && (C.entrega || {}).por === 'bairro';
-    $('kBairroTxtBox').hidden = canal !== 'delivery' || (C.entrega || {}).por === 'retirada' || (porBairro && !combinar);
+    $('kBairroTxtBox').hidden = canal !== 'delivery' || ehRetira() || (porBairro && !combinar);
     $('kBairroTxtT').textContent = porBairro && combinar ? 'Seu bairro' : 'Bairro';
   }
   function entrarCombinar(nome) {
@@ -802,7 +831,8 @@
     if (tel && tel.length < 10) return err('WhatsApp incompleto: informe com DDD.', $('kTel'));
     const ent = C.entrega || {};
     let bairro = $('kBairroTxt').value.trim();
-    if (canal === 'delivery') {
+    const ret = ehRetira();
+    if (canal === 'delivery' && !ret) {
       if (ent.por === 'bairro') {
         const b = (ent.bairros || []).find((x) => x.id === $('kBairroSel').value);
         if (!b && combinar) { if (!bairro) return err('Digite o nome do seu bairro.', $('kBairroTxt')); }
@@ -812,7 +842,7 @@
         else bairro = b.bairro;
       }
     }
-    if (canal === 'delivery' && ent.por !== 'retirada') {
+    if (canal === 'delivery' && !ret) {
       if (!$('kRua').value.trim()) return err('Informe a rua.', $('kRua'));
       if (!$('kNum').value.trim()) return err('Informe o número.', $('kNum'));
       if (!bairro) return err('Informe o bairro.', $('kBairroTxt'));
@@ -832,10 +862,11 @@
       mesa_chave: mesaFixa() && !balcao ? mesaK : undefined, conta_token: comanda() ? (store.get(CONTA_KEY) || undefined) : undefined,
       balcao_chave: balcao ? balcaoK : undefined, pago_agora: balcao && !$('kPagoBox').hidden ? $('kPagoAgora').checked : undefined,
       cliente: { nome, telefone: tel || undefined, aceita_promocoes: tel && $('kPromo').checked ? true : undefined },
-      retirada_por: canal === 'delivery' && ent.por === 'retirada' ? ($('kRetPor').value.trim() || undefined) : undefined,
-      taxa_a_combinar: canal === 'delivery' && ent.por === 'bairro' && combinar && !$('kBairroSel').value ? true : undefined,
-      endereco: canal === 'delivery' && ent.por !== 'retirada' ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
-      entrega_bairro_id: canal === 'delivery' && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
+      receber: canal === 'delivery' ? (ret ? 'retirada' : 'entrega') : undefined,   // script 020
+      retirada_por: canal === 'delivery' && ret ? ($('kRetPor').value.trim() || undefined) : undefined,
+      taxa_a_combinar: canal === 'delivery' && !ret && ent.por === 'bairro' && combinar && !$('kBairroSel').value ? true : undefined,
+      endereco: canal === 'delivery' && !ret ? { cep: digits($('kCep').value) || undefined, cidade_uf: cidadeUf || undefined, rua: $('kRua').value.trim(), numero: $('kNum').value.trim(), complemento: $('kComp').value.trim(), bairro, referencia: $('kRef').value.trim(), latitude: geo && geo.lat, longitude: geo && geo.lng } : undefined,
+      entrega_bairro_id: canal === 'delivery' && !ret && ent.por === 'bairro' ? $('kBairroSel').value : undefined,
       forma_pagamento_id: f ? f.value : undefined, pago_com: pagoCom || undefined,
       observacoes: $('kObs').value.trim() || undefined,
       acomps_pedido: acPed.size ? [...acPed] : undefined,
@@ -851,7 +882,14 @@
       if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
       return;
     }
-    if (!balcao) store.set(ME_KEY, { nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value });
+    if (!balcao) {
+      const meAntes = store.get(ME_KEY) || {};
+      const end = { cep: $('kCep').value, cidade_uf: cidadeUf, rua: $('kRua').value.trim(), num: $('kNum').value.trim(), comp: $('kComp').value.trim(), ref: $('kRef').value.trim(), bairro: $('kBairroTxt').value.trim(), bairro_id: $('kBairroSel').value };
+      // retirada não tem endereço: o endereço guardado continua o mesmo
+      store.set(ME_KEY, { ...(canal === 'delivery' && ret ? meAntes : end), nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), promo: !!meAntes.promo || ($('kPromo').checked && !$('kPromoBox').hidden) });
+      if (canal === 'delivery' && !ret) guardaEndereco(end);
+      if (canal === 'delivery' && r.token) guardaMeuPedido(r.token);
+    }
     cart = []; acPed.clear(); salvarCart();
     if (balcao) { ['kNome', 'kTel'].forEach((id) => { $(id).value = ''; }); telReal = ''; $('kPromo').checked = false; delete $('kPagoBox').dataset.feito; }
     else store.set(DRAFT_KEY, { kNome: nome, kMesa: $('kMesa').value, kTel: tel ? maskPhone(tel) : '' });
@@ -883,7 +921,8 @@
       if (!r.aguarda_pagamento) m += r.viagem ? '<b>Seu pedido já foi para a cozinha.</b>' + (recebe.viagemPag === 'retirada' ? ' Você paga na retirada.' : '') : canal === 'loja' ? (r.conta_aberta ? 'Ele já foi para a cozinha.' : '<b>Seu pedido já foi para a cozinha.</b> É só aguardar na mesa.') : '<b>Seu pedido já chegou na loja.</b>';
       if (recebe.whatsapp) m += ' Se quiser, envie também pelo WhatsApp.';
     }
-    if (r.retirada) m = '<b>Pedido para retirada:</b> mande o seu motoboy buscar na loja. ' + m;
+    if (r.retirada) m = '<b>Pedido para retirar na loja' + (C.loja.endereco ? ' (' + esc(C.loja.endereco) + ')' : '') + '.</b> Acompanhe na aba Pedidos: lá aparece quando estiver pronto. ' + m;
+    else if (canal === 'delivery' && temTab()) m += ' Acompanhe o pedido na aba Pedidos.';
     if ((r.comanda || r.viagem) && r.token) { store.set(MEUPED_KEY, { token: r.token, numero: r.numero, mesa: r.mesa }); acompanharComanda(); }
     $('dPasso').innerHTML = m.trim();
     $('dWa').textContent = recebe.kds ? 'Enviar também pelo WhatsApp' : 'Enviar pedido pelo WhatsApp';
@@ -952,7 +991,7 @@
     const v = $('dPixCode').value;
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Código Pix copiado'), () => { $('dPixCode').select(); toast('Selecione e copie o código'); });
   });
-  $('dNew').addEventListener('click', () => { fechar('dSheet'); window.scrollTo(0, 0); });
+  $('dNew').addEventListener('click', () => { fechar('dSheet'); if (temTab()) irPara('menu'); window.scrollTo(0, 0); });
 
   // ---------- conta da mesa (conta aberta: paga no final) ----------
   let conta = null;
@@ -1126,6 +1165,242 @@
     if (e.target.closest('#dCompBaixar')) baixarComprovante(ultimoPed);
   });
   $('cMeuPed').addEventListener('click', () => { $('dTitle').textContent = 'Seu pedido'; $('dPasso').innerHTML = ''; $('dInfo').innerHTML = ''; $('dPix').hidden = true; $('dWa').hidden = true; $('dTaxa').hidden = true; abrir('dSheet'); });
+
+  // =====================================================================
+  // 020: Delivery | Retira, menu de baixo, Meus pedidos (com repetir) e Perfil
+  // =====================================================================
+  function renderRecebe() {
+    if (canal !== 'delivery' || !C) return;
+    const duas = fazEntrega() && fazRetirada();
+    const modo = ehRetira() ? 'retirada' : 'entrega';
+    $('cCanal').textContent = modo === 'retirada' ? 'Retira na loja' : 'Delivery';
+    $('cRecebe').hidden = !duas || balcao;
+    $('kRecebe').hidden = !duas || balcao;
+    document.querySelectorAll('[data-rec]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rec === modo)));
+    const end = C.loja && C.loja.endereco;
+    $('cRecebeInfo').textContent = modo === 'retirada' ? 'Você retira na loja' + (end ? ': ' + end : '') + ' · sem taxa de entrega' : 'Entregamos no seu endereço · a taxa aparece no carrinho';
+    $('kRetTxt').innerHTML = '<b>Você retira o pedido na loja' + (end ? ':</b> ' + esc(end) + '.' : '.</b>') + ' Não tem taxa de entrega.';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rec]'); if (!b) return;
+    receber = b.dataset.rec === 'retirada' ? 'retirada' : 'entrega';
+    store.set(RECEBER_KEY, receber);
+    renderRecebe();
+    if (!$('kSheet').hidden) abrirCarrinho();   // mostra ou esconde o endereço e refaz a conta
+  });
+
+  // ---------- telas do menu de baixo ----------
+  let view = 'menu', pedT = null;
+  function irPara(v) {
+    if (!temTab()) return;
+    view = v;
+    $('cApp').dataset.view = v;
+    $('cPedidos').hidden = v !== 'pedidos';
+    $('cPerfil').hidden = v !== 'perfil';
+    document.querySelectorAll('#cTabBar [data-view]').forEach((b) => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    window.scrollTo(0, 0);
+    clearInterval(pedT);
+    if (v === 'pedidos') {
+      carregarPedidos();
+      // pedido em andamento: atualiza a cada 5 segundos enquanto a tela está aberta
+      pedT = setInterval(() => { if (!document.hidden && view === 'pedidos' && meusPeds.some(ativoPed)) carregarPedidos(true); }, 5000);
+    }
+    if (v === 'perfil') renderPerfil();
+  }
+  $('cTabBar').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) irPara(b.dataset.view); });
+
+  // ---------- meus pedidos: o celular guarda o código (token) de cada pedido ----------
+  const PEDS_KEY = 'pf.meuspedidos.' + slug;
+  function guardaMeuPedido(token) {
+    const l = (store.get(PEDS_KEY) || []).filter((t) => t !== token);
+    l.unshift(token);
+    store.set(PEDS_KEY, l.slice(0, 30));
+    $('cTabDot').hidden = false;
+  }
+  let meusPeds = [];
+  const ativoPed = (p) => !['concluido', 'cancelado'].includes(p.situacao);
+  const ehPedRetira = (p) => p.tipo_venda === 'retirada' || !!p.retirada;
+  const ETAPAS = { entrega: ['Recebido', 'Em preparo', 'Saiu para entrega', 'Entregue'], retirada: ['Recebido', 'Em preparo', 'Pronto para retirar', 'Retirado'] };
+  function passoPed(p, ret) {
+    const s = p.situacao;
+    if (s === 'em_preparo') return 1;
+    if (s === 'pronto') return ret ? 2 : 1;   // delivery pronto: ainda não saiu
+    if (s === 'saiu_entrega') return 2;
+    if (s === 'concluido') return 4;
+    return 0;
+  }
+  async function carregarPedidos(silencioso) {
+    const toks = store.get(PEDS_KEY) || [];
+    if (!toks.length) { meusPeds = []; $('cPedLista').innerHTML = '<p class="c-vazio">Você ainda não fez pedidos de delivery neste celular.<br>Os pedidos que você fizer aparecem aqui.</p>'; return; }
+    if (!silencioso && !meusPeds.length) $('cPedLista').innerHTML = '<p class="c-vazio">Carregando seus pedidos…</p>';
+    let r;
+    try { r = await SB.rpc('meus_pedidos', { p_slug: slug, p_tokens: toks }); }
+    catch (e) { if (!silencioso) $('cPedLista').innerHTML = '<p class="c-vazio">Não foi possível carregar seus pedidos agora. Tente de novo em instantes.</p>'; return; }
+    meusPeds = Array.isArray(r) ? r : [];
+    $('cTabDot').hidden = !meusPeds.some(ativoPed);
+    if (view === 'pedidos') renderPedidos();
+  }
+  const ICO_REP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg>';
+  function cardPed(p) {
+    const ret = ehPedRetira(p), ativo = ativoPed(p);
+    const d = new Date(p.criado_em);
+    const quando = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const itens = (p.itens || []).map((i) => i.quantidade + '× ' + nice(i.nome) + (i.sem && i.sem.length ? ' (sem ' + i.sem.join(', ').toLowerCase() + ')' : '')).join(', ');
+    const podeRep = (p.itens || []).length && p.itens.every((i) => i.carrinho && i.carrinho.produto_id);
+    let meio;
+    if (ativo) {
+      const k = passoPed(p, ret);
+      meio = `<ol class="c-etapas" aria-label="Andamento do pedido">${ETAPAS[ret ? 'retirada' : 'entrega'].map((n, i) => `<li class="${i < k ? 'feita' : i === k ? 'atual' : ''}">${n}${i === k ? '<span class="sr-only"> (agora)</span>' : ''}</li>`).join('')}</ol>`;
+      if (['aguardando_loja', 'aguardando_cliente'].includes(p.taxa_status)) meio = '<p class="c-ped-aviso">Taxa de entrega a combinar com a loja.</p>' + meio;
+      else if (p.aguarda_pagamento) meio = '<p class="c-ped-aviso">Aguardando a loja confirmar o pagamento.</p>' + meio;
+    } else meio = `<p class="c-ped-fim ${p.situacao}">${p.situacao === 'cancelado' ? 'Pedido cancelado' : ret ? 'Retirado' : 'Entregue'}</p>`;
+    return `<article class="c-ped${ativo ? ' ativo' : ''}">
+      <div class="c-ped-top"><strong>Pedido nº ${esc(p.numero)}<span class="c-ped-tipo">${ret ? 'Retira' : 'Delivery'}</span></strong><span>${quando}</span></div>
+      ${meio}
+      <p class="c-ped-itens">${esc(itens)}</p>
+      <div class="c-ped-rod"><b>${money(p.total)}</b>${podeRep ? `<button type="button" class="c-ped-rep" data-rep="${esc(p.token)}">${ICO_REP}Repetir pedido</button>` : ''}</div>
+    </article>`;
+  }
+  function renderPedidos() {
+    if (!meusPeds.length) { $('cPedLista').innerHTML = '<p class="c-vazio">Nenhum pedido encontrado.</p>'; return; }
+    const at = meusPeds.filter(ativoPed), ant = meusPeds.filter((p) => !ativoPed(p));
+    $('cPedLista').innerHTML = (at.length ? '<h3>Em andamento</h3>' + at.map(cardPed).join('') : '')
+      + (ant.length ? '<h3>Anteriores</h3>' + ant.map(cardPed).join('') : '')
+      + (ant.some((p) => !(p.itens || []).every((i) => i.carrinho)) ? '<p class="muted small">Pedidos antigos, feitos antes desta versão, não têm o botão "Repetir pedido".</p>' : '');
+  }
+  $('cPedLista').addEventListener('click', (e) => { const b = e.target.closest('[data-rep]'); if (b) repetir(b.dataset.rep); });
+
+  // ---------- repetir: monta o carrinho com o pedido antigo, sem enviar ----------
+  // confere cada item com o cardápio de hoje: o que saiu fica de fora, o que mudou é ajustado
+  function itemDoCarrinho(c) {
+    const p = c && P[c.produto_id];
+    if (!p) return { fora: true };
+    let mudou = false;
+    const okId = (lista, id) => (lista || []).some((x) => x.id === id);
+    const sem = (c.sem || []).filter((id) => okId(p.pode_tirar, id));
+    if (sem.length !== (c.sem || []).length) mudou = true;
+    const escolhas = [];
+    for (const e of p.etapas || []) {
+      const ant = (c.escolhas || []).find((x) => x.etapa_id === e.id);
+      let ops = ((ant && ant.opcoes) || []).filter((x) => e.opcoes.some((o) => o.id === x.opcao_id)).map((x) => {
+        const o = e.opcoes.find((y) => y.id === x.opcao_id);
+        const s2 = (x.sem || []).filter((id) => okId(o.pode_tirar, id));
+        if (s2.length !== (x.sem || []).length) mudou = true;
+        return { opcao_id: x.opcao_id, sem: s2 };
+      });
+      if (ant && ops.length !== ant.opcoes.length) mudou = true;
+      if (ops.length > e.maximo) { ops = ops.slice(0, e.maximo); mudou = true; }
+      if (ops.length < e.minimo) return { fora: true };   // combo sem a opção obrigatória: o cliente monta de novo
+      if (ops.length) escolhas.push({ etapa_id: e.id, opcoes: ops });
+    }
+    if ((c.escolhas || []).some((x) => !(p.etapas || []).some((e) => e.id === x.etapa_id))) mudou = true;
+    const sugestoes = (c.sugestoes || []).filter((id) => okId(p.sugestoes, id));
+    if (sugestoes.length !== (c.sugestoes || []).length) mudou = true;
+    const ls = acompsDo(p), cont = {};
+    const acomps = (c.acomps || []).filter((a) => {
+      const l = ls.find((x) => x.grupo_id === a.grupo_id && x.tipo === a.tipo && x.g.itens.some((y) => y.produto_id === a.produto_id));
+      if (!l) return false;
+      const k = acK(l), lim = l.tipo === 'gratis' ? l.qtd_gratis : l.maximo;
+      cont[k] = (cont[k] || 0) + 1;
+      return !lim || cont[k] <= lim;
+    });
+    if (acomps.length !== (c.acomps || []).length) mudou = true;
+    return { mudou, item: { key: Date.now() + Math.random(), produto_id: p.id, quantidade: Math.min(99, Math.max(1, Number(c.quantidade) || 1)),
+      observacao: c.observacao || undefined, sem, sugestoes, acomps, escolhas } };
+  }
+  function repetir(token) {
+    const ped = meusPeds.find((x) => x.token === token); if (!ped) return;
+    let fora = 0, mudou = 0, n = 0;
+    (ped.itens || []).forEach((i) => {
+      const r = itemDoCarrinho(i.carrinho);
+      if (r.fora) { fora++; return; }
+      if (r.mudou) mudou++;
+      cart.push(r.item); n++;
+    });
+    if (!n) { toast('Os itens desse pedido não estão mais no cardápio.'); return; }
+    // mesmo jeito de receber do pedido antigo, se a loja ainda oferece
+    if (fazEntrega() && fazRetirada()) { receber = ehPedRetira(ped) ? 'retirada' : 'entrega'; store.set(RECEBER_KEY, receber); }
+    salvarCart();
+    irPara('menu');
+    abrirCarrinho();
+    const av = ['<b>Itens do pedido nº ' + esc(ped.numero) + ' no carrinho.</b> Revise, edite ou adicione mais antes de enviar. Nada foi enviado ainda.'];
+    if (fora) av.push(fora === 1 ? '1 item não está mais no cardápio e ficou de fora.' : fora + ' itens não estão mais no cardápio e ficaram de fora.');
+    if (mudou) av.push('Algumas opções mudaram no cardápio: confira os itens.');
+    $('kRepAviso').innerHTML = av.join(' ');
+    $('kRepAviso').hidden = false;
+    const corpo = $('kSheet').querySelector('.c-sheet-body'); if (corpo) corpo.scrollTop = 0;
+  }
+
+  // ---------- perfil: dados e endereços guardados neste celular ----------
+  const ENDS_KEY = 'pf.enderecos';
+  const chaveEnd = (e) => [e.rua, e.num, e.bairro].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  function guardaEndereco(e) {
+    if (!e || !e.rua) return;
+    const l = (store.get(ENDS_KEY) || []).filter((x) => chaveEnd(x) !== chaveEnd(e));
+    l.unshift(e);
+    store.set(ENDS_KEY, l.slice(0, 5));
+  }
+  // primeira vez: o endereço que o celular já lembrava entra na lista
+  if (!store.get(ENDS_KEY)) { const me0 = store.get(ME_KEY) || {}; if (me0.rua) guardaEndereco({ cep: me0.cep, cidade_uf: me0.cidade_uf, rua: me0.rua, num: me0.num, comp: me0.comp, ref: me0.ref, bairro: me0.bairro, bairro_id: me0.bairro_id }); }
+  const textoEnd = (e) => [e.rua + (e.num ? ', ' + e.num : ''), e.comp].filter(Boolean).join(' · ');
+  function renderPerfil() {
+    const me = store.get(ME_KEY) || {};
+    $('fNome').value = me.nome || '';
+    $('fTel').value = me.tel || '';
+    $('fPromo').checked = !!me.promo;
+    const ends = store.get(ENDS_KEY) || [];
+    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><span><b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></span>
+        ${i === 0 ? '<span class="c-end-pri">Principal</span>' : `<button type="button" data-usar="${i}">Usar</button>`}
+        <button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(textoEnd(e))}">Apagar</button></li>`).join('')
+      : '<li><span class="muted">Nenhum endereço guardado ainda.</span></li>';
+    const L = C.loja || {};
+    const modos = [fazEntrega() ? 'entrega no seu endereço' : '', fazRetirada() ? 'retirada na loja' : ''].filter(Boolean).join(' e ');
+    $('fSobre').innerHTML = `<p><b>${esc(L.nome || '')}</b> · <span class="c-open ${L.aberta ? 'on' : 'off'}">${L.aberta ? 'Aberto agora' : 'Fechado agora'}</span></p>`
+      + (L.endereco ? `<p>${esc(L.endereco)}</p>` : '')
+      + (modos ? `<p>Faz ${esc(modos)}.</p>` : '')
+      + ((L.horarios || []).length ? `<ul>${L.horarios.map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('')}</ul>` : '');
+  }
+  function usarEndereco(e) {
+    $('kCep').value = e.cep || ''; cidadeUf = e.cidade_uf || ''; $('kRua').value = e.rua || ''; $('kNum').value = e.num || '';
+    $('kComp').value = e.comp || ''; $('kRef').value = e.ref || ''; $('kBairroTxt').value = e.bairro || '';
+    geo = null; kmRes = null; porKm = false; combinar = false; cepStatus = '';
+    $('kBairroSel').value = e.bairro_id && [...$('kBairroSel').options].some((o) => o.value === e.bairro_id) ? e.bairro_id : '';
+    const me = store.get(ME_KEY) || {};
+    store.set(ME_KEY, { ...me, cep: e.cep, cidade_uf: e.cidade_uf, rua: e.rua, num: e.num, comp: e.comp, ref: e.ref, bairro: e.bairro, bairro_id: e.bairro_id });
+    const r = store.get(DRAFT_KEY) || {};
+    store.set(DRAFT_KEY, { ...r, kCep: e.cep || '', kRua: e.rua || '', kNum: e.num || '', kComp: e.comp || '', kRef: e.ref || '', kBairroTxt: e.bairro || '', bairro: e.bairro_id || '' });
+    if ((C.entrega || {}).por === 'bairro') { if ($('kBairroSel').options.length > 1) renderBairro(); if (!$('kBairroSel').value && digits(e.cep).length === 8) buscarCep(true); }
+  }
+  $('fEnds').addEventListener('click', (e) => {
+    const u = e.target.closest('[data-usar]'), a = e.target.closest('[data-apagar]');
+    const ends = store.get(ENDS_KEY) || [];
+    if (u) {
+      const it = ends[+u.dataset.usar]; if (!it) return;
+      ends.splice(+u.dataset.usar, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
+      usarEndereco(it); renderPerfil(); toast('Endereço escolhido para os próximos pedidos');
+    } else if (a) {
+      const i = +a.dataset.apagar;
+      ends.splice(i, 1); store.set(ENDS_KEY, ends);
+      if (i === 0 && ends[0]) usarEndereco(ends[0]);
+      renderPerfil(); toast('Endereço apagado');
+    }
+  });
+  $('fTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
+  $('fPerfil').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nome = $('fNome').value.trim(), tel = digits($('fTel').value);
+    if (tel && tel.length < 10) { toast('WhatsApp incompleto: informe com DDD.'); $('fTel').focus(); return; }
+    const me = store.get(ME_KEY) || {};
+    store.set(ME_KEY, { ...me, nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), promo: $('fPromo').checked });
+    // o carrinho passa a usar os dados novos
+    $('kNome').value = nome; telReal = ''; $('kTel').value = tel ? maskPhone(tel) : ''; $('kTelHint').hidden = true;
+    const r = store.get(DRAFT_KEY) || {};
+    store.set(DRAFT_KEY, { ...r, kNome: nome, kTel: tel ? maskPhone(tel) : '' });
+    toast('Dados salvos');
+  });
+  $('kEndSalvos').addEventListener('click', () => { fechar('kSheet'); irPara('perfil'); setTimeout(() => { const h = $('fEnds'); if (h.scrollIntoView) h.scrollIntoView({ block: 'center' }); }, 50); });
+  // pedido em andamento: a bolinha laranja aparece no "Pedidos"
+  if (temTab() && (store.get(PEDS_KEY) || []).length) setTimeout(() => carregarPedidos(true), 1500);
 
   // ---------- instalar o app (delivery) ----------
   let pedidoInstalar = null;

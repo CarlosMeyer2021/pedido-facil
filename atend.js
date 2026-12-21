@@ -277,7 +277,7 @@
     ];
     const card = (p, g) => `<article class="a-ped del">
         <header><strong>Nº ${p.numero}</strong><span>${hora(p.criado_em)} · há ${tempo(minutos(p.criado_em))}</span>${chip(p)}<b class="a-ped-v">${money(p.total)}</b></header>
-        <p class="a-cli"><b>${esc(p.cliente)}</b>${p.telefone ? ' · ' + esc(fone(p.telefone)) : ''}<br>${p.retirada ? '<b>RETIRADA</b>: o cliente manda buscar' + (p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : '') : esc(p.endereco || '') + (p.cidade_uf ? ' · ' + esc(p.cidade_uf) : '')}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>
+        <p class="a-cli"><b>${esc(p.cliente)}</b>${p.telefone ? ' · ' + esc(fone(p.telefone)) : ''}<br>${p.retirada ? '<b>RETIRADA</b>: o cliente busca na loja' + (p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : '') : esc(p.endereco || '') + (p.cidade_uf ? ' · ' + esc(p.cidade_uf) : '')}${p.referencia ? ' · ' + esc(p.referencia) : ''}</p>
         ${g === 'taxa' ? `<div class="a-taxa-def"><p>O bairro <b>${esc(p.bairro || '')}</b> não está na lista. Informe a taxa de entrega: o cliente confirma o valor antes de o pedido ir para a cozinha.</p>
           <label>Taxa de entrega R$ <input inputmode="decimal" data-taxa="${p.id}" value="${esc(taxaIn[p.id] || '')}" placeholder="0,00" autocomplete="off"></label>
           <label class="a-taxa-salvar"><input type="checkbox" data-salvar="${p.id}" checked> Salvar o bairro ${esc(p.bairro || '')} com essa taxa</label></div>` : ''}
@@ -393,7 +393,7 @@
               : btn('chamar', p.id, 'Pronto: avisar o cliente (' + (p.tipo_venda ? 'pedido nº ' + p.numero : 'comanda ' + esc(p.mesa)) + ')', 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"'))
             : porItem(p)
             ? btn('entregaritens', p.id, (parcial ? 'Entregar ' + conf.length + ' item(ns) na ' : 'Entregue na ') + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')
-            : btn(p.canal === 'delivery' && !p.retirada ? 'despachar' : 'entregar', p.id, p.retirada ? 'Entregue ao motoboy' : p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
+            : btn(p.canal === 'delivery' && !p.retirada ? 'despachar' : 'entregar', p.id, p.retirada ? 'Entregue ao cliente' : p.canal === 'delivery' ? 'Despachar' : 'Entregue na ' + (modo() === 'comanda' ? 'comanda ' : 'mesa ') + esc(p.mesa), 'ok grow', tudo ? '' : 'disabled title="Marque todos os itens"')}
         </div>
         ${tudo ? '' : `<p class="a-falta">Marque os ${faltam} item(ns) que faltam conferir.</p>`}
       </article>`;

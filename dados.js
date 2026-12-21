@@ -92,6 +92,8 @@
         closedNow: l.fechada_agora, atendeLoja: l.atende_na_loja, fazDelivery: l.faz_delivery,
         pixChave: l.pix_chave || '', pixTipo: l.pix_tipo || '', pixNome: l.pix_nome || '', pixCidade: l.pix_cidade || '',
         entregaPor: l.entrega_por, minimo: l.pedido_minimo === null ? '' : priceTxt(l.pedido_minimo),
+        retiraOk: 'faz_retirada' in l, fazEntrega: 'faz_retirada' in l ? !!l.faz_entrega : l.entrega_por !== 'retirada',
+        fazRetirada: 'faz_retirada' in l ? !!l.faz_retirada : l.entrega_por === 'retirada', minRetirada: l.retirada_pedido_minimo !== false,   // script 020
         hours: R.loja_horarios.filter((h) => h.loja_id === l.id).sort((a, b) => a.dia_semana - b.dia_semana || String(a.abre).localeCompare(String(b.abre)))
           .map((h) => ({ dia: h.dia_semana, abre: hhmm(h.abre), fecha: hhmm(h.fecha) })),
         bairros: R.entrega_bairros.filter((b) => b.loja_id === l.id).sort((a, b) => a.bairro.localeCompare(b.bairro, 'pt-BR'))
@@ -235,7 +237,8 @@
         fechada_agora: !!s.closedNow, atende_na_loja: s.atMesas !== undefined ? !!(s.atMesas || s.atViagem) : s.atendeLoja !== false,
         ...(s.viagemOk ? { atende_mesas: !!s.atMesas, atende_viagem: !!s.atViagem, viagem_pagamento: s.viagemPag === 'retirada' ? 'retirada' : 'antes' } : {}), faz_delivery: s.fazDelivery !== false,
         pix_chave: s.pixChave || null, pix_tipo: s.pixTipo || null, pix_nome: s.pixNome || null, pix_cidade: s.pixCidade || null,
-        entrega_por: s.entregaPor || 'bairro', ...(s.bairrosOk ? { aceita_bairro_combinar: !!s.combinar } : {}), pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
+        entrega_por: s.entregaPor || 'bairro',
+        ...(s.retiraOk ? { faz_entrega: s.fazEntrega !== false, faz_retirada: !!s.fazRetirada, retirada_pedido_minimo: s.minRetirada !== false } : {}), ...(s.bairrosOk ? { aceita_bairro_combinar: !!s.combinar } : {}), pedido_minimo: s.minimo === '' || s.minimo === null || s.minimo === undefined ? null : num(s.minimo),
         ...(s.mesaPagOk ? { mesa_pagamento: s.mesaPag === 'antes' ? 'antes' : 'final' } : {}),
         ...(s.atendOk ? {
           atend_chave: s.atendChave, atendimento_modo: s.modo === 'comanda' ? 'comanda' : 'mesa',

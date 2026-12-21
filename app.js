@@ -1368,7 +1368,7 @@
   }
   function linhaStats(st) {
     if (!st) return '<span class="cli-sem">Sem pedidos' + ($('cliPer').value ? ' no período' : '') + '</span>';
-    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery]].filter(([, n]) => n).map(([t, n]) => t + ' ' + n).join(' · ');
+    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery], ['Retirada', st.retirada]].filter(([, n]) => n).map(([t, n]) => t + ' ' + n).join(' · ');
     const top = (st.produtos || []).slice(0, 3).map((p) => Number(p.qtd) + 'x ' + esc(p.nome)).join(', ');
     return `<span class="cli-num"><b>${st.pedidos} pedido(s)</b> · ${money(Number(st.total))} · ticket ${money(Number(st.ticket))} · último ${quando(st.ultimo)}</span>
       ${top ? `<span class="cli-top">Mais pede: ${top}</span>` : ''}${onde ? `<span class="cli-onde">${onde}</span>` : ''}`;
@@ -1418,7 +1418,7 @@
     const st = k && cliStats ? cliStats.get(k.id) : null;
     $('cliResumo').hidden = !st;
     if (!st) return;
-    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery]];
+    const onde = [['Mesa', st.mesa], ['Viagem', st.viagem], ['Delivery', st.delivery]].concat(st.retirada !== undefined ? [['Retirada', st.retirada]] : []);
     $('cliResumo').innerHTML = `
       <div class="kpis">
         <div class="kpi"><span>Pedidos</span><strong>${st.pedidos}</strong><small>desde ${new Date(st.primeiro).toLocaleDateString('pt-BR')}</small></div>
@@ -1625,9 +1625,14 @@
   function renderEntrega() {
     const por = $('lEntregaPor').value;
     const ok013 = !!lForm.bairrosOk;
+    // 020: sem "Faz entrega", somem a forma de cobrar, o mapa, as faixas e os bairros
+    const semEntrega = !!lForm.retiraOk && !$('lFazEntrega').checked;
+    $('lEntregaPor').closest('label').hidden = semEntrega;
+    $('lMinRetiradaBox').hidden = !$('lFazRetirada').checked || !$('lFazEntrega').checked;
+    $('lEntregaInfo').hidden = semEntrega;
     $('lEntregaInfo').textContent = ENT_INFO[por] || '';
     $('lEntAviso').hidden = ok013 || !['gratis', 'retirada'].includes(por);
-    const comMapa = por === 'bairro' || por === 'distancia';
+    const comMapa = !semEntrega && (por === 'bairro' || por === 'distancia');
     $('lLocalBox').hidden = !comMapa;
     $('lFaixasBox').hidden = !comMapa;
     $('lFaixasBox').classList.toggle('dentro', por === 'bairro');
@@ -1638,7 +1643,7 @@
     // por bairro, o preço por distância fica dentro de "Localizar bairros próximos"
     if (por === 'bairro') $('locFaixasSlot').appendChild($('lFaixasBox'));
     else $('lLocalBox').after($('lFaixasBox'));
-    $('lBairrosBox').hidden = por !== 'bairro';
+    $('lBairrosBox').hidden = semEntrega || por !== 'bairro';
     $('lCombinar').checked = !!lForm.combinar; $('lCombinar').disabled = !ok013;
     renderBairros(); renderFaixas();
     if (comMapa) mapaLoja();
@@ -1666,6 +1671,7 @@
       : '<li class="empty">Nenhum bairro cadastrado. Use "Localizar bairros próximos" ou adicione à mão.</li>';
   }
   $('lEntregaPor').addEventListener('change', renderEntrega);
+  [['lFazEntrega', 'fazEntrega'], ['lFazRetirada', 'fazRetirada'], ['lMinRetirada', 'minRetirada']].forEach(([id, k]) => $(id).addEventListener('change', () => { lForm[k] = $(id).checked; renderEntrega(); }));
   $('lCombinar').addEventListener('change', () => { lForm.combinar = $('lCombinar').checked; });
   $('lbBusca').addEventListener('input', renderBairros);
   $('lbAdd').addEventListener('click', () => {
@@ -2124,6 +2130,14 @@
     $('lTable').innerHTML = (lForm.table ? '' : '<option value="">Escolha a tabela</option>') + db.tables.map((t) => `<option value="${t.id}" ${lForm.table === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     $('lPixTipo').value = lForm.pixTipo || '';
     $('lEntregaPor').value = lForm.entregaPor || 'bairro';
+    // 020: entrega e retirada separadas; "o cliente manda buscar" vira "Faz retirada"
+    const r020 = !!lForm.retiraOk;
+    $('lRecebeBox').hidden = !r020;
+    $('lEntPorRet').hidden = r020; $('lEntPorRet').disabled = r020;
+    if (r020 && $('lEntregaPor').value === 'retirada') $('lEntregaPor').value = 'bairro';
+    $('lFazEntrega').checked = lForm.fazEntrega !== false;
+    $('lFazRetirada').checked = !!lForm.fazRetirada;
+    $('lMinRetirada').checked = lForm.minRetirada !== false;
     $('lAtLoja').checked = !!lForm.atMesas;
     $('lAtViagem').checked = !!lForm.atViagem;
     document.querySelectorAll('input[name=lViagemPag]').forEach((r) => { r.checked = r.value === (lForm.viagemPag || 'antes'); });
@@ -2197,6 +2211,9 @@
     lMesaPag: (el) => ['Trocar o pagamento na loja para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lDelivPag: (el) => ['Trocar o pagamento no delivery para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lEntregaPor: (el) => ['Trocar a forma de cobrar a entrega para "' + nomeOpcao(el) + '"?', 'Muda o que o cliente informa e quanto paga de entrega.'],
+    lFazEntrega: (el) => [el.checked ? 'Passar a fazer entrega?' : 'Parar de fazer entrega?', el.checked ? 'O cliente volta a poder pedir com entrega no endereço dele.' : 'No link do delivery o cliente só vai poder retirar na loja.'],
+    lFazRetirada: (el) => [el.checked ? 'Passar a aceitar retirada na loja?' : 'Parar de aceitar retirada na loja?', el.checked ? 'No link do delivery o cliente vai poder escolher "Retira" e buscar o pedido na loja, sem taxa.' : 'O cliente deixa de ver a opção "Retira".'],
+    lMinRetirada: (el) => [el.checked ? 'Cobrar o pedido mínimo também na retirada?' : 'Tirar o pedido mínimo da retirada?', el.checked ? 'Pedido de retirada abaixo do mínimo não poderá ser feito.' : 'O pedido mínimo passa a valer só para entrega.'],
     lTaxaServ: (el) => [el.checked ? 'Passar a cobrar taxa de serviço?' : 'Parar de cobrar a taxa de serviço?', 'Vale para os pedidos feitos nas mesas.'],
     lCombinar: (el) => [el.checked ? 'Aceitar pedidos de bairros não cadastrados?' : 'Parar de aceitar pedidos de bairros não cadastrados?', el.checked ? 'Você vai informar a taxa desses pedidos no Painel de atendimento.' : 'O cliente de bairro fora da lista vê que a loja não entrega no endereço dele.'],
     lRecWa: (el) => [el.checked ? 'Passar a receber os pedidos pelo WhatsApp?' : 'Parar de receber os pedidos pelo WhatsApp?', ''],
@@ -2264,6 +2281,7 @@
     lForm.atViagem = $('lAtViagem').checked && !!lForm.viagemOk;
     lForm.atendeLoja = lForm.atMesas || lForm.atViagem;
     lForm.fazDelivery = $('lAtDel').checked;
+    if (lForm.retiraOk) { lForm.fazEntrega = $('lFazEntrega').checked; lForm.fazRetirada = $('lFazRetirada').checked; lForm.minRetirada = $('lMinRetirada').checked; }
     lForm.closedNow = $('lClosed').checked;
     const mp = document.querySelector('input[name=lMesaPag]:checked'); if (mp) lForm.mesaPag = mp.value;
     const vp = document.querySelector('input[name=lViagemPag]:checked'); if (vp) lForm.viagemPag = vp.value;
@@ -2295,7 +2313,8 @@
     if (aceitaPix && !v.pixChave) return err('A loja aceita Pix: preencha a chave Pix.', $('lPixChave'));
     if ((v.lat === '') !== (v.lng === '') || (v.lat !== '' && !(Math.abs(dec(v.lat)) <= 90 && Math.abs(dec(v.lng)) <= 180))) return err('Latitude e longitude inválidas. Use, por exemplo, -23.550520 e -46.633308.', $('lLat'));
     if (v.lat !== '') { v.lat = String(v.lat).replace(',', '.'); v.lng = String(v.lng).replace(',', '.'); }
-    if (v.fazDelivery && v.entregaPor === 'distancia' && v.lat === '') return err('Entrega por distância: informe a localização da loja.', $('lLat'));
+    if (v.retiraOk && v.fazDelivery && !v.fazEntrega && !v.fazRetirada) return err('Marque "Faz entrega", "Faz retirada na loja" ou os dois (ou desligue o delivery).', $('lFazEntrega'));
+    if (v.fazDelivery && v.fazEntrega !== false && v.entregaPor === 'distancia' && v.lat === '') return err('Entrega por distância: informe a localização da loja.', $('lLat'));
     db.stores = db.stores.map((s) => (s.id === lEditing ? JSON.parse(JSON.stringify(v)) : s));
     persist();
     renderBrand(); renderLojas(); fillLoja(db.stores.find((s) => s.id === lEditing));
@@ -2392,11 +2411,13 @@
     const ativos = doTipo.filter((p) => p.situacao !== 'cancelado');
     const soma = (rs) => rs.reduce((a, p) => a + Number(p.total), 0);
     const del = ativos.filter((p) => tipoVenda(p) === 'delivery'), mesa = ativos.filter((p) => tipoVenda(p) === 'mesa'), viagem = ativos.filter((p) => tipoVenda(p) === 'viagem');
+    const retira = ativos.filter((p) => tipoVenda(p) === 'retirada');
     $('pedKpis').innerHTML = `
       <div class="kpi"><span>Pedidos no período</span><strong>${ativos.length}</strong><small>${money(soma(ativos))}</small></div>
       <div class="kpi"><span>Delivery</span><strong>${del.length}</strong><small>${money(soma(del))}</small></div>
       <div class="kpi"><span>Mesa</span><strong>${mesa.length}</strong><small>${money(soma(mesa))}</small></div>
       ${tem016() || viagem.length ? `<div class="kpi"><span>Viagem</span><strong>${viagem.length}</strong><small>${money(soma(viagem))}</small></div>` : ''}
+      ${retira.length || db.stores.some((s) => s.fazRetirada) ? `<div class="kpi"><span>Retirada</span><strong>${retira.length}</strong><small>${money(soma(retira))}</small></div>` : ''}
       ${tem010() ? `<div class="kpi ${ativos.some((p) => p.aguarda_pagamento) ? 'alerta' : ''}"><span>Aguardando pagamento</span><strong>${ativos.filter((p) => p.aguarda_pagamento).length}</strong><small>${money(soma(ativos.filter((p) => p.aguarda_pagamento)))}</small></div>` : ''}
       <div class="kpi"><span>Ticket médio</span><strong>${money(ativos.length ? soma(ativos) / ativos.length : 0)}</strong><small>${doTipo.length - ativos.length} cancelado(s)</small></div>`;
     const list = doTipo.filter((p) => !f || (f === 'abertos' ? !['concluido', 'cancelado'].includes(p.situacao) : f === 'aguarda' ? p.aguarda_pagamento && p.situacao !== 'cancelado' : p.situacao === f));
@@ -2469,7 +2490,7 @@
         ${p.pago_em ? `<div class="cp-p">Pago · confirmado em ${new Date(p.pago_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
         <div class="cp-hr"></div>
         <div><b>Cliente:</b> ${esc(p.cliente_nome)}${p.cliente_telefone ? ' · ' + esc(maskPhone(p.cliente_telefone)) : ''}</div>
-        ${p.retirada ? `<div><b>Retirada:</b> o cliente manda buscar${p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : ''}</div>` : ''}
+        ${p.retirada ? `<div><b>Retirada:</b> o cliente busca na loja${p.retirada_por ? ' · quem vai retirar: ' + esc(p.retirada_por) : ''}</div>` : ''}
         ${p.canal === 'delivery' && !p.retirada ? `<div><b>Entrega:</b> ${esc([p.rua + ', ' + p.numero_endereco, p.complemento, p.bairro, p.cidade_uf].filter(Boolean).join(' · '))}${p.cep ? ' · CEP ' + esc(p.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : ''}</div>` : ''}
         ${p.referencia ? `<div><b>Referência:</b> ${esc(p.referencia)}</div>` : ''}
         ${p.distancia_km != null ? `<div><b>Distância:</b> ${String(Number(p.distancia_km).toFixed(1)).replace('.', ',')} km (linha reta)</div>` : ''}

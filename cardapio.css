@@ -276,3 +276,63 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-bv-txt { margin: 8px 0 0; font-size: 18px; color: #475569; }
 .c-bv-nome { margin: 0; font-size: 30px; line-height: 1.2; color: #0F172A; }
 @media (prefers-reduced-motion: reduce) { .c-bemvindo { transition: none; } }
+
+/* ---------- 020: Delivery | Retira, menu de baixo, Meus pedidos e Perfil ---------- */
+.c-recebe-top { padding: 12px 16px 6px; background: #fff; }
+.c-recebe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #EEF2F7; }
+.c-recebe button { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 700; font-size: 15px; }
+.c-recebe button[aria-pressed="true"] { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+.c-recebe-info { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+.c-recebe-k h3 { margin-top: 4px; }
+
+.c-app.com-tab { padding-bottom: 180px; }
+.c-app.com-tab .c-cartbar { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.c-tabbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 720px; z-index: 6; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.c-tabbar button { position: relative; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.c-tabbar button[aria-current="page"] { color: var(--brand); }
+.c-tab-dot { position: absolute; top: 12px; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%; background: #F97316; border: 2px solid #fff; }
+.c-app[data-view="pedidos"] .c-filters, .c-app[data-view="pedidos"] .c-menu, .c-app[data-view="pedidos"] .c-closed, .c-app[data-view="pedidos"] .c-recebe-top, .c-app[data-view="pedidos"] .c-cartbar,
+.c-app[data-view="perfil"] .c-filters, .c-app[data-view="perfil"] .c-menu, .c-app[data-view="perfil"] .c-closed, .c-app[data-view="perfil"] .c-recebe-top, .c-app[data-view="perfil"] .c-cartbar { display: none !important; }
+
+.c-view { padding: 18px 16px 8px; display: flex; flex-direction: column; gap: 12px; }
+.c-view > h2 { font-family: var(--head); font-size: 24px; margin: 0; }
+.c-view h3 { font-size: 13px; margin: 10px 0 0; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.c-ped { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.c-ped.ativo { border: 2px solid var(--brand); }
+.c-ped-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.c-ped-top strong { font-size: 16px; }
+.c-ped-top span { font-size: 13px; color: var(--muted); }
+.c-ped-tipo { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-d); margin-left: 6px; }
+.c-ped-itens { margin: 0; font-size: 14px; color: var(--muted); }
+.c-ped-rod { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.c-ped-rod b { font-size: 15px; }
+.c-ped-rep { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--brand-soft); color: var(--brand); font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+.c-ped-aviso { margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: #FFF7ED; color: #9A3412; }
+.c-ped-fim { margin: 0; font-size: 14px; font-weight: 600; }
+.c-ped-fim.cancelado { color: var(--bad); }
+.c-etapas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.c-etapas li { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+.c-etapas li::before { content: ''; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #CBD5E1; box-sizing: border-box; }
+.c-etapas li.feita { color: var(--ink); }
+.c-etapas li.feita::before { border-color: var(--ok); background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.c-etapas li.atual { color: var(--ink); font-weight: 700; }
+.c-etapas li.atual::before { border: 3px solid var(--brand); background: var(--brand-soft); }
+.c-vazio { padding: 28px 12px; text-align: center; color: var(--muted); }
+
+.c-perfil { display: flex; flex-direction: column; gap: 10px; }
+.c-ends { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.c-ends li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.c-ends li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.c-ends li small { color: var(--muted); }
+.c-ends .c-end-pri { font-size: 12px; font-weight: 700; color: var(--ok); background: #DCFCE7; padding: 3px 8px; border-radius: 999px; }
+.c-ends button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--brand); font-weight: 600; }
+.c-ends button.apagar { color: var(--bad); }
+.c-sobre { font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.c-sobre ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.c-sobre b { display: inline-block; min-width: 72px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+#pSheet { z-index: 11; }   /* editar um item com o carrinho aberto: o produto fica por cima */
+.c-cart-ed { min-height: 40px; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 600; font-size: 14px; text-decoration: underline; align-self: flex-start; }
+.c-view p { margin: 0; }
+.c-ends li > span.c-end-pri { flex: none; }
+#kRepAviso { background: var(--brand-soft); color: var(--brand-d); }

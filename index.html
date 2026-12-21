@@ -112,7 +112,7 @@
         <label>De <input type="date" id="pedDe"></label>
         <label>Até <input type="date" id="pedAte"></label>
         <label>Tipo de venda <select id="pedTipo">
-          <option value="">Todos</option><option value="mesa">Mesa</option><option value="viagem">Viagem</option><option value="delivery">Delivery</option>
+          <option value="">Todos</option><option value="mesa">Mesa</option><option value="viagem">Viagem</option><option value="delivery">Delivery</option><option value="retirada">Retirada</option>
         </select></label>
         <label>Situação <select id="pedSit">
           <option value="">Todas</option>
@@ -777,14 +777,20 @@
 
         <fieldset class="ficha">
           <legend>Entrega (delivery)</legend>
-          <div class="fields">
+          <!-- 020: no link do delivery o cliente escolhe Delivery ou Retira (se a loja fizer os dois) -->
+          <div class="fields" id="lRecebeBox" hidden>
+            <label class="toggle"><input type="checkbox" id="lFazEntrega"><span><strong>Faz entrega</strong><small>A loja leva o pedido até o endereço do cliente, com a taxa de entrega abaixo.</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lFazRetirada"><span><strong>Faz retirada na loja</strong><small>No mesmo link do delivery o cliente escolhe "Retira": não informa endereço, não paga taxa e busca o pedido na loja. Nos relatórios aparece como Retirada.</small></span></label>
+            <label class="toggle" id="lMinRetiradaBox"><input type="checkbox" id="lMinRetirada"><span><strong>O pedido mínimo vale também na retirada</strong><small>Desmarcado, o pedido mínimo vale só para entrega.</small></span></label>
+          </div>
+          <div class="fields" id="lEntregaCampos">
             <div class="two">
               <label>Como cobra a entrega
                 <select id="lEntregaPor">
                   <option value="bairro">Por bairro (recomendado)</option>
                   <option value="distancia">Por distância (km)</option>
                   <option value="gratis">Entrega grátis</option>
-                  <option value="retirada">Sem entrega: o cliente manda buscar</option>
+                  <option value="retirada" id="lEntPorRet">Sem entrega: o cliente manda buscar</option>
                 </select>
               </label>
               <label>Pedido mínimo (opcional)

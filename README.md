@@ -33,6 +33,12 @@ Cardápio digital onde o cliente monta o lanche do jeito dele e o pedido vai pel
 - Pagamento com as formas que a loja aceita naquele canal. Dinheiro: o cliente diz com quanto paga e vê o troco. Pix: depois de fazer o pedido, aparecem o QR Code e o copia e cola com o valor.
 - Loja fechada: mostra os horários da semana e não deixa enviar. Loja sem licença ou com mensalidade vencida: "Cardápio indisponível".
 - O pedido é gravado no banco (que confere tudo e calcula os preços) e o botão "Enviar pedido pelo WhatsApp" abre a conversa com a loja, com MESA ou DELIVERY no topo.
+- Delivery (script 020): menu de baixo com **Cardápio, Pedidos e Perfil**.
+  - **Delivery | Retira**: se a loja faz entrega e retirada, o cliente escolhe no topo do cardápio ou no carrinho. Retira não pede endereço e não tem taxa.
+  - **Pedidos**: os pedidos feitos neste celular (o celular guarda o código de cada um), com o andamento atualizado a cada 5 segundos (Recebido, Em preparo, Saiu para entrega / Pronto para retirar, Entregue / Retirado).
+  - **Repetir pedido**: coloca os itens no carrinho sem enviar; o cliente edita, adiciona e troca o endereço antes de mandar. O que saiu do cardápio fica de fora, com aviso. Só pedidos feitos depois do 020.
+  - **Editar** item no carrinho.
+  - **Perfil**: nome, WhatsApp, promoções e até 5 endereços guardados no celular (escolher o principal ou apagar), e "Sobre a loja".
 
 **Administração**: fica no repositório separado `pedido-facil-admin`.
 

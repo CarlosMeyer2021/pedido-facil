@@ -23,6 +23,7 @@ Scripts em ordem. Rode cada um no Supabase: **SQL Editor > New query > colar > R
 | `017_clientes.sql` | Tela Clientes: resumo de consumo por cliente (`clientes_resumo`): pedidos, total, ticket, último pedido, onde compra, o que mais pede e se aceitou promoções. Só leitura |
 | `018_bairro_distancia.sql` | Entrega por bairro com reserva por distância: bairro do CEP fora da lista usa as faixas "até X km" (`criar_pedido`, `taxa_entrega`, `entrega_publica.por_distancia`) e entra em "procurados" |
 | `019_acompanhamentos.sql` | Acompanhamentos: produto que não aparece sozinho (`vende_sozinho`), grupos (`acomp_grupos`, `acomp_itens`) por mesa/viagem/delivery e no carrinho, ligação no produto com quantidade grátis e pagos (`produto_acomps`), `acomps_publico` e conferência no `criar_pedido` |
+| `020_retira_pedidos.sql` | Retirada na loja como tipo de venda próprio (`tipo_venda = 'retirada'`, separada nos relatórios); a loja escolhe entrega, retirada ou as duas (`faz_entrega`, `faz_retirada`) e se o pedido mínimo vale na retirada (`retirada_pedido_minimo`); no mesmo link do delivery o cliente escolhe como receber (`criar_pedido` com `receber`); item do carrinho guardado no pedido (`pedido_itens.carrinho`) para repetir; `meus_pedidos(link, tokens)` para a aba Pedidos do cliente |
 
 Depois do `001`, torne-se administrador (instruções no fim do arquivo).
 
