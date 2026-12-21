@@ -1574,6 +1574,13 @@
       (lForm.hours.length ? ' Lembre de salvar a loja depois de mudar os horários.' : '');
   }
   $('lClosed').addEventListener('change', renderHoursNow);
+  // horários: ficam fechados para a tela não ficar enorme; a setinha abre e fecha
+  $('lHorasVer').addEventListener('click', () => {
+    const abrir = $('lHorasCorpo').hidden;
+    $('lHorasCorpo').hidden = !abrir;
+    $('lHorasVer').setAttribute('aria-expanded', String(abrir));
+    $('lHorasVerTxt').textContent = abrir ? 'Esconder os horários' : 'Ver e mudar os horários';
+  });
   $('lHoursBox').addEventListener('click', (e) => {
     const add = e.target.closest('[data-hadd]');
     if (add) { lForm.hours.push({ dia: +add.dataset.hadd, abre: '18:00', fecha: '23:00' }); renderHours(); return; }
@@ -1655,21 +1662,82 @@
         <button type="button" class="x" data-fdel="${i}" aria-label="Tirar faixa até ${esc(f.km)} km">${xSvg}</button></li>`).join('')
       : `<li class="empty">${$('lEntregaPor').value === 'distancia' ? 'Nenhuma faixa cadastrada. Sem faixa, o cliente não consegue pedir delivery.' : 'Nenhuma faixa. Sem faixas, os bairros localizados vêm sem taxa sugerida.'}</li>`;
   }
-  function renderBairros() {
-    const ok013 = !!lForm.bairrosOk;
-    const q = chaveB($('lbBusca').value);
-    const vis = lForm.bairros.map((b, i) => [b, i]).filter(([b]) => !q || chaveB(b.bairro).includes(q) || (b.nomes || []).some((n) => chaveB(n.nome).includes(q)));
-    $('lbConta').textContent = lForm.bairros.length ? (q ? vis.length + ' de ' : '') + lForm.bairros.length + ' bairro(s) · ' + lForm.bairros.filter((b) => b.ativo !== false).length + ' atendido(s)' : '';
-    $('lBairros').innerHTML = lForm.bairros.length ? (vis.length ? vis.map(([b, i]) => `
+  // bairros cadastrados agrupados por faixa de distância (0 a 3 km, 3 a 5 km...): cada grupo fica fechado
+  // mostrando quantos bairros e a taxa; abre num toque. Buscando um nome, os grupos com resultado abrem sozinhos.
+  const bgAbertos = new Set();
+  function grupoBairro(b) {
+    const fx = lForm.faixas.map((f) => dec(f.km)).filter((k) => k > 0).sort((x, y) => x - y);
+    if (b.dist == null || b.dist === '' || isNaN(Number(b.dist))) return { k: 'zz', t: 'Cadastrados à mão (sem distância)' };
+    const d = Number(b.dist);
+    if (!fx.length) {   // sem faixas cadastradas: agrupa pela taxa (cada busca "de X a Y km" costuma vir com uma taxa)
+      const t = dec(b.taxa);
+      return isNaN(t) ? { k: 'x', t: 'Sem taxa' } : { k: 't' + String(Math.round(t * 100)).padStart(8, '0'), t: 'Taxa ' + money(t) };
+    }
+    const i = fx.findIndex((k) => d <= k);
+    if (i < 0) return { k: 'y', t: 'Acima de ' + kmTxt(fx[fx.length - 1]) };
+    return { k: 'f' + String(i).padStart(3, '0'), t: (i ? 'De ' + kmTxt(fx[i - 1]).replace(' km', '') + ' a ' : 'De 0 a ') + kmTxt(fx[i]) };
+  }
+  function linhaBairro(b, i, ok013) {
+    return `
       <li class="citem brow ${b.ativo === false ? 'off' : ''}"><span class="cname"><strong>${esc(b.bairro)}</strong><small>${esc(b.cidade || '')}${b.dist != null && b.dist !== '' ? (b.cidade ? ' · ' : '') + '~' + kmTxt(b.dist) : ''}</small>
           ${(b.nomes || []).map((n) => `<span class="b-alias">também: ${esc(n.nome)} <button type="button" data-adel="${n.id}" data-ai="${i}" aria-label="Tirar o nome alternativo ${esc(n.nome)}">×</button></span>`).join('')}</span>
         <label class="mini-toggle"><input type="checkbox" data-bat="${i}" ${b.ativo !== false ? 'checked' : ''}> atende</label>
         <label class="b-campo">Taxa<input class="promo" data-btx="${i}" inputmode="numeric" value="${esc(b.taxa)}" aria-label="Taxa de entrega para ${esc(b.bairro)}"></label>
         ${ok013 ? `<label class="b-campo">Tempo (min)<input data-btp="${i}" inputmode="numeric" value="${esc(b.tempo || '')}" placeholder="—" aria-label="Tempo previsto em minutos para ${esc(b.bairro)}"></label>
         <label class="b-campo">Mínimo<input class="promo" data-bmn="${i}" inputmode="numeric" value="${esc(b.minimo || '')}" placeholder="—" aria-label="Pedido mínimo para ${esc(b.bairro)}"></label>` : ''}
-        <button type="button" class="x" data-bdel="${i}" aria-label="Tirar bairro ${esc(b.bairro)}">${xSvg}</button></li>`).join('') : '<li class="empty">Nenhum bairro com esse nome.</li>')
-      : '<li class="empty">Nenhum bairro cadastrado. Use "Localizar bairros próximos" ou adicione à mão.</li>';
+        <button type="button" class="x" data-bdel="${i}" aria-label="Tirar bairro ${esc(b.bairro)}">${xSvg}</button></li>`;
   }
+  function faixaKm(lista) {
+    const d = lista.filter((b) => b.dist != null && b.dist !== '').map((b) => Number(b.dist)).filter((x) => b_ok(x));
+    if (!d.length) return '';
+    const mi = Math.min(...d), ma = Math.max(...d);
+    return ' · ' + (mi === ma ? '~' + kmTxt(ma) : 'de ' + kmTxt(mi).replace(' km', '') + ' a ' + kmTxt(ma));
+  }
+  const b_ok = (x) => !isNaN(x) && x >= 0;
+  function taxasTxt(lista) {
+    const v = [...new Set(lista.map((b) => dec(b.taxa)).filter((x) => !isNaN(x)))].sort((x, y) => x - y);
+    if (!v.length) return 'sem taxa';
+    return v.length === 1 ? 'taxa ' + money(v[0]) : 'taxas de ' + money(v[0]) + ' a ' + money(v[v.length - 1]);
+  }
+  function renderBairros() {
+    const ok013 = !!lForm.bairrosOk;
+    const q = chaveB($('lbBusca').value);
+    const vis = lForm.bairros.map((b, i) => [b, i]).filter(([b]) => !q || chaveB(b.bairro).includes(q) || (b.nomes || []).some((n) => chaveB(n.nome).includes(q)));
+    $('lbConta').textContent = lForm.bairros.length ? (q ? vis.length + ' de ' : '') + lForm.bairros.length + ' bairro(s) · ' + lForm.bairros.filter((b) => b.ativo !== false).length + ' atendido(s)' : '';
+    if (!lForm.bairros.length) { $('lBairros').innerHTML = '<li class="empty">Nenhum bairro cadastrado. Use "Localizar bairros próximos" ou adicione à mão.</li>'; return; }
+    if (!vis.length) { $('lBairros').innerHTML = '<li class="empty">Nenhum bairro com esse nome.</li>'; return; }
+    const grupos = new Map();
+    vis.forEach(([b, i]) => { const g = grupoBairro(b); if (!grupos.has(g.k)) grupos.set(g.k, { ...g, itens: [] }); grupos.get(g.k).itens.push([b, i]); });
+    $('lBairros').innerHTML = [...grupos.values()].sort((x, y) => (x.k < y.k ? -1 : 1)).map((g) => {
+      const aberto = !!q || bgAbertos.has(g.k);
+      const lista = g.itens.map(([b]) => b), at = lista.filter((b) => b.ativo !== false).length;
+      return `<li class="bgrp${aberto ? ' aberto' : ''}">
+        <button type="button" class="bgrp-cab" data-bgrp="${g.k}" aria-expanded="${aberto}">
+          <span class="bgrp-seta" aria-hidden="true">▸</span>
+          <span class="bgrp-t"><strong>${esc(g.t)}</strong><small>${lista.length} bairro(s)${at < lista.length ? ' · ' + at + ' atendido(s)' : ''} · ${taxasTxt(lista.filter((b) => b.ativo !== false).length ? lista.filter((b) => b.ativo !== false) : lista)}</small></span>
+          <span class="bgrp-ver">${aberto ? 'Esconder' : 'Ver bairros'}</span>
+        </button>
+        ${aberto && !q ? `<div class="bgrp-tudo"><label class="b-campo">Mudar a taxa de todos deste grupo<input class="promo" data-bgtx="${g.k}" inputmode="numeric" placeholder="ex.: 10,00" aria-label="Nova taxa para todos os bairros de ${esc(g.t)}"></label><button type="button" class="btn-ghost" data-bgok="${g.k}">Aplicar</button></div>` : ''}
+        ${aberto ? `<ul class="ings b-lista">${g.itens.map(([b, i]) => linhaBairro(b, i, ok013)).join('')}</ul>` : ''}
+      </li>`;
+    }).join('');
+  }
+  $('lBairros').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-bgrp]');
+    if (c) { const k = c.dataset.bgrp; if (bgAbertos.has(k)) bgAbertos.delete(k); else bgAbertos.add(k); renderBairros(); return; }
+    const ok = e.target.closest('[data-bgok]');
+    if (ok) {
+      const k = ok.dataset.bgok, inp = $('lBairros').querySelector(`[data-bgtx="${k}"]`), v = inp ? inp.value.trim() : '';
+      if (!v) { toast('Digite a taxa para o grupo', true); if (inp) inp.focus(); return; }
+      const alvo = lForm.bairros.filter((b) => grupoBairro(b).k === k);
+      confirma({ titulo: 'Mudar a taxa de ' + alvo.length + ' bairro(s) para R$ ' + v + '?', texto: 'Todos os bairros deste grupo ficam com essa taxa. Vale depois de salvar a loja.', ok: 'Mudar taxas', voltar: 'Voltar' }).then((sim) => {
+        if (!sim) return;
+        alvo.forEach((b) => { b.taxa = v; });
+        renderBairros(); toast('Taxa de ' + alvo.length + ' bairro(s) mudada para R$ ' + v + '. Salve a loja para valer.');
+      });
+    }
+  });
+  $('lBairros').addEventListener('input', (e) => { if (e.target.dataset.bgtx !== undefined) e.target.value = maskPrice(e.target.value); });
   $('lEntregaPor').addEventListener('change', renderEntrega);
   // 020: "Faz delivery" (entrega) e "Faz retirada" ligam o link do delivery; o mínimo na retirada fica na entrega
   ['lAtDel', 'lFazRetirada', 'lMinRetirada'].forEach((id) => $(id).addEventListener('change', () => {

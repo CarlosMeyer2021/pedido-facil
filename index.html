@@ -9,7 +9,7 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261221g">
 </head>
 <body>
 <section class="auth-screen" id="authView" hidden>
@@ -743,9 +743,12 @@
 
         <fieldset class="ficha">
           <legend>Horários de funcionamento</legend>
-          <p class="muted">Fora do horário, o cardápio mostra que a loja está fechada e os horários da semana. Para virar a noite, use, por exemplo, 18:00 às 02:00. Sem nenhum horário, a loja fica sempre aberta.</p>
           <p class="hours-now" id="lHoursNow" role="status"></p>
-          <div class="hours" id="lHoursBox"></div>
+          <button type="button" class="abre-fecha" id="lHorasVer" aria-expanded="false" aria-controls="lHorasCorpo"><span class="af-seta" aria-hidden="true">▸</span><span id="lHorasVerTxt">Ver e mudar os horários</span></button>
+          <div id="lHorasCorpo" hidden>
+            <p class="muted">Fora do horário, o cardápio mostra que a loja está fechada e os horários da semana. Para virar a noite, use, por exemplo, 18:00 às 02:00. Sem nenhum horário, a loja fica sempre aberta.</p>
+            <div class="hours" id="lHoursBox"></div>
+          </div>
         </fieldset>
 
         <fieldset class="ficha">
@@ -924,6 +927,6 @@
   <script src="geocep.js"></script>
   <script src="xlsx.js"></script>
   <script src="dados.js"></script>
-  <script src="app.js?v=20261221e"></script>
+  <script src="app.js?v=20261221g"></script>
 </body>
 </html>
