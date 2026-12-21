@@ -336,3 +336,7 @@ legend { font-weight: 700; font-size: 16px; margin: 12px 0 8px; padding: 0; }
 .c-view p { margin: 0; }
 .c-ends li > span.c-end-pri { flex: none; }
 #kRepAviso { background: var(--brand-soft); color: var(--brand-d); }
+/* menu de baixo por cima das janelas (carrinho, produto, pedido feito): a janela termina acima dele */
+body.com-tab .c-tabbar { z-index: 12; }
+body.com-tab .c-sheet { bottom: calc(68px + env(safe-area-inset-bottom)); }
+body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-bottom) - 32px); max-height: calc(100dvh - 68px - env(safe-area-inset-bottom) - 32px); }

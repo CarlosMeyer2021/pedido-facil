@@ -133,7 +133,7 @@
     $('cNext').textContent = C.loja.aberta ? '' : proximaAbertura(C.loja.horarios || []);
     $('cHours').innerHTML = (C.loja.horarios || []).map((d) => `<li><b>${esc(d.dia)}</b> ${d.fechado ? 'Fechado' : esc(d.horarios.join(' e '))}</li>`).join('');
     $('cLoading').hidden = true; $('cApp').hidden = false;
-    if (temTab()) { $('cTabBar').hidden = false; $('cApp').classList.add('com-tab'); }
+    if (temTab()) { $('cTabBar').hidden = false; $('cApp').classList.add('com-tab'); document.body.classList.add('com-tab'); }
     renderRecebe();
     renderGrupos(); renderMenu(); renderCartBar();
     // pedido montado e parado há mais de 2 horas: pergunta em vez de apagar
@@ -1207,7 +1207,12 @@
     }
     if (v === 'perfil') renderPerfil();
   }
-  $('cTabBar').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) irPara(b.dataset.view); });
+  // o menu de baixo fica visível também com o carrinho (ou outra janela) aberto; tocar nele fecha a janela
+  $('cTabBar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]'); if (!b) return;
+    document.querySelectorAll('.c-sheet').forEach((s) => { if (!s.hidden) fechar(s.id); });
+    irPara(b.dataset.view);
+  });
 
   // ---------- meus pedidos: o celular guarda o código (token) de cada pedido ----------
   const PEDS_KEY = 'pf.meuspedidos.' + slug;
