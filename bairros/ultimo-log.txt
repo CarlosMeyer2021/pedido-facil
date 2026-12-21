@@ -1,6 +1,123 @@
 == 35_SP/3550308_SAO_PAULO
-  baixado: 185.7 MB em 8s
-  linhas: 5689391, usadas: 5688580, níveis de coordenada: {'1': 4619360, '2': 900712, '3': 119852, '4': 48656, '5': 17, '6': 794}
-  município 3550308: 2478 bairros, 120301 pontos, 78 quadradinhos
-  pronto em 39s
-Total dos quadradinhos: 1.76 MB
+  já preparado em 2026-12-21, pulando
+== 3552809
+  arquivo: 35_SP/3552809_TABOAO_DA_SERRA.zip
+  baixado: 2.4 MB em 6s
+  linhas: 125967, usadas: 125895, níveis de coordenada: {'1': 105881, '2': 15446, '3': 2874, '4': 1694, '6': 72}
+  município 3552809: 115 bairros, 2644 pontos, 4 quadradinhos
+  pronto em 7s
+== 3515004
+  arquivo: 35_SP/3515004_EMBU.zip
+  baixado: 2.4 MB em 6s
+  linhas: 118085, usadas: 118082, níveis de coordenada: {'1': 112616, '2': 3302, '3': 1626, '4': 538, '5': 2, '6': 1}
+  município 3515004: 131 bairros, 4243 pontos, 8 quadradinhos
+  pronto em 7s
+== 3534401
+  arquivo: 35_SP/3534401_OSASCO.zip
+  baixado: 6.8 MB em 3s
+  linhas: 328129, usadas: 328115, níveis de coordenada: {'1': 273274, '2': 41790, '3': 10806, '4': 2245, '5': 3, '6': 11}
+  município 3534401: 92 bairros, 6094 pontos, 8 quadradinhos
+  pronto em 5s
+== 3513009
+  arquivo: 35_SP/3513009_COTIA.zip
+  baixado: 2.9 MB em 3s
+  linhas: 140600, usadas: 140546, níveis de coordenada: {'1': 125547, '2': 11152, '3': 2802, '4': 1045, '5': 9, '6': 45}
+  município 3513009: 290 bairros, 10711 pontos, 21 quadradinhos
+  pronto em 4s
+== 3522208
+  arquivo: 35_SP/3522208_ITAPECERICA_DA_SERRA.zip
+  baixado: 1.6 MB em 3s
+  linhas: 76298, usadas: 76274, níveis de coordenada: {'1': 75408, '2': 497, '3': 249, '4': 120, '5': 22, '6': 2}
+  município 3522208: 95 bairros, 5559 pontos, 12 quadradinhos
+  pronto em 3s
+== 3515103
+  arquivo: 35_SP/3515103_EMBU-GUACU.zip
+  baixado: 0.7 MB em 3s
+  linhas: 35475, usadas: 35413, níveis de coordenada: {'1': 32764, '2': 729, '3': 439, '4': 1481, '6': 62}
+  município 3515103: 98 bairros, 4889 pontos, 12 quadradinhos
+  pronto em 3s
+== 3505708
+  arquivo: 35_SP/3505708_BARUERI.zip
+  baixado: 2.6 MB em 3s
+  linhas: 141804, usadas: 141802, níveis de coordenada: {'1': 117723, '2': 14349, '3': 6138, '4': 3592, '6': 2}
+  município 3505708: 87 bairros, 3675 pontos, 9 quadradinhos
+  pronto em 4s
+== 3510609
+  arquivo: 35_SP/3510609_CARAPICUIBA.zip
+  baixado: 3.4 MB em 3s
+  linhas: 170474, usadas: 170467, níveis de coordenada: {'1': 160294, '2': 7842, '3': 1885, '4': 446, '6': 7}
+  município 3510609: 151 bairros, 4618 pontos, 4 quadradinhos
+  pronto em 4s
+== 3547304
+  arquivo: 35_SP/3547304_SANTANA_DE_PARNAIBA.zip
+  baixado: 1.4 MB em 3s
+  linhas: 70671, usadas: 70670, níveis de coordenada: {'1': 68108, '2': 2316, '3': 145, '4': 101, '5': 1}
+  município 3547304: 90 bairros, 5108 pontos, 13 quadradinhos
+  pronto em 4s
+== 3547809
+  arquivo: 35_SP/3547809_SANTO_ANDRE.zip
+  baixado: 8.0 MB em 4s
+  linhas: 369250, usadas: 369218, níveis de coordenada: {'1': 303114, '2': 61431, '3': 3508, '4': 1165, '6': 32}
+  município 3547809: 119 bairros, 8344 pontos, 15 quadradinhos
+  pronto em 6s
+== 3548708
+  arquivo: 35_SP/3548708_SAO_BERNARDO_DO_CAMPO.zip
+  baixado: 7.8 MB em 4s
+  linhas: 374870, usadas: 374672, níveis de coordenada: {'1': 299505, '2': 56583, '3': 12319, '4': 6265, '5': 18, '6': 180}
+  município 3548708: 172 bairros, 9444 pontos, 23 quadradinhos
+  pronto em 6s
+== 3548807
+  arquivo: 35_SP/3548807_SAO_CAETANO_DO_SUL.zip
+  baixado: 1.4 MB em 3s
+  linhas: 82528, usadas: 82526, níveis de coordenada: {'1': 69152, '2': 11648, '3': 1423, '4': 303, '6': 2}
+  município 3548807: 15 bairros, 1449 pontos, 4 quadradinhos
+  pronto em 4s
+== 3513801
+  arquivo: 35_SP/3513801_DIADEMA.zip
+  baixado: 3.7 MB em 3s
+  linhas: 185596, usadas: 185586, níveis de coordenada: {'1': 160572, '2': 23062, '3': 1412, '4': 540, '6': 10}
+  município 3513801: 19 bairros, 2743 pontos, 4 quadradinhos
+  pronto em 4s
+== 3529401
+  arquivo: 35_SP/3529401_MAUA.zip
+  baixado: 4.0 MB em 3s
+  linhas: 195094, usadas: 195092, níveis de coordenada: {'1': 186728, '2': 6610, '3': 1283, '4': 471, '5': 1, '6': 1}
+  município 3529401: 137 bairros, 5086 pontos, 8 quadradinhos
+  pronto em 4s
+== 3518800
+  arquivo: 35_SP/3518800_GUARULHOS.zip
+  baixado: 14.0 MB em 3s
+  linhas: 596864, usadas: 596755, níveis de coordenada: {'1': 492513, '2': 84883, '3': 15315, '4': 4044, '5': 1, '6': 108}
+  município 3518800: 212 bairros, 14187 pontos, 21 quadradinhos
+  pronto em 7s
+== 3523107
+  arquivo: 35_SP/3523107_ITAQUAQUECETUBA.zip
+  baixado: 3.4 MB em 4s
+  linhas: 162210, usadas: 162205, níveis de coordenada: {'1': 154180, '2': 6866, '3': 717, '4': 442, '6': 5}
+  município 3523107: 187 bairros, 6251 pontos, 8 quadradinhos
+  pronto em 5s
+== 3515707
+  arquivo: 35_SP/3515707_FERRAZ_DE_VASCONCELOS.zip
+  baixado: 1.6 MB em 3s
+  linhas: 79804, usadas: 79804, níveis de coordenada: {'1': 71547, '2': 7560, '3': 559, '4': 138}
+  município 3515707: 154 bairros, 2944 pontos, 3 quadradinhos
+  pronto em 4s
+== 3539806
+  arquivo: 35_SP/3539806_POA.zip
+  baixado: 0.9 MB em 3s
+  linhas: 47265, usadas: 47264, níveis de coordenada: {'1': 43835, '2': 2863, '3': 342, '4': 224, '6': 1}
+  município 3539806: 81 bairros, 1910 pontos, 4 quadradinhos
+  pronto em 3s
+== 3528502
+  arquivo: 35_SP/3528502_MAIRIPORA.zip
+  baixado: 1.2 MB em 3s
+  linhas: 53676, usadas: 53660, níveis de coordenada: {'1': 51432, '2': 1921, '3': 210, '4': 97, '5': 6, '6': 10}
+  município 3528502: 117 bairros, 9596 pontos, 22 quadradinhos
+  pronto em 4s
+== 3509007
+  arquivo: 35_SP/3509007_CAIEIRAS.zip
+  baixado: 0.9 MB em 3s
+  linhas: 43457, usadas: 43457, níveis de coordenada: {'1': 41475, '2': 1431, '3': 297, '4': 254}
+  município 3509007: 30 bairros, 2101 pontos, 9 quadradinhos
+  pronto em 3s
+Total dos quadradinhos: 3.40 MB

@@ -1,10 +1,170 @@
 {
+ "3505708": {
+  "bairros": 87,
+  "gerado": "2026-12-21",
+  "nome": "Barueri",
+  "pontos": 3675,
+  "quadradinhos": 9,
+  "uf": "SP"
+ },
+ "3509007": {
+  "bairros": 30,
+  "gerado": "2026-12-21",
+  "nome": "Caieiras",
+  "pontos": 2101,
+  "quadradinhos": 9,
+  "uf": "SP"
+ },
+ "3510609": {
+  "bairros": 151,
+  "gerado": "2026-12-21",
+  "nome": "Carapicuíba",
+  "pontos": 4618,
+  "quadradinhos": 4,
+  "uf": "SP"
+ },
+ "3513009": {
+  "bairros": 290,
+  "gerado": "2026-12-21",
+  "nome": "Cotia",
+  "pontos": 10711,
+  "quadradinhos": 21,
+  "uf": "SP"
+ },
+ "3513801": {
+  "bairros": 19,
+  "gerado": "2026-12-21",
+  "nome": "Diadema",
+  "pontos": 2743,
+  "quadradinhos": 4,
+  "uf": "SP"
+ },
+ "3515004": {
+  "bairros": 131,
+  "gerado": "2026-12-21",
+  "nome": "Embu das Artes",
+  "pontos": 4243,
+  "quadradinhos": 8,
+  "uf": "SP"
+ },
+ "3515103": {
+  "bairros": 98,
+  "gerado": "2026-12-21",
+  "nome": "Embu-Guaçu",
+  "pontos": 4889,
+  "quadradinhos": 12,
+  "uf": "SP"
+ },
+ "3515707": {
+  "bairros": 154,
+  "gerado": "2026-12-21",
+  "nome": "Ferraz de Vasconcelos",
+  "pontos": 2944,
+  "quadradinhos": 3,
+  "uf": "SP"
+ },
+ "3518800": {
+  "bairros": 212,
+  "gerado": "2026-12-21",
+  "nome": "Guarulhos",
+  "pontos": 14187,
+  "quadradinhos": 21,
+  "uf": "SP"
+ },
+ "3522208": {
+  "bairros": 95,
+  "gerado": "2026-12-21",
+  "nome": "Itapecerica da Serra",
+  "pontos": 5559,
+  "quadradinhos": 12,
+  "uf": "SP"
+ },
+ "3523107": {
+  "bairros": 187,
+  "gerado": "2026-12-21",
+  "nome": "Itaquaquecetuba",
+  "pontos": 6251,
+  "quadradinhos": 8,
+  "uf": "SP"
+ },
+ "3528502": {
+  "bairros": 117,
+  "gerado": "2026-12-21",
+  "nome": "Mairiporã",
+  "pontos": 9596,
+  "quadradinhos": 22,
+  "uf": "SP"
+ },
+ "3529401": {
+  "bairros": 137,
+  "gerado": "2026-12-21",
+  "nome": "Mauá",
+  "pontos": 5086,
+  "quadradinhos": 8,
+  "uf": "SP"
+ },
+ "3534401": {
+  "bairros": 92,
+  "gerado": "2026-12-21",
+  "nome": "Osasco",
+  "pontos": 6094,
+  "quadradinhos": 8,
+  "uf": "SP"
+ },
+ "3539806": {
+  "bairros": 81,
+  "gerado": "2026-12-21",
+  "nome": "Poá",
+  "pontos": 1910,
+  "quadradinhos": 4,
+  "uf": "SP"
+ },
+ "3547304": {
+  "bairros": 90,
+  "gerado": "2026-12-21",
+  "nome": "Santana de Parnaíba",
+  "pontos": 5108,
+  "quadradinhos": 13,
+  "uf": "SP"
+ },
+ "3547809": {
+  "bairros": 119,
+  "gerado": "2026-12-21",
+  "nome": "Santo André",
+  "pontos": 8344,
+  "quadradinhos": 15,
+  "uf": "SP"
+ },
+ "3548708": {
+  "bairros": 172,
+  "gerado": "2026-12-21",
+  "nome": "São Bernardo do Campo",
+  "pontos": 9444,
+  "quadradinhos": 23,
+  "uf": "SP"
+ },
+ "3548807": {
+  "bairros": 15,
+  "gerado": "2026-12-21",
+  "nome": "São Caetano do Sul",
+  "pontos": 1449,
+  "quadradinhos": 4,
+  "uf": "SP"
+ },
  "3550308": {
   "bairros": 2478,
   "gerado": "2026-12-21",
   "nome": "São Paulo",
   "pontos": 120301,
   "quadradinhos": 78,
+  "uf": "SP"
+ },
+ "3552809": {
+  "bairros": 115,
+  "gerado": "2026-12-21",
+  "nome": "Taboão da Serra",
+  "pontos": 2644,
+  "quadradinhos": 4,
   "uf": "SP"
  }
 }
