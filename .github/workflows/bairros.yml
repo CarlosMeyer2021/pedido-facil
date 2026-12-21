@@ -1,0 +1,40 @@
+name: Base de bairros (IBGE CNEFE)
+
+# Roda quando bairros/pedido.txt muda (lista de cidades a preparar)
+# ou à mão pela aba Actions do GitHub.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bairros/pedido.txt"
+      - "tools/cnefe/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bairros
+  cancel-in-progress: false
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar bairros das cidades pedidas
+        run: |
+          set -o pipefail
+          python3 tools/cnefe/build.py 2>&1 | tee bairros/ultimo-log.txt
+
+      - name: Guardar resultado no projeto
+        if: always()
+        run: |
+          git config user.name "base-de-bairros"
+          git config user.email "actions@users.noreply.github.com"
+          git add bairros
+          if git diff --cached --quiet; then echo "Nada mudou"; exit 0; fi
+          git commit -m "Base de bairros: atualiza a partir do IBGE (CNEFE 2022)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

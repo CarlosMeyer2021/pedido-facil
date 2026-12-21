@@ -1,0 +1,3 @@
+# Cidades para preparar a base de bairros (uma por linha): PASTA_UF/ARQUIVO_DO_IBGE
+# Ao mudar este arquivo, o GitHub baixa do IBGE, processa e grava em bairros/t/.
+35_SP/3550308_SAO_PAULO
