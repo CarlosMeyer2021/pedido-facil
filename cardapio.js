@@ -1650,6 +1650,7 @@
     if (voltarCarrinho && cart.length) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }
   });
   $('fTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
+  ['fNome', 'fTel'].forEach((id) => $(id).addEventListener('input', () => { $(id).classList.remove('c-falta'); $(id).removeAttribute('aria-invalid'); if (!document.querySelector('#fPerfil .c-falta')) $('fErr').textContent = ''; }));
   // campos obrigatórios em vermelho: some assim que o cliente preenche
   const CAMPOS_FALTA = ['kNome', 'kTel', 'kMesa', 'kEntregaBox', 'kPay', 'kTroco'];
   function marcaFalta(ids) {
@@ -1661,7 +1662,13 @@
   $('fPerfil').addEventListener('submit', (e) => {
     e.preventDefault();
     const nome = $('fNome').value.trim(), tel = digits($('fTel').value);
-    if (tel && tel.length < 10) { toast('WhatsApp incompleto: informe com DDD.'); $('fTel').focus(); return; }
+    // nome e WhatsApp são obrigatórios: o que faltar fica em vermelho
+    const falta = [];
+    if (!nome) falta.push(['fNome', 'seu nome']);
+    if (tel.length < 10) falta.push(['fTel', tel ? 'WhatsApp completo, com DDD' : 'WhatsApp com DDD']);
+    ['fNome', 'fTel'].forEach((id) => { const f = falta.some(([x]) => x === id); $(id).classList.toggle('c-falta', f); if (f) $(id).setAttribute('aria-invalid', 'true'); else $(id).removeAttribute('aria-invalid'); });
+    $('fErr').textContent = falta.length ? 'Falta preencher: ' + falta.map(([, t]) => t).join(' e ') + '.' : '';
+    if (falta.length) { $(falta[0][0]).focus(); return; }
     const me = store.get(ME_KEY) || {};
     store.set(ME_KEY, { ...me, nome, tel: tel ? maskPhone(tel) : '', telEm: Date.now(), promo: $('fPromo').checked });
     // o carrinho passa a usar os dados novos
