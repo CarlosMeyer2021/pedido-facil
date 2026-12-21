@@ -511,9 +511,12 @@
     const retirada = ehRetira();
     renderRecebe();
     $('kRepAviso').hidden = true;
-    $('kEndBox').hidden = canal !== 'delivery' || retirada;
+    // delivery: o endereço é o principal do Perfil; o formulário fica escondido e só guarda os dados para o pedido
+    const doPerfil = canal === 'delivery' && !balcao;
+    $('kEndBox').hidden = canal !== 'delivery' || retirada || doPerfil;
+    $('kEntregaBox').hidden = !doPerfil || retirada;
     $('kRetBox').hidden = !retirada;
-    renderEndSel();
+    $('kEndSel').hidden = true; $('kTrocarEnd').setAttribute('aria-expanded', 'false');
     const porBairro = canal === 'delivery' && !retirada && ent.por === 'bairro';
     $('kBairroSelBox').hidden = !porBairro;
     $('kBairroTxtBox').hidden = canal !== 'delivery' || (porBairro && !combinar);
@@ -551,7 +554,9 @@
     if (telReal) $('kTel').value = maskPhone(telReal).replace(/\d{4}$/, '****');
     $('kTelHint').hidden = !telReal;
     $('kErr').textContent = '';
+    if (doPerfil && !retirada) aplicaPrincipal();
     renderCarrinho();
+    $('kSend').textContent = !C.loja.aberta ? 'Loja fechada agora' : doPerfil ? 'Revisar pedido' : 'Fazer pedido';
     abrir('kSheet');
   }
   function taxaEntrega() {
@@ -600,8 +605,9 @@
       (pct && !noPedido ? `<p class="muted small">Taxa de serviço de ${pctTxt} cobrada no fechamento da conta.</p>` : '') +
       (min && sub < min ? `<p class="c-err">Pedido mínimo${ret ? '' : ' para delivery'}: ${money(min)}. Faltam ${money(min - sub)}.</p>` : '');
     $('kSend').disabled = !cart.length || !C.loja.aberta || (min && sub < min) || (mesaFixa() && !recebe.mesaOk);
-    $('kSend').textContent = C.loja.aberta ? 'Fazer pedido' : 'Loja fechada agora';
+    $('kSend').textContent = !C.loja.aberta ? 'Loja fechada agora' : canal === 'delivery' && !balcao ? 'Revisar pedido' : 'Fazer pedido';
     renderTroco();
+    espelhaEntrega();
   }
   $('kItems').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-ke]');
@@ -862,7 +868,11 @@
 
   $('kForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const err = (m, el) => { $('kErr').textContent = m; if (el) el.focus(); };
+    const err = (m, el) => {
+      if (m) revisado = false;
+      if (m && el && !$('kEntregaBox').hidden && $('kEndBox').contains(el)) { $('kErr').textContent = m + ' Confira o endereço de entrega no Perfil.'; return; }
+      $('kErr').textContent = m; if (el) el.focus();
+    };
     err('');
     if (!cart.length) return err('Seu carrinho está vazio.');
     const nome = $('kNome').value.trim(), tel = telReal || digits($('kTel').value);
@@ -914,12 +924,15 @@
       acomps_pedido: acPed.size ? [...acPed] : undefined,
       itens: cart.map((it) => ({ produto_id: it.produto_id, quantidade: it.quantidade, sem: it.sem, sugestoes: it.sugestoes, escolhas: it.escolhas, observacao: it.observacao, acomps: it.acomps && it.acomps.length ? it.acomps : undefined }))
     };
+    // delivery e retira: mostra o resumo para o cliente conferir; só envia depois de confirmar
+    if (canal === 'delivery' && !balcao && !revisado) { abrirRevisao(pedido, f, ret); return; }
+    revisado = false;
     $('kSend').disabled = true; $('kSend').textContent = 'Enviando…';
     let r;
     try { r = await SB.rpc('criar_pedido', { p_pedido: pedido }); }
     catch (ex) {
       err(ex.message);
-      $('kSend').disabled = false; $('kSend').textContent = 'Fazer pedido';
+      $('kSend').disabled = false; $('kSend').textContent = canal === 'delivery' && !balcao ? 'Revisar pedido' : 'Fazer pedido';
       // item que saiu do cardápio: recarrega para o cliente ver o que mudou
       if (/não está mais disponível|Atualize o cardápio/i.test(ex.message)) { const keep = cart; await iniciar(); cart = keep.filter((it) => P[it.produto_id]); salvarCart(); renderCarrinho(); }
       return;
@@ -1378,6 +1391,85 @@
     const corpo = $('kSheet').querySelector('.c-sheet-body'); if (corpo) corpo.scrollTop = 0;
   }
 
+  // ---------- carrinho do delivery: endereço principal do Perfil e taxa calculada por ele ----------
+  let voltarCarrinho = false;   // foi ao Perfil pelo carrinho: depois de salvar o endereço, volta
+  function aplicaPrincipal() {
+    const ends = store.get(ENDS_KEY) || [], e = ends[0];
+    if (!e) {
+      ['kCep', 'kRua', 'kNum', 'kComp', 'kRef', 'kBairroTxt'].forEach((id) => { $(id).value = ''; });
+      $('kBairroSel').value = ''; geo = null; kmRes = null;
+      $('kEntregaEnd').innerHTML = '<span class="muted">Nenhum endereço cadastrado.</span><button type="button" class="c-btn full" id="kCadEnd">Cadastrar endereço de entrega</button>';
+      $('kTrocarEnd').hidden = true; $('kEditarEnd').hidden = true;
+      return;
+    }
+    $('kTrocarEnd').hidden = ends.length < 2; $('kEditarEnd').hidden = false;
+    $('kEntregaEnd').innerHTML = (e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : '') + `<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}${e.ref ? ' · ' + esc(e.ref) : ''}</small>`;
+    const atual = { rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value };
+    if (chaveEnd(atual) !== chaveEnd(e) || $('kComp').value !== (e.comp || '') || $('kRef').value !== (e.ref || '')) usarEndereco(e);
+    calculaEntrega();
+  }
+  // a taxa vem do endereço: bairro da lista da loja (pelo CEP ou pelo nome) ou distância pelo CEP
+  function calculaEntrega() {
+    const ent = C.entrega || {}, cep = digits($('kCep').value);
+    if (ent.por === 'distancia') { if (!geo && cep.length === 8) buscarCep(true); return; }
+    if (ent.por !== 'bairro' || $('kBairroSel').value || porKm === true || porKm === 'buscando' || combinar || cepStatus === 'fora') return;
+    if (cep.length === 8) { buscarCep(true); return; }
+    const b = acharBairro($('kBairroTxt').value, (cidadeUf || '').split('/')[0]);
+    if (b) { cepStatus = 'ok'; escolheBairro(b.id); return; }
+    bairroCep = $('kBairroTxt').value.trim();
+    if (bairroCep) semBairro('');
+  }
+  // o quadro de entrega do carrinho mostra o mesmo que o formulário escondido calculou
+  function espelhaEntrega() {
+    if ($('kEntregaBox').hidden || !C) return;
+    const ent = C.entrega || {}, box = $('kEntregaTaxa');
+    const src = ent.por === 'bairro' ? $('kBairroInfo') : ent.por === 'distancia' ? $('kKmInfo') : null;
+    if (!(store.get(ENDS_KEY) || []).length) { box.className = 'c-bairro-info'; box.innerHTML = ''; return; }
+    if (src && src.innerHTML.trim()) { box.className = src.className; box.innerHTML = src.innerHTML; }
+    else if (ent.por === 'gratis') { box.className = 'c-bairro-info ok'; box.innerHTML = '<span>Entrega</span><strong class="gratis">Entrega grátis</strong>'; }
+    else if ($('kCepMsg').classList.contains('erro')) { box.className = 'c-bairro-info erro'; box.innerHTML = `<span>${esc($('kCepMsg').textContent.replace(/ ou escolha o bairro na lista\.?|\. Escolha o bairro na lista\.?| e escolha o bairro na lista\.?/, '.'))} Confira o endereço no Perfil.</span>`; }
+    else if (ent.por === 'distancia' && digits($('kCep').value).length !== 8) { box.className = 'c-bairro-info aviso'; box.innerHTML = '<span>Para calcular a entrega, cadastre o CEP deste endereço no Perfil.</span>'; }
+    else { box.className = 'c-bairro-info'; box.innerHTML = '<span>Calculando a entrega…</span>'; }
+  }
+  $('kEntregaBox').addEventListener('click', (e) => {
+    if (e.target.closest('#kCadEnd')) { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); }
+  });
+  $('kTrocarEnd').addEventListener('click', () => {
+    const abre = $('kEndSel').hidden;
+    $('kEndSel').hidden = !abre; $('kTrocarEnd').setAttribute('aria-expanded', String(abre));
+    if (abre) renderEndSel();
+  });
+  $('kEditarEnd').addEventListener('click', () => { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(0); });
+
+  // ---------- resumo do pedido (delivery e retira): o cliente confere e confirma ----------
+  let revisado = false;
+  function abrirRevisao(pedido, f, ret) {
+    const ent = C.entrega || {}, tx = taxaEntrega(), sub = subtotal();
+    const itens = cart.map((it) => { const l = linha(it); return `<li><span>${it.quantidade}x ${esc(nice(l.p.nome))}${l.det.map((d) => `<small>${esc(d)}</small>`).join('')}</span><b>${money(l.total)}</b></li>`; }).join('');
+    const e = (store.get(ENDS_KEY) || [])[0] || {};
+    const onde = ret
+      ? `<p><b>Retirada na loja</b>${C.loja.endereco ? '<br>' + esc(C.loja.endereco) : ''}</p>${pedido.retirada_por ? `<p>Quem vai retirar: ${esc(pedido.retirada_por)}</p>` : ''}`
+      : `<p>${e.nome ? `<b>${esc(e.nome)}</b><br>` : ''}${esc(textoEnd(pedido.endereco ? { rua: pedido.endereco.rua, num: pedido.endereco.numero, comp: pedido.endereco.complemento } : e))}<br>${esc(pedido.endereco ? pedido.endereco.bairro : e.bairro || '')}${pedido.endereco && pedido.endereco.referencia ? ' · ' + esc(pedido.endereco.referencia) : ''}</p><button type="button" class="c-linkbtn" id="vEnd">Endereço errado? Alterar no Perfil</button>`;
+    const forma = f ? f.closest('label').textContent.trim() : '';
+    const troco = pedido.pago_com ? `Troco para ${money(pedido.pago_com)} (levar ${money(pedido.pago_com - sub - (tx || 0))})` : f && f.dataset.tipo === 'dinheiro' ? 'Sem troco' : '';
+    const entTxt = ret ? 'sem taxa' : tx === null ? (combinar ? 'a combinar com a loja' : '—') : ent.por === 'gratis' || Number(tx) === 0 ? 'grátis' : money(tx);
+    $('vCorpo').innerHTML = `
+      <section><h3>Itens</h3><ul>${itens}</ul></section>
+      <section><h3>${ret ? 'Como receber' : 'Entregar em'}</h3>${onde}</section>
+      <section><h3>Seus dados</h3><p>${esc(pedido.cliente.nome)}${pedido.cliente.telefone ? ' · ' + esc(maskPhone(pedido.cliente.telefone)) : ''}</p></section>
+      <section><h3>Pagamento</h3><p>${esc(forma)}${troco ? '<br>' + esc(troco) : ''}</p>${pedido.observacoes ? `<p>Obs.: ${esc(pedido.observacoes)}</p>` : ''}</section>
+      <section><div class="tot"><span>Subtotal</span><b>${money(sub)}</b></div><div class="tot"><span>${ret ? 'Retirada na loja' : 'Entrega'}</span><b>${entTxt}</b></div>
+        <div class="tot grande"><span>Total</span><b>${money(sub + (tx || 0))}${tx === null && !ret ? ' + entrega' : ''}</b></div></section>`;
+    abrir('vSheet');
+    const corpo = $('vSheet').querySelector('.c-sheet-body'); if (corpo) corpo.scrollTop = 0;
+  }
+  $('vOk').addEventListener('click', () => { fechar('vSheet'); revisado = true; $('kForm').requestSubmit(); });
+  $('vVoltar').addEventListener('click', () => fechar('vSheet'));
+  $('vCorpo').addEventListener('click', (e) => {
+    if (!e.target.closest('#vEnd')) return;
+    voltarCarrinho = true; fechar('vSheet'); fechar('kSheet'); irPara('perfil');
+  });
+
   // ---------- perfil: dados e endereços guardados neste celular ----------
   const ENDS_KEY = 'pf.enderecos';
   const chaveEnd = (e) => [e.rua, e.num, e.bairro].map((x) => String(x || '').trim().toLowerCase()).join('|');
@@ -1394,19 +1486,14 @@
   // carrinho: os endereços salvos aparecem para escolher com um toque (o escolhido vira o principal)
   function renderEndSel() {
     const ends = balcao || canal !== 'delivery' ? [] : (store.get(ENDS_KEY) || []);
-    $('kEndSel').hidden = !ends.length;
     if (!ends.length) return;
     const atual = chaveEnd({ rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value });
     $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc(e.nome ? textoEnd(e) : (e.bairro || ''))}</small></button>`).join('')
-      + '<button type="button" class="novo" data-endnovo>+ Outro endereço</button>';
+      + '<button type="button" class="novo" data-endnovo>+ Novo endereço</button>';
   }
   $('kEndSel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-endsel]'), n = e.target.closest('[data-endnovo]');
-    if (n) {
-      ['kCep', 'kRua', 'kNum', 'kComp', 'kRef', 'kBairroTxt'].forEach((id) => { $(id).value = ''; });
-      cidadeUf = ''; geo = null; kmRes = null; porKm = false; combinar = false; cepStatus = ''; $('kBairroSel').value = ''; $('kCepMsg').textContent = '';
-      guardaRascunho(); renderBairro(); renderEndSel(); renderCarrinho(); $('kCep').focus(); return;
-    }
+    if (n) { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); return; }
     if (!b) return;
     const ends = store.get(ENDS_KEY) || [], it = ends[+b.dataset.endsel]; if (!it) return;
     ends.splice(+b.dataset.endsel, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
@@ -1433,13 +1520,14 @@
   function usarEndereco(e) {
     $('kCep').value = e.cep || ''; cidadeUf = e.cidade_uf || ''; $('kRua').value = e.rua || ''; $('kNum').value = e.num || '';
     $('kComp').value = e.comp || ''; $('kRef').value = e.ref || ''; $('kBairroTxt').value = e.bairro || '';
-    geo = null; kmRes = null; porKm = false; combinar = false; cepStatus = '';
+    geo = null; kmRes = null; porKm = false; combinar = false; cepStatus = ''; bairroCep = ''; ++localSeq; ++cepSeq;
+    $('kCepMsg').className = 'c-cep-msg'; $('kCepMsg').textContent = ''; $('kBairroInfo').innerHTML = ''; $('kKmInfo').innerHTML = '';
     $('kBairroSel').value = e.bairro_id && [...$('kBairroSel').options].some((o) => o.value === e.bairro_id) ? e.bairro_id : '';
     const me = store.get(ME_KEY) || {};
     store.set(ME_KEY, { ...me, cep: e.cep, cidade_uf: e.cidade_uf, rua: e.rua, num: e.num, comp: e.comp, ref: e.ref, bairro: e.bairro, bairro_id: e.bairro_id });
     const r = store.get(DRAFT_KEY) || {};
     store.set(DRAFT_KEY, { ...r, kCep: e.cep || '', kRua: e.rua || '', kNum: e.num || '', kComp: e.comp || '', kRef: e.ref || '', kBairroTxt: e.bairro || '', bairro: e.bairro_id || '' });
-    if ((C.entrega || {}).por === 'bairro') { if ($('kBairroSel').options.length > 1) renderBairro(); if (!$('kBairroSel').value && digits(e.cep).length === 8) buscarCep(true); }
+    if ((C.entrega || {}).por === 'bairro' && $('kBairroSel').options.length > 1) renderBairro();
   }
   $('fEnds').addEventListener('click', (e) => {
     const u = e.target.closest('[data-usar]'), a = e.target.closest('[data-apagar]'), ed = e.target.closest('[data-editar]');
@@ -1448,7 +1536,8 @@
     if (u) {
       const it = ends[+u.dataset.usar]; if (!it) return;
       ends.splice(+u.dataset.usar, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
-      usarEndereco(it); renderPerfil(); toast('Endereço escolhido para os próximos pedidos');
+      usarEndereco(it); renderPerfil(); toast('Endereço escolhido como principal');
+      if (voltarCarrinho && cart.length) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }
     } else if (a) {
       const i = +a.dataset.apagar;
       ends.splice(i, 1); store.set(ENDS_KEY, ends);
@@ -1497,6 +1586,7 @@
     if (!v.rua) return err('Informe a rua.', 'feRua');
     if (!v.num) return err('Informe o número.', 'feNum');
     if (!v.bairro) return err('Informe o bairro.', 'feBairro');
+    if ((C.entrega || {}).por === 'distancia' && digits(v.cep).length !== 8) return err('Informe o CEP: esta loja calcula a entrega pela distância.', 'feCep');
     v.cidade_uf = feCidade;
     // entrega por bairro: liga ao bairro da lista da loja, se tiver
     const b = (C.entrega || {}).por === 'bairro' ? acharBairro(v.bairro, (feCidade || '').split('/')[0]) : null;
@@ -1508,6 +1598,7 @@
     usarEndereco(v);      // o endereço salvo agora vira o principal e já vai para o pedido
     fecharEndForm(); renderPerfil();
     toast('Endereço salvo como principal');
+    if (voltarCarrinho && cart.length) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }
   });
   $('fTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
   $('fPerfil').addEventListener('submit', (e) => {

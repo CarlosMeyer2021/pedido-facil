@@ -357,3 +357,17 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-end-txt b { font-size: 15px; }
 .c-end-acoes { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .c-end-acoes button { padding: 0; }
+/* carrinho do delivery: endereço do Perfil e resumo antes de enviar */
+.c-entrega-end { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; }
+.c-entrega-end b { font-size: 15px; }
+.c-entrega-end small { color: var(--muted); }
+.c-entrega-bt { display: flex; gap: 18px; flex-wrap: wrap; }
+.c-rev { display: flex; flex-direction: column; gap: 12px; }
+.c-rev section { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.c-rev h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.c-rev ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.c-rev li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.c-rev li small { display: block; color: var(--muted); }
+.c-rev .tot { display: flex; justify-content: space-between; font-size: 14px; }
+.c-rev .tot.grande { font-size: 17px; font-weight: 700; }
+.c-rev p { margin: 0; font-size: 14px; }

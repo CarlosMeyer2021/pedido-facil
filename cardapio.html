@@ -209,7 +209,6 @@
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
-            <div class="c-endsel" id="kEndSel" hidden role="group" aria-label="Seus endereços salvos"></div>
             <label class="c-field">CEP<input id="kCep" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" placeholder="00000-000" autocomplete="postal-code"></label>
             <p class="c-cep-msg" id="kCepMsg" role="status" aria-live="polite"></p>
             <!-- bairro escolhido pelo CEP (a lista fica escondida e guarda o valor) -->
@@ -230,6 +229,17 @@
             <label class="c-field">Complemento (opcional)<input id="kComp" autocomplete="address-line2"></label>
             <label class="c-field" id="kBairroTxtBox"><span id="kBairroTxtT">Bairro</span><input id="kBairroTxt" autocomplete="off"></label>
             <label class="c-field">Ponto de referência (opcional)<input id="kRef" autocomplete="off"></label>
+          </fieldset>
+          <!-- delivery: o endereço vem do Perfil; aqui só mostra onde entrega e a taxa -->
+          <fieldset id="kEntregaBox" hidden>
+            <legend>Entregar em</legend>
+            <div class="c-entrega-end" id="kEntregaEnd"></div>
+            <div class="c-bairro-info" id="kEntregaTaxa" role="status" aria-live="polite"></div>
+            <div class="c-entrega-bt">
+              <button type="button" class="c-linkbtn" id="kTrocarEnd" aria-expanded="false">Trocar endereço</button>
+              <button type="button" class="c-linkbtn" id="kEditarEnd">Editar no Perfil</button>
+            </div>
+            <div class="c-endsel" id="kEndSel" hidden role="group" aria-label="Seus endereços salvos"></div>
           </fieldset>
           <fieldset id="kRetBox" hidden>
             <legend>Retirada</legend>
@@ -273,6 +283,19 @@
         <p id="dPasso"><b>Último passo:</b> envie o pedido para a loja pelo WhatsApp.</p>
         <a class="c-btn full wa" id="dWa" target="_blank" rel="noopener">Enviar pedido pelo WhatsApp</a>
         <button type="button" class="c-btn ghost full" id="dNew">Fazer outro pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- delivery: resumo do pedido para conferir antes de enviar -->
+  <div class="c-sheet" id="vSheet" hidden>
+    <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+      <button type="button" class="c-close" data-close aria-label="Fechar">×</button>
+      <div class="c-sheet-body">
+        <h2 id="vTitle">Confira seu pedido</h2>
+        <div class="c-rev" id="vCorpo"></div>
+        <button type="button" class="c-btn full" id="vOk">Confirmar e enviar para a loja</button>
+        <button type="button" class="c-btn ghost full" id="vVoltar">Voltar e alterar</button>
       </div>
     </div>
   </div>
