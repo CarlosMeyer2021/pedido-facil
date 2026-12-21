@@ -1557,7 +1557,7 @@
     $('fEndT').textContent = endEdit === null ? 'Novo endereço' : 'Editar endereço';
     $('feCepMsg').textContent = ''; $('feErr').textContent = '';
     $('fEndForm').hidden = false; $('fEndNovo').hidden = true;
-    $(endEdit === null ? 'feNome' : 'feRua').focus();
+    $(endEdit === null ? 'feCep' : 'feRua').focus();   // endereço novo começa pelo CEP, que preenche o resto
   }
   function fecharEndForm() { $('fEndForm').hidden = true; $('fEndNovo').hidden = false; endEdit = null; }
   $('fEndNovo').addEventListener('click', () => abrirEndForm(null));
