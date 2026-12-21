@@ -1496,12 +1496,15 @@
     $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><span class="c-endsel-txt"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc([e.nome ? textoEnd(e) : '', e.bairro].filter(Boolean).join(' · '))}</small></span>${chaveEnd(e) === atual ? '<span class="c-endsel-ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Usando</span>' : ''}</button>`).join('')
       + '<button type="button" class="novo" data-endnovo>+ Novo endereço</button>';
   }
-  $('kEndSel').addEventListener('click', (e) => {
+  $('kEndSel').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-endsel]'), n = e.target.closest('[data-endnovo]');
     if (n) { $('kEndModal').hidden = true; voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); return; }
     if (!b) return;
-    $('kEndModal').hidden = true;
     const ends = store.get(ENDS_KEY) || [], it = ends[+b.dataset.endsel]; if (!it) return;
+    if (b.getAttribute('aria-pressed') === 'true') { fecharEndModal(); return; }   // já é o que está em uso
+    const atual = ends.find((x) => chaveEnd(x) === chaveEnd({ rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value })) || ends[0];
+    if (!(await trocaOk(atual, it))) return;
+    $('kEndModal').hidden = true;
     ends.splice(+b.dataset.endsel, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
     usarEndereco(it);
     abrirCarrinho();   // refaz bairro, taxa e total com o endereço escolhido
@@ -1513,8 +1516,12 @@
     $('fPromo').checked = !!me.promo;
     const ends = store.get(ENDS_KEY) || [];
     // endereço em cima, botões embaixo
-    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><div class="c-end-txt">${e.nome || i === 0 ? `<span class="c-end-topo">${e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : ''}${i === 0 ? '<span class="c-end-pri">Principal</span>' : ''}</span>` : ''}<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></div>
-        <div class="c-end-acoes">${i === 0 ? '' : `<button type="button" data-usar="${i}" aria-label="Usar ${esc(e.nome || textoEnd(e))} como principal">Usar como principal</button>`}<button type="button" data-editar="${i}" aria-label="Editar ${esc(e.nome || textoEnd(e))}">Editar</button><button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(e.nome || textoEnd(e))}">Apagar</button></div></li>`).join('')
+    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li class="${i === 0 ? 'pri' : ''}">
+        <button type="button" class="c-end-sel" data-usar="${i}" aria-pressed="${i === 0}" aria-label="${i === 0 ? 'Endereço principal: ' : 'Usar como principal: '}${esc(e.nome || textoEnd(e))}">
+          <span class="c-end-radio" aria-hidden="true">${i === 0 ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>' : ''}</span>
+          <span class="c-end-txt">${e.nome || i === 0 ? `<span class="c-end-topo">${e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : ''}${i === 0 ? '<span class="c-end-pri">Principal</span>' : ''}</span>` : ''}<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></span>
+        </button>
+        <div class="c-end-acoes"><button type="button" data-editar="${i}" aria-label="Editar ${esc(e.nome || textoEnd(e))}">Editar</button><button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(e.nome || textoEnd(e))}">Apagar</button></div></li>`).join('')
       : '<li><span class="muted small">Nenhum endereço guardado ainda.</span></li>';
     const L = C.loja || {};
     const modos = [fazEntrega() ? 'entrega no seu endereço' : '', fazRetirada() ? 'retirada na loja' : ''].filter(Boolean).join(' e ');
@@ -1535,12 +1542,19 @@
     store.set(DRAFT_KEY, { ...r, kCep: e.cep || '', kRua: e.rua || '', kNum: e.num || '', kComp: e.comp || '', kRef: e.ref || '', kBairroTxt: e.bairro || '', bairro: e.bairro_id || '' });
     if ((C.entrega || {}).por === 'bairro' && $('kBairroSel').options.length > 1) renderBairro();
   }
-  $('fEnds').addEventListener('click', (e) => {
+  // confirma antes de trocar o endereço de entrega: "trocar X por Y?"
+  const nomeEnd = (e) => (e.nome ? e.nome + ' (' + textoEnd(e) + ')' : textoEnd(e));
+  async function trocaOk(de, para) {
+    if (!window.confirma) return true;
+    return confirma({ titulo: 'Trocar o endereço de entrega?', texto: (de ? 'De: ' + nomeEnd(de) + '\nPara: ' : 'Para: ') + nomeEnd(para), ok: 'Trocar endereço', voltar: 'Voltar' });
+  }
+  $('fEnds').addEventListener('click', async (e) => {
     const u = e.target.closest('[data-usar]'), a = e.target.closest('[data-apagar]'), ed = e.target.closest('[data-editar]');
     const ends = store.get(ENDS_KEY) || [];
     if (ed) { abrirEndForm(+ed.dataset.editar); return; }
     if (u) {
-      const it = ends[+u.dataset.usar]; if (!it) return;
+      const it = ends[+u.dataset.usar]; if (!it || +u.dataset.usar === 0) return;
+      if (!(await trocaOk(ends[0], it))) return;
       ends.splice(+u.dataset.usar, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
       usarEndereco(it); renderPerfil(); toast('Endereço escolhido como principal');
       if (voltarCarrinho && cart.length) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }

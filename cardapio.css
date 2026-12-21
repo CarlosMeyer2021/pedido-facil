@@ -364,6 +364,12 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-end-txt b { font-size: 15px; }
 .c-end-acoes { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .c-end-acoes button { padding: 0; }
+.c-ends li.pri { border-color: #16A34A; background: #F0FDF4; }
+.c-ends .c-end-sel { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0; border: 0; background: none; color: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.c-end-sel .c-end-txt { flex: 1; }
+.c-end-radio { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #94A3B8; background: #fff; display: grid; place-items: center; color: #fff; }
+.c-ends li.pri .c-end-radio { border-color: #16A34A; background: #16A34A; }
+.c-end-sel:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; border-radius: 8px; }
 /* carrinho do delivery: endereço do Perfil e resumo antes de enviar */
 .c-entrega-end { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; }
 .c-entrega-end b { font-size: 15px; }
@@ -378,3 +384,4 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-rev .tot { display: flex; justify-content: space-between; font-size: 14px; }
 .c-rev .tot.grande { font-size: 17px; font-weight: 700; }
 .c-rev p { margin: 0; font-size: 14px; }
+.pf-dlg p { white-space: pre-line; }   /* confirmação de troca de endereço: "De:" e "Para:" em linhas separadas */
