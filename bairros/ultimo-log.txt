@@ -1,0 +1,6 @@
+== 35_SP/3550308_SAO_PAULO
+  baixado: 185.7 MB em 8s
+  linhas: 5689391, usadas: 5688580, níveis de coordenada: {'1': 4619360, '2': 900712, '3': 119852, '4': 48656, '5': 17, '6': 794}
+  município 3550308: 2478 bairros, 120301 pontos, 78 quadradinhos
+  pronto em 39s
+Total dos quadradinhos: 1.76 MB
