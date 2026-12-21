@@ -350,3 +350,10 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-endsel button small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .c-endsel button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
 .c-endsel button.novo { justify-content: center; color: var(--brand); font-weight: 700; }
+/* Meus endereços: endereço em cima, botões embaixo */
+.c-ends li { flex-direction: column; align-items: stretch; gap: 8px; }
+.c-end-txt { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; }
+.c-end-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.c-end-txt b { font-size: 15px; }
+.c-end-acoes { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--line); padding-top: 4px; }
+.c-end-acoes button { padding: 0; }

@@ -195,7 +195,7 @@
     $('cGroupsBox').classList.remove('wrap');
     const g = grupos.find((x) => x.id === grupoSel);
     $('cCatsBox').hidden = !g || g.categorias.length < 2;
-    $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas', n: k.g[g.id] || 0 }].concat(g.categorias.map((c) => ({ ...c, n: k.c[c.id] || 0 }))).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}${selo(c.n, c.nome)}</button>`).join('') : '';
+    $('cCats').innerHTML = g ? g.categorias.map((c) => ({ ...c, n: k.c[c.id] || 0 })).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}${selo(c.n, c.nome)}</button>`).join('') : '';
     $('cGroups').scrollLeft = sl; $('cCats').scrollLeft = sc;
     setas();
   }
@@ -226,18 +226,55 @@
     if (store.get('pf.dica.grupos')) return;
     store.set('pf.dica.grupos', 1);
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setTimeout(() => { nav.scrollTo({ left: Math.min(120, nav.scrollWidth - nav.clientWidth), behavior: 'smooth' }); }, 700);
-    setTimeout(() => { nav.scrollTo({ left: 0, behavior: 'smooth' }); }, 1600);
+    // só se o cliente ainda está no topo (não atrapalha a marcação do grupo durante a rolagem)
+    const parado = () => !grupoSel && window.scrollY < 40;
+    setTimeout(() => { if (parado()) nav.scrollTo({ left: Math.min(120, nav.scrollWidth - nav.clientWidth), behavior: 'smooth' }); }, 700);
+    setTimeout(() => { if (parado()) nav.scrollTo({ left: 0, behavior: 'smooth' }); }, 1600);
+  }
+  // ---------- cardápio corrido: tocar no grupo rola até ele; rolar a página marca o grupo sozinho ----------
+  let rolandoAte = 0;   // enquanto a página desliza até o grupo tocado, a marcação não pula pelos do meio
+  function irParaSecao(sel) {
+    const sec = sel ? $('cMenu').querySelector(sel) : null;
+    const topo = sec ? sec.getBoundingClientRect().top + window.scrollY - document.querySelector('.c-filters').offsetHeight - 8 : $('cMenu').offsetTop - 140;
+    rolandoAte = Date.now() + 900;
+    window.scrollTo({ top: Math.max(0, topo), behavior: 'smooth' });
   }
   $('cGroups').addEventListener('click', (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return;
-    grupoSel = b.dataset.g || null; catSel = null; renderGrupos(); renderMenu();
-    window.scrollTo({ top: $('cMenu').offsetTop - 120, behavior: 'smooth' });
+    grupoSel = b.dataset.g || null; catSel = null; renderGrupos(); centraChip();
+    irParaSecao(grupoSel ? `[data-sg="${grupoSel}"]` : null);
   });
   $('cCats').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cat]'); if (!b) return;
-    catSel = b.dataset.cat || null; renderGrupos(); renderMenu();
+    catSel = b.dataset.cat || null; renderGrupos();
+    irParaSecao(catSel ? `[data-sc="${catSel}"]` : `[data-sg="${grupoSel}"]`);
   });
+  // o grupo marcado fica visível na fileira (desliza para o lado se precisar)
+  function centraChip() {
+    ['cGroups', 'cCats'].forEach((id) => {
+      const nav = $(id), b = nav.querySelector('[aria-pressed="true"]'); if (!b) return;
+      const alvo = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
+      nav.scrollTo({ left: Math.max(0, alvo), behavior: 'smooth' });
+    });
+  }
+  let spyRaf = 0;
+  function marcarPelaRolagem() {
+    spyRaf = 0;
+    if (!C || ($('cApp').dataset.view && $('cApp').dataset.view !== 'menu') || Date.now() < rolandoAte) return;
+    const limite = document.querySelector('.c-filters').getBoundingClientRect().bottom + 12;
+    let atual = null;
+    const secs = [...$('cMenu').querySelectorAll('.c-sec')];
+    secs.forEach((sec) => { if (sec.getBoundingClientRect().top <= limite) atual = sec; });
+    // chegou no fim da página: o último grupo pode não alcançar o topo, então marca ele
+    if (secs.length && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && window.scrollY > 0) atual = secs[secs.length - 1];
+    const g = atual ? atual.dataset.sg || null : null, c = atual ? atual.dataset.sc || null : null;
+    if (g === grupoSel && c === catSel) return;
+    grupoSel = g; catSel = c;
+    renderGrupos(); centraChip();
+  }
+  window.addEventListener('scroll', () => { if (!spyRaf) spyRaf = requestAnimationFrame(marcarPelaRolagem); }, { passive: true });
+  // depois de deslizar até o grupo tocado, confere onde parou
+  window.addEventListener('scrollend', () => { rolandoAte = 0; marcarPelaRolagem(); });
   const precoBase = (p) => (p.tipo === 'comum' ? Number(p.preco) : comboMin(p));
   function comboMin(p) {
     return (p.etapas || []).reduce((a, e) => {
@@ -255,25 +292,19 @@
     </button>`;
   }
   function renderMenu() {
-    let lista = C.produtos;
+    // sempre o cardápio inteiro, um grupo embaixo do outro; os chips de cima levam até cada um
+    const lista = C.produtos;
     let html = '';
-    if (grupoSel === 'combo') {
-      html = section('Combos', lista.filter((p) => p.tipo === 'combo' && !p.categoria_id));
-    } else if (grupoSel) {
-      const g = C.grupos.find((x) => x.id === grupoSel);
-      g.categorias.filter((c) => !catSel || c.id === catSel).forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id)); });
-    } else {
-      const dest = lista.filter((p) => p.destaque);
-      if (dest.length) html += section('Destaques', dest);
-      const combos = lista.filter((p) => p.tipo === 'combo' && !p.destaque && !p.categoria_id);
-      if (combos.length) html += section('Combos', combos);
-      C.grupos.forEach((g) => g.categorias.forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id && !p.destaque), g.nome); }));
-    }
+    const dest = lista.filter((p) => p.destaque);
+    if (dest.length) html += section('Destaques', dest, null, '', '');
+    const combos = lista.filter((p) => p.tipo === 'combo' && !p.destaque && !p.categoria_id);
+    if (combos.length) html += section('Combos', combos, null, 'combo', '');
+    C.grupos.forEach((g) => g.categorias.forEach((c) => { html += section(c.nome, lista.filter((p) => p.categoria_id === c.id && !p.destaque), g.nome, g.id, c.id); }));
     $('cMenu').innerHTML = html || '<p class="muted c-empty">Nada por aqui no momento.</p>';
   }
-  function section(titulo, itens, sup) {
+  function section(titulo, itens, sup, sg, sc) {
     if (!itens.length) return '';
-    return `<section class="c-sec"><h2>${sup ? `<small>${esc(sup)}</small>` : ''}${esc(titulo)}</h2>${itens.map(card).join('')}</section>`;
+    return `<section class="c-sec" data-sg="${esc(sg || '')}" data-sc="${esc(sc || '')}"><h2>${sup ? `<small>${esc(sup)}</small>` : ''}${esc(titulo)}</h2>${itens.map(card).join('')}</section>`;
   }
 
   // ---------- produto ----------
@@ -1388,11 +1419,10 @@
     $('fTel').value = me.tel || '';
     $('fPromo').checked = !!me.promo;
     const ends = store.get(ENDS_KEY) || [];
-    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><span>${e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : ''}<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></span>
-        ${i === 0 ? '<span class="c-end-pri">Principal</span>' : `<button type="button" data-usar="${i}" aria-label="Usar ${esc(e.nome || textoEnd(e))} como principal">Usar</button>`}
-        <button type="button" data-editar="${i}" aria-label="Editar ${esc(e.nome || textoEnd(e))}">Editar</button>
-        <button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(e.nome || textoEnd(e))}">Apagar</button></li>`).join('')
-      : '<li><span class="muted">Nenhum endereço guardado ainda.</span></li>';
+    // endereço em cima, botões embaixo
+    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><div class="c-end-txt">${e.nome || i === 0 ? `<span class="c-end-topo">${e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : ''}${i === 0 ? '<span class="c-end-pri">Principal</span>' : ''}</span>` : ''}<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></div>
+        <div class="c-end-acoes">${i === 0 ? '' : `<button type="button" data-usar="${i}" aria-label="Usar ${esc(e.nome || textoEnd(e))} como principal">Usar como principal</button>`}<button type="button" data-editar="${i}" aria-label="Editar ${esc(e.nome || textoEnd(e))}">Editar</button><button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(e.nome || textoEnd(e))}">Apagar</button></div></li>`).join('')
+      : '<li><span class="muted small">Nenhum endereço guardado ainda.</span></li>';
     const L = C.loja || {};
     const modos = [fazEntrega() ? 'entrega no seu endereço' : '', fazRetirada() ? 'retirada na loja' : ''].filter(Boolean).join(' e ');
     $('fSobre').innerHTML = `<p><b>${esc(L.nome || '')}</b> · <span class="c-open ${L.aberta ? 'on' : 'off'}">${L.aberta ? 'Aberto agora' : 'Fechado agora'}</span></p>`
