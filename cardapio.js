@@ -519,7 +519,7 @@
     $('kEndBox').hidden = canal !== 'delivery' || retirada || doPerfil;
     $('kEntregaBox').hidden = !doPerfil || retirada;
     $('kRetBox').hidden = !retirada;
-    $('kEndSel').hidden = true; $('kTrocarEnd').setAttribute('aria-expanded', 'false');
+    fecharEndModal();
     const porBairro = canal === 'delivery' && !retirada && ent.por === 'bairro';
     $('kBairroSelBox').hidden = !porBairro;
     $('kBairroTxtBox').hidden = canal !== 'delivery' || (porBairro && !combinar);
@@ -1403,10 +1403,10 @@
       ['kCep', 'kRua', 'kNum', 'kComp', 'kRef', 'kBairroTxt'].forEach((id) => { $(id).value = ''; });
       $('kBairroSel').value = ''; geo = null; kmRes = null;
       $('kEntregaEnd').innerHTML = '<span class="muted">Nenhum endereço cadastrado.</span><button type="button" class="c-btn full" id="kCadEnd">Cadastrar endereço de entrega</button>';
-      $('kTrocarEnd').hidden = true; $('kEditarEnd').hidden = true;
+      $('kTrocarEnd').hidden = true;
       return;
     }
-    $('kTrocarEnd').hidden = ends.length < 2; $('kEditarEnd').hidden = false;
+    $('kTrocarEnd').hidden = false;
     $('kEntregaEnd').innerHTML = (e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : '') + `<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}${e.ref ? ' · ' + esc(e.ref) : ''}</small>`;
     const atual = { rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value };
     if (chaveEnd(atual) !== chaveEnd(e) || $('kComp').value !== (e.comp || '') || $('kRef').value !== (e.ref || '')) usarEndereco(e);
@@ -1434,16 +1434,21 @@
     else if ($('kCepMsg').classList.contains('erro')) { box.className = 'c-bairro-info erro'; box.innerHTML = `<span>${esc($('kCepMsg').textContent.replace(/ ou escolha o bairro na lista\.?|\. Escolha o bairro na lista\.?| e escolha o bairro na lista\.?/, '.'))} Confira o endereço no Perfil.</span>`; }
     else if (ent.por === 'distancia' && digits($('kCep').value).length !== 8) { box.className = 'c-bairro-info aviso'; box.innerHTML = '<span>Para calcular a entrega, cadastre o CEP deste endereço no Perfil.</span>'; }
     else { box.className = 'c-bairro-info'; box.innerHTML = '<span>Calculando a entrega…</span>'; }
+    // deu certo: a taxa já aparece no resumo do carrinho ("Entrega"); aqui só ficam avisos e problemas
+    box.hidden = /\bok\b/.test(box.className);
   }
   $('kEntregaBox').addEventListener('click', (e) => {
     if (e.target.closest('#kCadEnd')) { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); }
   });
+  // trocar endereço: janela com a lista dos endereços salvos; um toque escolhe
+  function fecharEndModal() { if ($('kEndModal').hidden) return; $('kEndModal').hidden = true; $('kTrocarEnd').focus(); }
   $('kTrocarEnd').addEventListener('click', () => {
-    const abre = $('kEndSel').hidden;
-    $('kEndSel').hidden = !abre; $('kTrocarEnd').setAttribute('aria-expanded', String(abre));
-    if (abre) renderEndSel();
+    renderEndSel(); $('kEndModal').hidden = false;
+    const at = $('kEndSel').querySelector('[aria-pressed="true"]') || $('kEndSel').querySelector('button'); if (at) at.focus();
   });
-  $('kEditarEnd').addEventListener('click', () => { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(0); });
+  $('kEndFechar').addEventListener('click', fecharEndModal);
+  $('kEndModal').addEventListener('click', (e) => { if (e.target === $('kEndModal')) fecharEndModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('kEndModal').hidden) { e.stopImmediatePropagation(); fecharEndModal(); } }, true);
 
   // ---------- resumo do pedido (delivery e retira): o cliente confere e confirma ----------
   let revisado = false;
@@ -1492,13 +1497,14 @@
     const ends = balcao || canal !== 'delivery' ? [] : (store.get(ENDS_KEY) || []);
     if (!ends.length) return;
     const atual = chaveEnd({ rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value });
-    $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc(e.nome ? textoEnd(e) : (e.bairro || ''))}</small></button>`).join('')
+    $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><span class="c-endsel-txt"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc([e.nome ? textoEnd(e) : '', e.bairro].filter(Boolean).join(' · '))}</small></span>${chaveEnd(e) === atual ? '<span class="c-endsel-ok">Usando</span>' : ''}</button>`).join('')
       + '<button type="button" class="novo" data-endnovo>+ Novo endereço</button>';
   }
   $('kEndSel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-endsel]'), n = e.target.closest('[data-endnovo]');
-    if (n) { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); return; }
+    if (n) { $('kEndModal').hidden = true; voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); abrirEndForm(null); return; }
     if (!b) return;
+    $('kEndModal').hidden = true;
     const ends = store.get(ENDS_KEY) || [], it = ends[+b.dataset.endsel]; if (!it) return;
     ends.splice(+b.dataset.endsel, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
     usarEndereco(it);

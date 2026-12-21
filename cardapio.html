@@ -22,7 +22,7 @@
   <script src="/icone-loja.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/cardapio.css?v=20261221g">
+  <link rel="stylesheet" href="/cardapio.css?v=20261221h">
 </head>
 <body>
   <!-- boas-vindas do app instalado (delivery): ~3 s com o logo e o nome da loja; toque para pular -->
@@ -242,10 +242,8 @@
             <div class="c-entrega-end" id="kEntregaEnd"></div>
             <div class="c-bairro-info" id="kEntregaTaxa" role="status" aria-live="polite"></div>
             <div class="c-entrega-bt">
-              <button type="button" class="c-linkbtn" id="kTrocarEnd" aria-expanded="false">Trocar endereço</button>
-              <button type="button" class="c-linkbtn" id="kEditarEnd">Editar no Perfil</button>
+              <button type="button" class="c-linkbtn" id="kTrocarEnd" aria-haspopup="dialog">Trocar endereço</button>
             </div>
-            <div class="c-endsel" id="kEndSel" hidden role="group" aria-label="Seus endereços salvos"></div>
           </fieldset>
           <fieldset id="kRetBox" hidden>
             <legend>Retirada</legend>
@@ -293,6 +291,14 @@
     </div>
   </div>
 
+  <!-- carrinho: escolher outro endereço salvo (lista em janela, cabe qualquer quantidade) -->
+  <div class="c-endmodal" id="kEndModal" hidden>
+    <div class="c-endmodal-box" role="dialog" aria-modal="true" aria-labelledby="kEndModalT">
+      <h3 id="kEndModalT">Entregar em qual endereço?</h3>
+      <div class="c-endsel" id="kEndSel" role="group" aria-labelledby="kEndModalT"></div>
+      <button type="button" class="c-endmodal-voltar" id="kEndFechar">Voltar</button>
+    </div>
+  </div>
   <!-- delivery: resumo do pedido para conferir antes de enviar -->
   <div class="c-sheet" id="vSheet" hidden>
     <div class="c-sheet-box" role="dialog" aria-modal="true" aria-labelledby="vTitle">
@@ -370,6 +376,6 @@
   <script src="/sb.js"></script>
   <script src="/qr.js"></script>
   <script src="/geocep.js"></script>
-  <script src="/cardapio.js?v=20261221f"></script>
+  <script src="/cardapio.js?v=20261221h"></script>
 </body>
 </html>
