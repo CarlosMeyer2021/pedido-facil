@@ -1767,6 +1767,55 @@
     const f = lForm.faixas.map((x) => ({ km: dec(x.km), taxa: x.taxa })).sort((a, b) => a.km - b.km).find((x) => x.km >= km);
     return f ? f.taxa : '';
   }
+  // Base de bairros do IBGE (CNEFE, Censo 2022): arquivos em /bairros/t/<lat>_<lng>.json, quadradinhos de 0,05 grau,
+  // com pontos (grade de ~110 m) de cada bairro em milésimos de grau. Bairro entra se tiver algum ponto dentro do raio.
+  // Retorna null se não houver base para essa região (aí o portal usa o mapa OpenStreetMap).
+  let munisIBGE = null;
+  async function bairrosIBGE(p, km) {
+    try {
+      if (!munisIBGE) { const r = await fetch('/bairros/municipios.json', { cache: 'no-cache' }); munisIBGE = r.ok ? await r.json() : {}; }
+      const T = 50, mg = km + 3;   // margem de ~3 km para achar o meio de bairros grandes
+      const dLa = mg / 111, dLo = mg / (111 * Math.cos(p[0] * Math.PI / 180));
+      const tiles = [];
+      for (let a = Math.floor((p[0] - dLa) * 1000 / T); a <= Math.floor((p[0] + dLa) * 1000 / T); a++)
+        for (let b = Math.floor((p[1] - dLo) * 1000 / T); b <= Math.floor((p[1] + dLo) * 1000 / T); b++) tiles.push(a + '_' + b);
+      if (tiles.length > 400) return null;
+      const lidos = await Promise.all(tiles.map((t) => fetch('/bairros/t/' + t + '.json').then((r) => (r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null)).catch(() => null)));
+      // o quadradinho da loja precisa estar na base; senão a cidade ainda não foi preparada
+      const tl = Math.floor(p[0] * 1000 / T) + '_' + Math.floor(p[1] * 1000 / T);
+      if (!lidos[tiles.indexOf(tl)]) return null;
+      const docs = lidos.filter(Boolean);
+      const cidadeLoja = chaveB(String(lForm.city || '').split('/')[0]);
+      const ufLoja = String(lForm.city || '').includes('/') ? '/' + String(lForm.city).split('/').pop().trim() : '';
+      const nomesCid = new Set(Object.values(munisIBGE).map((m) => chaveB(m.nome)));
+      const acc = new Map();
+      docs.forEach((d) => Object.entries(d.m || {}).forEach(([mun, bs]) => Object.entries(bs).forEach(([nome, v]) => {
+        const k = chaveB(nome);
+        if (!k || k.length < 3 || /^[0-9 ]+$/.test(k) || nomesCid.has(k)) return;   // "0", nome da própria cidade: não é bairro
+        if (/^(rua|avenida|av|travessa|tv|viela|estrada|rodovia|alameda|praca|largo) /.test(k)) return;   // nome de rua no lugar do bairro
+        const cid = (munisIBGE[mun] && munisIBGE[mun].nome) || '';
+        const outra = cid && chaveB(cid) !== cidadeLoja ? cid : '';
+        const chave = (outra ? mun : 'L') + '|' + k;
+        let o = acc.get(chave);
+        if (o && nome.length > o.nome.length) o.nome = nome;   // "Jd Elisa" e "Jardim Elisa": fica o nome por extenso
+        if (!o) { o = { nome, k, outra, cidade: outra ? cid + ufLoja : (lForm.city || ''), n: 0, sla: 0, slo: 0, perto: Infinity, rn: 0, rla: 0, rlo: 0 }; acc.set(chave, o); }
+        for (let i = 0; i < v.length; i += 2) {
+          const pt = [v[i] / 1000, v[i + 1] / 1000], d = distKm(p, pt);
+          o.n++; o.sla += pt[0]; o.slo += pt[1];
+          if (d < o.perto) o.perto = d;
+          if (d <= km + 0.08) { o.rn++; o.rla += pt[0]; o.rlo += pt[1]; }
+        }
+      })));
+      const out = [];
+      acc.forEach((o, chave) => {
+        if (o.n < 3) return;   // nome que aparece em 1 ou 2 pontos só (erro de digitação no censo)
+        const meio = [o.sla / o.n, o.slo / o.n];
+        out.push({ chave, k: o.k, nome: o.nome, outra: o.outra, cidade: o.cidade, noRaio: o.rn > 0,
+          dist: Math.max(o.perto, distKm(p, meio)), centro: o.rn ? [o.rla / o.rn, o.rlo / o.rn] : meio, parcial: false });
+      });
+      return out.length ? out : null;
+    } catch (e) { return null; }
+  }
   $('locTaxa').addEventListener('input', (e) => { e.target.value = maskPrice(e.target.value); });
   $('locBuscar').addEventListener('click', async () => {
     const p = pontoLoja();
@@ -1797,22 +1846,25 @@
         return x && Array.isArray(x.elements) && !(x.remark && /error/i.test(x.remark)) ? x : null;
       } catch (e) { return null; } finally { clearTimeout(tm); }
     };
+    // 1º: base de bairros do IBGE (Censo 2022) publicada junto com o site; se a cidade ainda não tiver base, usa o mapa
+    const ib = await bairrosIBGE(p, km);
     let j = null;
-    for (let n = 0; n < SERV.length && !j; n++) {
+    if (!ib) for (let n = 0; n < SERV.length && !j; n++) {
       if (n) $('locMsg').textContent = 'O servidor de mapas não respondeu. Tentando de novo (' + (n + 1) + ' de ' + SERV.length + ')…';
       if (SERV[n][2]) await new Promise((ok) => setTimeout(ok, SERV[n][2]));   // servidor ocupado: espera um pouco e tenta outra vez
       j = await consulta(SERV[n][0], SERV[n][1], 30000);
     }
 
     bt.disabled = false; bt.textContent = 'Buscar bairros';
-    if (!j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
+    if (!ib && !j) { $('locMsg').textContent = 'Não foi possível buscar agora (o serviço gratuito pode estar ocupado). Tente de novo em alguns minutos ou cadastre os bairros à mão.'; return; }
     const cad = new Set(lForm.bairros.map((b) => chaveB(b.bairro)));
     // municípios que o raio alcança (admin_level 8): servem para apontar bairro de outra cidade
     const cidadeLoja = chaveB(String(lForm.city || '').split('/')[0]);
-    const outrasCidades = (j.elements || []).filter((el) => el.tags && el.tags.admin_level === '8' && el.tags.name)
+    const outrasCidades = ib ? [] : (j.elements || []).filter((el) => el.tags && el.tags.admin_level === '8' && el.tags.name)
       .map((el) => el.tags.name).filter((n) => chaveB(n) !== cidadeLoja);
     const porNome = new Map();
-    (j.elements || []).forEach((el) => {
+    if (ib) ib.forEach((v) => porNome.set(v.chave, v));
+    else (j.elements || []).forEach((el) => {
       if (el.tags && el.tags.admin_level === '8') return;   // a cidade inteira não é bairro
       if (el.tags && el.tags.landuse && !el.tags.place && !el.tags.boundary) return;      // área residencial/condomínio não é bairro
       const nome = el.tags && (el.tags.name || el.tags['name:pt']); if (!nome) return;
@@ -1824,21 +1876,22 @@
     });
     // o bairro da própria loja (do endereço cadastrado) sempre entra, mesmo que o mapa não traga ou o centro dele fique longe
     const bLoja = String(lForm.hood || '').trim();
-    if (bLoja && !de) { const kl = chaveB(bLoja); const ja = porNome.get(kl); porNome.set(kl, { ...(ja || {}), nome: ja ? ja.nome : bLoja, dist: 0, parcial: false, daLoja: true, cidade: (ja && ja.cidade) || '' }); }
+    if (bLoja && !de) { const kl = ib ? 'L|' + chaveB(bLoja) : chaveB(bLoja); const ja = porNome.get(kl); porNome.set(kl, { ...(ja || {}), nome: ja ? ja.nome : bLoja, dist: 0, parcial: false, daLoja: true, cidade: (ja && ja.cidade) || '' }); }
     // só entra bairro cujo centro fica dentro do raio (com folga de 300 m); bairro grande que só encosta no raio fica de fora
     const FOLGA = 0.3;
-    const longe = [...porNome.values()].filter((v) => v.dist > km + FOLGA).length;
+    const longe = ib ? 0 : [...porNome.values()].filter((v) => v.dist > km + FOLGA).length;
     // faixa: de X até Y km (a folga fica no fim da faixa; quem está na divisa entra na primeira busca)
     const perto = de ? [...porNome.values()].filter((v) => !v.daLoja && v.dist <= de).length : 0;
-    achados = [...porNome.entries()].filter(([, v]) => v.daLoja || (v.dist > de && v.dist <= km + FOLGA)).map(([k, v]) => {
-      const outra = outrasCidades.find((c) => chaveB(v.nome).includes(chaveB(c)) || (v.cidade && chaveB(v.cidade) === chaveB(c)));
+    achados = [...porNome.entries()].filter(([, v]) => v.daLoja || (v.dist > de && (ib ? v.noRaio : v.dist <= km + FOLGA))).map(([kk, v]) => {
+      const k = v.k || (ib ? kk.split('|').pop() : kk);
+      const outra = ib ? (v.outra || '') : outrasCidades.find((c) => chaveB(v.nome).includes(chaveB(c)) || (v.cidade && chaveB(v.cidade) === chaveB(c)));
       const t = taxaRaio || taxaSugerida(v.dist);
-      return { ...v, k, ja: cad.has(k), outra: outra || '', taxa: t, sel: !cad.has(k) && !!t, parcial: false, alem: v.dist > km,
+      return { ...v, k, ja: cad.has(k), outra: outra || '', taxa: t, sel: !cad.has(k) && !!t, parcial: false, alem: v.dist > km, parte: !!(ib && v.dist > km),
         cidade: outra ? outra + (String(lForm.city || '').includes('/') ? '/' + String(lForm.city).split('/').pop().trim() : '') : v.cidade || lForm.city || '' };
     }).sort((a, b) => a.dist - b.dist);
-    if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio no OpenStreetMap. Tente um raio maior ou cadastre à mão.'; return; }
+    if (!achados.length) { $('locRes').hidden = true; $('locMsg').textContent = 'Nenhum bairro encontrado nesse raio' + (ib ? '' : ' no OpenStreetMap') + '. Tente um raio maior ou cadastre à mão.'; return; }
     const marc = achados.filter((a) => a.sel).length, fora = achados.filter((a) => !a.ja && !a.taxa).length;
-    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s). ' + (perto ? perto + ' bairro(s) a menos de ' + kmTxt(de) + ' ficaram de fora (são da faixa anterior). ' : '') + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
+    $('locMsg').textContent = achados.length + ' bairro(s) encontrado(s)' + (ib ? ' (base de endereços do IBGE, Censo 2022)' : ' (mapa OpenStreetMap)') + '. ' + (ib && achados.some((a) => a.parte) ? 'Bairros grandes que só têm uma parte dentro do raio vieram com a taxa pela distância do meio do bairro. ' : '') + (perto ? perto + ' bairro(s) a menos de ' + kmTxt(de) + ' ficaram de fora (são da faixa anterior). ' : '') + (longe ? longe + ' bairro(s) grande(s) que só encostam no raio ficaram de fora. ' : '') + (achados.some((a) => a.outra) ? 'Alguns são de outra cidade (' + [...new Set(achados.filter((a) => a.outra).map((a) => a.outra))].join(', ') + '): estão no raio e vieram marcados, desmarque se não atender. ' : '') + (marc ? marc + ' já marcado(s) com a taxa ' + (taxaRaio ? 'de R$ ' + taxaRaio : 'da faixa') + ': é só salvar a loja. ' : '') + (fora ? fora + ' fica(m) fora das suas faixas e não foram marcados. ' : '') + 'Desmarque os que a loja não atende.';
     $('locRes').hidden = false; $('locFiltro').value = '';
     renderAchados();
     // mostra no mapa
@@ -1864,7 +1917,7 @@
   function renderAchados() {
     $('locList').innerHTML = achados.map((a, i) => `<li data-li="${i}" class="${a.ja ? 'ja' : ''}">
       <label class="loc-chk"><input type="checkbox" data-loc="${i}" ${a.sel ? 'checked' : ''} ${a.ja ? 'disabled' : ''} aria-label="Atender ${esc(a.nome)}"></label>
-      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${a.outra ? '<b class="loc-outra">' + esc(a.cidade) + ' (outra cidade)</b>' : esc(a.cidade)}${a.daLoja ? '' : ' · ~' + kmTxt(a.dist)}${a.daLoja ? ' · bairro da loja' : a.alem ? ' · um pouco além do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
+      <span class="loc-n"><strong>${esc(a.nome)}</strong><small>${a.outra ? '<b class="loc-outra">' + esc(a.cidade) + ' (outra cidade)</b>' : esc(a.cidade)}${a.daLoja ? '' : ' · ~' + kmTxt(a.dist)}${a.daLoja ? ' · bairro da loja' : a.parte ? ' · só uma parte fica no raio' : a.alem ? ' · um pouco além do raio' : ''}${a.ja ? ' · já cadastrado' : ''}</small></span>
       ${a.ja ? '' : `<label class="b-campo">Taxa<input class="promo" data-loctx="${i}" inputmode="numeric" value="${esc(a.taxa)}" placeholder="${a.taxa ? '' : 'fora das faixas'}"></label>`}
     </li>`).join('');
     filtrarLoc();
