@@ -1458,7 +1458,7 @@
     const e = (store.get(ENDS_KEY) || [])[0] || {};
     const onde = ret
       ? `<p><b>Retirada na loja</b>${C.loja.endereco ? '<br>' + esc(C.loja.endereco) : ''}</p>${pedido.retirada_por ? `<p>Quem vai retirar: ${esc(pedido.retirada_por)}</p>` : ''}`
-      : `<p>${e.nome ? `<b>${esc(e.nome)}</b><br>` : ''}${esc(textoEnd(pedido.endereco ? { rua: pedido.endereco.rua, num: pedido.endereco.numero, comp: pedido.endereco.complemento } : e))}<br>${esc(pedido.endereco ? pedido.endereco.bairro : e.bairro || '')}${pedido.endereco && pedido.endereco.referencia ? ' · ' + esc(pedido.endereco.referencia) : ''}</p><button type="button" class="c-linkbtn" id="vEnd">Endereço errado? Alterar no Perfil</button>`;
+      : `<p>${e.nome ? `<b>${esc(e.nome)}</b><br>` : ''}${esc(textoEnd(pedido.endereco ? { rua: pedido.endereco.rua, num: pedido.endereco.numero, comp: pedido.endereco.complemento } : e))}<br>${esc(pedido.endereco ? pedido.endereco.bairro : e.bairro || '')}${pedido.endereco && pedido.endereco.referencia ? ' · ' + esc(pedido.endereco.referencia) : ''}</p>`;
     const forma = f ? f.closest('label').textContent.trim() : '';
     const troco = pedido.pago_com ? `Troco para ${money(pedido.pago_com)} (levar ${money(pedido.pago_com - sub - (tx || 0))})` : f && f.dataset.tipo === 'dinheiro' ? 'Sem troco' : '';
     const entTxt = ret ? 'sem taxa' : tx === null ? (combinar ? 'a combinar com a loja' : '—') : ent.por === 'gratis' || Number(tx) === 0 ? 'grátis' : money(tx);
@@ -1474,10 +1474,6 @@
   }
   $('vOk').addEventListener('click', () => { fechar('vSheet'); revisado = true; $('kForm').requestSubmit(); });
   $('vVoltar').addEventListener('click', () => fechar('vSheet'));
-  $('vCorpo').addEventListener('click', (e) => {
-    if (!e.target.closest('#vEnd')) return;
-    voltarCarrinho = true; fechar('vSheet'); fechar('kSheet'); irPara('perfil');
-  });
 
   // ---------- perfil: dados e endereços guardados neste celular ----------
   const ENDS_KEY = 'pf.enderecos';
