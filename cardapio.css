@@ -353,8 +353,8 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-endsel-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .c-endsel button b { font-size: 15px; }
 .c-endsel button small { color: var(--muted); font-size: 13px; }
-.c-endsel button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
-.c-endsel-ok { flex: none; font-size: 12px; font-weight: 700; color: #fff; background: var(--brand); border-radius: 999px; padding: 3px 10px; }
+.c-endsel button[aria-pressed="true"] { border-color: #16A34A; background: #F0FDF4; }
+.c-endsel-ok { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #fff; background: #16A34A; border-radius: 999px; padding: 4px 10px 4px 8px; }
 .c-endmodal-voltar { min-height: 48px; border-radius: 12px; border: 1.5px solid #CBD5E1; background: #fff; font: inherit; font-weight: 700; color: #334155; cursor: pointer; }
 .c-endsel button.novo { justify-content: center; text-align: center; color: var(--brand); font-weight: 700; }
 /* Meus endereços: endereço em cima, botões embaixo */

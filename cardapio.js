@@ -1493,7 +1493,7 @@
     const ends = balcao || canal !== 'delivery' ? [] : (store.get(ENDS_KEY) || []);
     if (!ends.length) return;
     const atual = chaveEnd({ rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value });
-    $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><span class="c-endsel-txt"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc([e.nome ? textoEnd(e) : '', e.bairro].filter(Boolean).join(' · '))}</small></span>${chaveEnd(e) === atual ? '<span class="c-endsel-ok">Usando</span>' : ''}</button>`).join('')
+    $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><span class="c-endsel-txt"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc([e.nome ? textoEnd(e) : '', e.bairro].filter(Boolean).join(' · '))}</small></span>${chaveEnd(e) === atual ? '<span class="c-endsel-ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Usando</span>' : ''}</button>`).join('')
       + '<button type="button" class="novo" data-endnovo>+ Novo endereço</button>';
   }
   $('kEndSel').addEventListener('click', (e) => {
