@@ -119,7 +119,23 @@
       </form>
       <h3>Meus endereços</h3>
       <ul class="c-ends" id="fEnds"></ul>
-      <p class="muted small">Endereço novo entra aqui sozinho quando você faz um pedido com ele.</p>
+      <button type="button" class="c-btn ghost full" id="fEndNovo">+ Adicionar endereço</button>
+      <form class="c-endform" id="fEndForm" hidden novalidate aria-labelledby="fEndT">
+        <h4 id="fEndT">Novo endereço</h4>
+        <label class="c-field">Nome do endereço (opcional)<input id="feNome" autocomplete="off" placeholder="Ex.: Casa, Trabalho, Casa da mãe"></label>
+        <label class="c-field">CEP<input id="feCep" type="text" inputmode="numeric" maxlength="9" placeholder="00000-000" autocomplete="postal-code"></label>
+        <p class="muted small" id="feCepMsg" role="status" aria-live="polite"></p>
+        <div class="c-two">
+          <label class="c-field grow">Rua<input id="feRua" autocomplete="address-line1"></label>
+          <label class="c-field short">Número<input id="feNum" type="text" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <label class="c-field">Complemento (opcional)<input id="feComp" autocomplete="address-line2"></label>
+        <label class="c-field">Bairro<input id="feBairro" autocomplete="off"></label>
+        <label class="c-field">Ponto de referência (opcional)<input id="feRef" autocomplete="off"></label>
+        <p class="c-err" id="feErr" role="alert"></p>
+        <div class="c-endform-bt"><button type="button" class="c-btn ghost" id="feCancelar">Cancelar</button><button type="submit" class="c-btn">Salvar endereço</button></div>
+      </form>
+      <p class="muted small">O endereço que você salvar ou usar por último vira o principal e já vem preenchido no pedido.</p>
       <h3>Sobre a loja</h3>
       <div class="c-sobre" id="fSobre"></div>
     </section>
@@ -193,7 +209,7 @@
           </fieldset>
           <fieldset id="kEndBox">
             <legend>Endereço de entrega</legend>
-            <button type="button" class="c-linkbtn" id="kEndSalvos" hidden>Usar um endereço salvo</button>
+            <div class="c-endsel" id="kEndSel" hidden role="group" aria-label="Seus endereços salvos"></div>
             <label class="c-field">CEP<input id="kCep" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" placeholder="00000-000" autocomplete="postal-code"></label>
             <p class="c-cep-msg" id="kCepMsg" role="status" aria-live="polite"></p>
             <!-- bairro escolhido pelo CEP (a lista fica escondida e guarda o valor) -->

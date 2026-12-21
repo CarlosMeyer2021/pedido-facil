@@ -485,7 +485,7 @@
     $('kRepAviso').hidden = true;
     $('kEndBox').hidden = canal !== 'delivery' || retirada;
     $('kRetBox').hidden = !retirada;
-    $('kEndSalvos').hidden = balcao || (store.get(ENDS_KEY) || []).length < 2;
+    renderEndSel();
     const porBairro = canal === 'delivery' && !retirada && ent.por === 'bairro';
     $('kBairroSelBox').hidden = !porBairro;
     $('kBairroTxtBox').hidden = canal !== 'delivery' || (porBairro && !combinar);
@@ -1341,22 +1341,46 @@
   const chaveEnd = (e) => [e.rua, e.num, e.bairro].map((x) => String(x || '').trim().toLowerCase()).join('|');
   function guardaEndereco(e) {
     if (!e || !e.rua) return;
-    const l = (store.get(ENDS_KEY) || []).filter((x) => chaveEnd(x) !== chaveEnd(e));
-    l.unshift(e);
+    const todos = store.get(ENDS_KEY) || [], ant = todos.find((x) => chaveEnd(x) === chaveEnd(e));
+    const l = todos.filter((x) => chaveEnd(x) !== chaveEnd(e));
+    l.unshift(ant && ant.nome && !e.nome ? { ...e, nome: ant.nome } : e);   // mantém o nome (Casa, Trabalho...)
     store.set(ENDS_KEY, l.slice(0, 5));
   }
   // primeira vez: o endereço que o celular já lembrava entra na lista
   if (!store.get(ENDS_KEY)) { const me0 = store.get(ME_KEY) || {}; if (me0.rua) guardaEndereco({ cep: me0.cep, cidade_uf: me0.cidade_uf, rua: me0.rua, num: me0.num, comp: me0.comp, ref: me0.ref, bairro: me0.bairro, bairro_id: me0.bairro_id }); }
   const textoEnd = (e) => [e.rua + (e.num ? ', ' + e.num : ''), e.comp].filter(Boolean).join(' · ');
+  // carrinho: os endereços salvos aparecem para escolher com um toque (o escolhido vira o principal)
+  function renderEndSel() {
+    const ends = balcao || canal !== 'delivery' ? [] : (store.get(ENDS_KEY) || []);
+    $('kEndSel').hidden = !ends.length;
+    if (!ends.length) return;
+    const atual = chaveEnd({ rua: $('kRua').value, num: $('kNum').value, bairro: $('kBairroTxt').value });
+    $('kEndSel').innerHTML = ends.map((e, i) => `<button type="button" data-endsel="${i}" aria-pressed="${chaveEnd(e) === atual}"><b>${esc(e.nome || textoEnd(e))}</b><small>${esc(e.nome ? textoEnd(e) : (e.bairro || ''))}</small></button>`).join('')
+      + '<button type="button" class="novo" data-endnovo>+ Outro endereço</button>';
+  }
+  $('kEndSel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-endsel]'), n = e.target.closest('[data-endnovo]');
+    if (n) {
+      ['kCep', 'kRua', 'kNum', 'kComp', 'kRef', 'kBairroTxt'].forEach((id) => { $(id).value = ''; });
+      cidadeUf = ''; geo = null; kmRes = null; porKm = false; combinar = false; cepStatus = ''; $('kBairroSel').value = ''; $('kCepMsg').textContent = '';
+      guardaRascunho(); renderBairro(); renderEndSel(); renderCarrinho(); $('kCep').focus(); return;
+    }
+    if (!b) return;
+    const ends = store.get(ENDS_KEY) || [], it = ends[+b.dataset.endsel]; if (!it) return;
+    ends.splice(+b.dataset.endsel, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
+    usarEndereco(it);
+    abrirCarrinho();   // refaz bairro, taxa e total com o endereço escolhido
+  });
   function renderPerfil() {
     const me = store.get(ME_KEY) || {};
     $('fNome').value = me.nome || '';
     $('fTel').value = me.tel || '';
     $('fPromo').checked = !!me.promo;
     const ends = store.get(ENDS_KEY) || [];
-    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><span><b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></span>
-        ${i === 0 ? '<span class="c-end-pri">Principal</span>' : `<button type="button" data-usar="${i}">Usar</button>`}
-        <button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(textoEnd(e))}">Apagar</button></li>`).join('')
+    $('fEnds').innerHTML = ends.length ? ends.map((e, i) => `<li><span>${e.nome ? `<span class="c-end-nome">${esc(e.nome)}</span>` : ''}<b>${esc(textoEnd(e))}</b><small>${esc([e.bairro, e.cidade_uf].filter(Boolean).join(' · '))}</small></span>
+        ${i === 0 ? '<span class="c-end-pri">Principal</span>' : `<button type="button" data-usar="${i}" aria-label="Usar ${esc(e.nome || textoEnd(e))} como principal">Usar</button>`}
+        <button type="button" data-editar="${i}" aria-label="Editar ${esc(e.nome || textoEnd(e))}">Editar</button>
+        <button type="button" class="apagar" data-apagar="${i}" aria-label="Apagar ${esc(e.nome || textoEnd(e))}">Apagar</button></li>`).join('')
       : '<li><span class="muted">Nenhum endereço guardado ainda.</span></li>';
     const L = C.loja || {};
     const modos = [fazEntrega() ? 'entrega no seu endereço' : '', fazRetirada() ? 'retirada na loja' : ''].filter(Boolean).join(' e ');
@@ -1377,8 +1401,9 @@
     if ((C.entrega || {}).por === 'bairro') { if ($('kBairroSel').options.length > 1) renderBairro(); if (!$('kBairroSel').value && digits(e.cep).length === 8) buscarCep(true); }
   }
   $('fEnds').addEventListener('click', (e) => {
-    const u = e.target.closest('[data-usar]'), a = e.target.closest('[data-apagar]');
+    const u = e.target.closest('[data-usar]'), a = e.target.closest('[data-apagar]'), ed = e.target.closest('[data-editar]');
     const ends = store.get(ENDS_KEY) || [];
+    if (ed) { abrirEndForm(+ed.dataset.editar); return; }
     if (u) {
       const it = ends[+u.dataset.usar]; if (!it) return;
       ends.splice(+u.dataset.usar, 1); ends.unshift(it); store.set(ENDS_KEY, ends);
@@ -1389,6 +1414,59 @@
       if (i === 0 && ends[0]) usarEndereco(ends[0]);
       renderPerfil(); toast('Endereço apagado');
     }
+  });
+  // ---------- adicionar ou editar endereço no Perfil (o salvo vira o principal) ----------
+  let endEdit = null;   // índice do endereço em edição; null = novo
+  const FE = { feNome: 'nome', feCep: 'cep', feRua: 'rua', feNum: 'num', feComp: 'comp', feBairro: 'bairro', feRef: 'ref' };
+  let feCidade = '';
+  function abrirEndForm(i) {
+    const e = i === null || i === undefined ? {} : ((store.get(ENDS_KEY) || [])[i] || {});
+    endEdit = i === null || i === undefined ? null : i;
+    Object.keys(FE).forEach((id) => { $(id).value = e[FE[id]] || ''; });
+    feCidade = e.cidade_uf || '';
+    $('fEndT').textContent = endEdit === null ? 'Novo endereço' : 'Editar endereço';
+    $('feCepMsg').textContent = ''; $('feErr').textContent = '';
+    $('fEndForm').hidden = false; $('fEndNovo').hidden = true;
+    $(endEdit === null ? 'feNome' : 'feRua').focus();
+  }
+  function fecharEndForm() { $('fEndForm').hidden = true; $('fEndNovo').hidden = false; endEdit = null; }
+  $('fEndNovo').addEventListener('click', () => abrirEndForm(null));
+  $('feCancelar').addEventListener('click', fecharEndForm);
+  let feSeq = 0;
+  $('feCep').addEventListener('input', async (e) => {
+    const d = digits(e.target.value).slice(0, 8);
+    e.target.value = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+    if (d.length !== 8) return;
+    const seq = ++feSeq;
+    $('feCepMsg').textContent = 'Buscando endereço…';
+    let r = null;
+    try { const resp = await fetch('https://viacep.com.br/ws/' + d + '/json/'); r = resp.ok ? await resp.json() : null; } catch (ex) { r = null; }
+    if (seq !== feSeq) return;
+    if (!r || r.erro) { $('feCepMsg').textContent = r ? 'CEP não encontrado. Confira os números ou preencha o endereço.' : 'Não foi possível buscar o CEP agora. Preencha o endereço.'; return; }
+    feCidade = [r.localidade, r.uf].filter(Boolean).join('/');
+    $('feCepMsg').textContent = [r.localidade, r.uf].filter(Boolean).join(' / ');
+    if (r.logradouro) $('feRua').value = r.logradouro;
+    if (r.bairro) $('feBairro').value = r.bairro;
+    (r.logradouro ? $('feNum') : $('feRua')).focus();
+  });
+  $('fEndForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = {}; Object.keys(FE).forEach((id) => { v[FE[id]] = $(id).value.trim(); });
+    const err = (m, id) => { $('feErr').textContent = m; $(id).focus(); };
+    if (!v.rua) return err('Informe a rua.', 'feRua');
+    if (!v.num) return err('Informe o número.', 'feNum');
+    if (!v.bairro) return err('Informe o bairro.', 'feBairro');
+    v.cidade_uf = feCidade;
+    // entrega por bairro: liga ao bairro da lista da loja, se tiver
+    const b = (C.entrega || {}).por === 'bairro' ? acharBairro(v.bairro, (feCidade || '').split('/')[0]) : null;
+    v.bairro_id = b ? b.id : '';
+    const ends = store.get(ENDS_KEY) || [];
+    if (endEdit !== null && ends[endEdit]) ends.splice(endEdit, 1);
+    const lista = [v].concat(ends.filter((x) => chaveEnd(x) !== chaveEnd(v))).slice(0, 5);
+    store.set(ENDS_KEY, lista);
+    usarEndereco(v);      // o endereço salvo agora vira o principal e já vai para o pedido
+    fecharEndForm(); renderPerfil();
+    toast('Endereço salvo como principal');
   });
   $('fTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
   $('fPerfil').addEventListener('submit', (e) => {
@@ -1403,7 +1481,6 @@
     store.set(DRAFT_KEY, { ...r, kNome: nome, kTel: tel ? maskPhone(tel) : '' });
     toast('Dados salvos');
   });
-  $('kEndSalvos').addEventListener('click', () => { fechar('kSheet'); irPara('perfil'); setTimeout(() => { const h = $('fEnds'); if (h.scrollIntoView) h.scrollIntoView({ block: 'center' }); }, 50); });
   // pedido em andamento: a bolinha laranja aparece no "Pedidos"
   if (temTab() && (store.get(PEDS_KEY) || []).length) setTimeout(() => carregarPedidos(true), 1500);
 
