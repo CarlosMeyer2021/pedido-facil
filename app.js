@@ -1626,9 +1626,9 @@
     const por = $('lEntregaPor').value;
     const ok013 = !!lForm.bairrosOk;
     // 020: sem "Faz entrega", somem a forma de cobrar, o mapa, as faixas e os bairros
-    const semEntrega = !!lForm.retiraOk && !$('lFazEntrega').checked;
+    const semEntrega = !!lForm.retiraOk && !$('lAtDel').checked;
     $('lEntregaPor').closest('label').hidden = semEntrega;
-    $('lMinRetiradaBox').hidden = !$('lFazRetirada').checked || !$('lFazEntrega').checked;
+    $('lMinRetiradaBox').hidden = !lForm.retiraOk || !$('lFazRetirada').checked || !$('lAtDel').checked;
     $('lEntregaInfo').hidden = semEntrega;
     $('lEntregaInfo').textContent = ENT_INFO[por] || '';
     $('lEntAviso').hidden = ok013 || !['gratis', 'retirada'].includes(por);
@@ -1671,7 +1671,12 @@
       : '<li class="empty">Nenhum bairro cadastrado. Use "Localizar bairros próximos" ou adicione à mão.</li>';
   }
   $('lEntregaPor').addEventListener('change', renderEntrega);
-  [['lFazEntrega', 'fazEntrega'], ['lFazRetirada', 'fazRetirada'], ['lMinRetirada', 'minRetirada']].forEach(([id, k]) => $(id).addEventListener('change', () => { lForm[k] = $(id).checked; renderEntrega(); }));
+  // 020: "Faz delivery" (entrega) e "Faz retirada" ligam o link do delivery; o mínimo na retirada fica na entrega
+  ['lAtDel', 'lFazRetirada', 'lMinRetirada'].forEach((id) => $(id).addEventListener('change', () => {
+    if (lForm.retiraOk) { lForm.fazEntrega = $('lAtDel').checked; lForm.fazRetirada = $('lFazRetirada').checked; }
+    lForm.minRetirada = $('lMinRetirada').checked;
+    renderEntrega();
+  }));
   $('lCombinar').addEventListener('change', () => { lForm.combinar = $('lCombinar').checked; });
   $('lbBusca').addEventListener('input', renderBairros);
   $('lbAdd').addEventListener('click', () => {
@@ -2053,13 +2058,13 @@
     $('lSalaoBox').hidden = !$('lAtLoja').checked;   // mesas: quantidade, taxa de serviço, pagamento na mesa
     $('lViagemPagBox').hidden = !$('lAtViagem').checked;
     $('lAtViagemBox').hidden = !lForm.viagemOk;
-    $('lDelivPagBox').hidden = !$('lAtDel').checked;
+    $('lDelivPagBox').hidden = !($('lAtDel').checked || (lForm.retiraOk && $('lFazRetirada').checked));
     $('lTaxaPctBox').hidden = !$('lTaxaServ').checked;
     $('lAtBox').hidden = !lForm.atendOk;
     const salvo = db.stores.find((x) => x.id === lEditing) || {};
     $('lAtUrl').textContent = lForm.atendChave ? atUrl(salvo.slug || lForm.slug, lForm.atendChave) : '';
   }
-  ['lAtLoja', 'lAtViagem', 'lAtDel', 'lTaxaServ'].forEach((id) => $(id).addEventListener('change', renderAtend));
+  ['lAtLoja', 'lAtViagem', 'lAtDel', 'lFazRetirada', 'lTaxaServ'].forEach((id) => $(id).addEventListener('change', renderAtend));
   $('lAtCopy').addEventListener('click', () => {
     const url = $('lAtUrl').textContent;
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link do atendimento copiado'), () => toast(url));
@@ -2121,7 +2126,7 @@
     a.href = cv.toDataURL('image/png');
     document.body.appendChild(a); a.click(); a.remove();
   });
-  ['lAtLoja', 'lAtViagem', 'lAtDel'].forEach((id) => $(id).addEventListener('change', () => { lForm.atMesas = $('lAtLoja').checked; lForm.atViagem = $('lAtViagem').checked; lForm.fazDelivery = $('lAtDel').checked; renderQr(); }));
+  ['lAtLoja', 'lAtViagem', 'lAtDel', 'lFazRetirada'].forEach((id) => $(id).addEventListener('change', () => { lForm.atMesas = $('lAtLoja').checked; lForm.atViagem = $('lAtViagem').checked; lForm.fazDelivery = $('lAtDel').checked || (!!lForm.retiraOk && $('lFazRetirada').checked); renderQr(); }));
 
   function fillLoja(s) {
     lForm = JSON.parse(JSON.stringify(s));
@@ -2132,16 +2137,15 @@
     $('lEntregaPor').value = lForm.entregaPor || 'bairro';
     // 020: entrega e retirada separadas; "o cliente manda buscar" vira "Faz retirada"
     const r020 = !!lForm.retiraOk;
-    $('lRecebeBox').hidden = !r020;
+    $('lFazRetiradaBox').hidden = !r020;
     $('lEntPorRet').hidden = r020; $('lEntPorRet').disabled = r020;
     if (r020 && $('lEntregaPor').value === 'retirada') $('lEntregaPor').value = 'bairro';
-    $('lFazEntrega').checked = lForm.fazEntrega !== false;
-    $('lFazRetirada').checked = !!lForm.fazRetirada;
+    $('lFazRetirada').checked = r020 && lForm.fazDelivery !== false && !!lForm.fazRetirada;
     $('lMinRetirada').checked = lForm.minRetirada !== false;
     $('lAtLoja').checked = !!lForm.atMesas;
     $('lAtViagem').checked = !!lForm.atViagem;
     document.querySelectorAll('input[name=lViagemPag]').forEach((r) => { r.checked = r.value === (lForm.viagemPag || 'antes'); });
-    $('lAtDel').checked = lForm.fazDelivery !== false;
+    $('lAtDel').checked = lForm.fazDelivery !== false && (!lForm.retiraOk || lForm.fazEntrega !== false);   // 020: "Faz delivery" = faz entrega
     $('lClosed').checked = !!lForm.closedNow;
     document.querySelectorAll('input[name=lMesaPag]').forEach((r) => { r.checked = r.value === (lForm.mesaPag || 'final'); r.disabled = !lForm.mesaPagOk; });
     const at = !!lForm.atendOk;
@@ -2206,12 +2210,11 @@
     lAtLoja: (el) => [el.checked ? 'Passar a atender nas mesas?' : 'Parar de atender nas mesas?', el.checked ? 'Cada mesa vai precisar do seu QR Code (imprima a folha depois de salvar).' : 'Os QR Codes das mesas deixam de aceitar pedidos.'],
     lAtViagem: (el) => [el.checked ? 'Passar a vender para viagem?' : 'Parar de vender para viagem?', el.checked ? 'Imprima o QR Code de viagem e deixe no balcão (depois de salvar).' : 'O QR Code de viagem deixa de aceitar pedidos.'],
     lViagemPag: (el) => ['Trocar o pagamento da viagem para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
-    lAtDel: (el) => [el.checked ? 'Passar a fazer delivery?' : 'Parar de fazer delivery?', el.checked ? '' : 'O cardápio de delivery deixa de aceitar pedidos.'],
+    lAtDel: (el) => [el.checked ? 'Passar a fazer delivery?' : 'Parar de fazer delivery?', el.checked ? '' : lForm.retiraOk && $('lFazRetirada').checked ? 'No link do delivery o cliente só vai poder retirar na loja.' : 'O cardápio de delivery deixa de aceitar pedidos.'],
     lClosed: (el) => [el.checked ? 'Fechar a loja agora?' : 'Reabrir a loja?', el.checked ? 'Os clientes não conseguem fazer pedidos até você desmarcar, mesmo dentro do horário.' : 'A loja volta a seguir o horário de funcionamento.'],
     lMesaPag: (el) => ['Trocar o pagamento na loja para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lDelivPag: (el) => ['Trocar o pagamento no delivery para "' + nomeOpcao(el) + '"?', 'Muda quando o pedido vai para a cozinha.'],
     lEntregaPor: (el) => ['Trocar a forma de cobrar a entrega para "' + nomeOpcao(el) + '"?', 'Muda o que o cliente informa e quanto paga de entrega.'],
-    lFazEntrega: (el) => [el.checked ? 'Passar a fazer entrega?' : 'Parar de fazer entrega?', el.checked ? 'O cliente volta a poder pedir com entrega no endereço dele.' : 'No link do delivery o cliente só vai poder retirar na loja.'],
     lFazRetirada: (el) => [el.checked ? 'Passar a aceitar retirada na loja?' : 'Parar de aceitar retirada na loja?', el.checked ? 'No link do delivery o cliente vai poder escolher "Retira" e buscar o pedido na loja, sem taxa.' : 'O cliente deixa de ver a opção "Retira".'],
     lMinRetirada: (el) => [el.checked ? 'Cobrar o pedido mínimo também na retirada?' : 'Tirar o pedido mínimo da retirada?', el.checked ? 'Pedido de retirada abaixo do mínimo não poderá ser feito.' : 'O pedido mínimo passa a valer só para entrega.'],
     lTaxaServ: (el) => [el.checked ? 'Passar a cobrar taxa de serviço?' : 'Parar de cobrar a taxa de serviço?', 'Vale para os pedidos feitos nas mesas.'],
@@ -2281,7 +2284,11 @@
     lForm.atViagem = $('lAtViagem').checked && !!lForm.viagemOk;
     lForm.atendeLoja = lForm.atMesas || lForm.atViagem;
     lForm.fazDelivery = $('lAtDel').checked;
-    if (lForm.retiraOk) { lForm.fazEntrega = $('lFazEntrega').checked; lForm.fazRetirada = $('lFazRetirada').checked; lForm.minRetirada = $('lMinRetirada').checked; }
+    if (lForm.retiraOk) {   // 020: o link do delivery fica ligado com entrega, retirada ou as duas
+      lForm.fazEntrega = $('lAtDel').checked; lForm.fazRetirada = $('lFazRetirada').checked; lForm.minRetirada = $('lMinRetirada').checked;
+      lForm.fazDelivery = lForm.fazEntrega || lForm.fazRetirada;
+      if (!lForm.fazDelivery) lForm.fazEntrega = true;   // delivery desligado: o banco pede pelo menos uma das duas marcada
+    }
     lForm.closedNow = $('lClosed').checked;
     const mp = document.querySelector('input[name=lMesaPag]:checked'); if (mp) lForm.mesaPag = mp.value;
     const vp = document.querySelector('input[name=lViagemPag]:checked'); if (vp) lForm.viagemPag = vp.value;
@@ -2313,7 +2320,6 @@
     if (aceitaPix && !v.pixChave) return err('A loja aceita Pix: preencha a chave Pix.', $('lPixChave'));
     if ((v.lat === '') !== (v.lng === '') || (v.lat !== '' && !(Math.abs(dec(v.lat)) <= 90 && Math.abs(dec(v.lng)) <= 180))) return err('Latitude e longitude inválidas. Use, por exemplo, -23.550520 e -46.633308.', $('lLat'));
     if (v.lat !== '') { v.lat = String(v.lat).replace(',', '.'); v.lng = String(v.lng).replace(',', '.'); }
-    if (v.retiraOk && v.fazDelivery && !v.fazEntrega && !v.fazRetirada) return err('Marque "Faz entrega", "Faz retirada na loja" ou os dois (ou desligue o delivery).', $('lFazEntrega'));
     if (v.fazDelivery && v.fazEntrega !== false && v.entregaPor === 'distancia' && v.lat === '') return err('Entrega por distância: informe a localização da loja.', $('lLat'));
     db.stores = db.stores.map((s) => (s.id === lEditing ? JSON.parse(JSON.stringify(v)) : s));
     persist();

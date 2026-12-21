@@ -662,7 +662,9 @@
           <div class="fields">
             <label class="toggle"><input type="checkbox" id="lAtLoja"><span><strong>Atende nas mesas</strong><small>Cada mesa tem o seu QR Code, com o preço da loja</small></span></label>
             <label class="toggle" id="lAtViagemBox"><input type="checkbox" id="lAtViagem"><span><strong>Vende para viagem (balcão)</strong><small>Um único QR Code no balcão, com o preço da loja. O cliente recebe só o número do pedido e é avisado no celular quando fica pronto.</small></span></label>
-            <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
+            <label class="toggle"><input type="checkbox" id="lAtDel"><span><strong>Faz delivery</strong><small>A loja entrega no endereço do cliente. Pelo link ou QR Code de delivery, com o preço delivery</small></span></label>
+            <!-- 020: retirada é um tipo de venda; usa o mesmo link do delivery, onde o cliente escolhe Delivery ou Retira -->
+            <label class="toggle" id="lFazRetiradaBox" hidden><input type="checkbox" id="lFazRetirada"><span><strong>Faz retirada na loja</strong><small>Pelo mesmo link ou QR Code do delivery, com o preço delivery: o cliente escolhe "Retira", não paga taxa de entrega e busca o pedido na loja. Nos relatórios aparece como Retirada.</small></span></label>
             <div class="mesa-pag" id="lSalaoBox">
               <strong>Mesas</strong>
               <div class="inline-fields" id="lQtdBox">
@@ -777,12 +779,6 @@
 
         <fieldset class="ficha">
           <legend>Entrega (delivery)</legend>
-          <!-- 020: no link do delivery o cliente escolhe Delivery ou Retira (se a loja fizer os dois) -->
-          <div class="fields" id="lRecebeBox" hidden>
-            <label class="toggle"><input type="checkbox" id="lFazEntrega"><span><strong>Faz entrega</strong><small>A loja leva o pedido até o endereço do cliente, com a taxa de entrega abaixo.</small></span></label>
-            <label class="toggle"><input type="checkbox" id="lFazRetirada"><span><strong>Faz retirada na loja</strong><small>No mesmo link do delivery o cliente escolhe "Retira": não informa endereço, não paga taxa e busca o pedido na loja. Nos relatórios aparece como Retirada.</small></span></label>
-            <label class="toggle" id="lMinRetiradaBox"><input type="checkbox" id="lMinRetirada"><span><strong>O pedido mínimo vale também na retirada</strong><small>Desmarcado, o pedido mínimo vale só para entrega.</small></span></label>
-          </div>
           <div class="fields" id="lEntregaCampos">
             <div class="two">
               <label>Como cobra a entrega
@@ -799,6 +795,7 @@
             </div>
           </div>
           <p class="muted ent-info" id="lEntregaInfo"></p>
+          <label class="toggle" id="lMinRetiradaBox" hidden><input type="checkbox" id="lMinRetirada"><span><strong>O pedido mínimo vale também na retirada</strong><small>Desmarcado, o pedido mínimo vale só para entrega.</small></span></label>
           <small class="muted" id="lEntAviso" hidden>"Entrega grátis" e "o cliente manda buscar" precisam do script 013 no banco. Fale com o Pedido Fácil.</small>
 
           <div id="lLocalBox" class="sub-box">
