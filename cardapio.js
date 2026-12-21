@@ -551,6 +551,17 @@
     // mesa: depois de um pedido parado, destaca para o cliente confirmar
     $('kMesaAviso').hidden = !(conferirMesa && canal === 'loja' && $('kMesa').value);
     $('kMesaBox').classList.toggle('c-conferir', !$('kMesaAviso').hidden);
+    // delivery: nome, WhatsApp e promoções vêm do Perfil (o carrinho não mostra esses campos)
+    const meP = store.get(ME_KEY) || {};
+    const temDados = !!(meP.nome || '').trim() && digits(meP.tel || '').length >= 10;
+    if (doPerfil && temDados) {
+      $('kNome').value = meP.nome || ''; telReal = digits(meP.tel || ''); $('kTel').value = meP.tel || '';
+      $('kPromo').checked = !!meP.promo;
+    }
+    // já tem nome e WhatsApp no Perfil: o carrinho não mostra esses campos; faltando, eles aparecem aqui
+    $('kDadosBox').hidden = doPerfil && temDados;
+    $('kDadosPerfil').hidden = true;
+    marcaFalta([]);
     // WhatsApp digitado há mais de 10 minutos: mostra com os 4 últimos números escondidos
     const tel = telReal || digits($('kTel').value);
     if (!balcao && !telReal && tel.length >= 10 && Date.now() - ((store.get(ME_KEY) || {}).telEm || 0) > TEL_MS) telReal = tel;
@@ -880,6 +891,24 @@
     err('');
     if (!cart.length) return err('Seu carrinho está vazio.');
     const nome = $('kNome').value.trim(), tel = telReal || digits($('kTel').value);
+    // todos os campos obrigatórios que faltam ficam em vermelho de uma vez (nome, WhatsApp, mesa, endereço, pagamento, troco)
+    const falta = [];
+    const retF = ehRetira(), fF = contaAberta() ? null : document.querySelector('input[name=kForma]:checked');
+    if (!nome) falta.push(['kNome', 'seu nome']);
+    if (canal === 'delivery' && tel.length < 10) falta.push(['kTel', 'WhatsApp com DDD']);
+    if (canal === 'loja' && !mesaFixa() && !comanda() && !viagem() && !$('kMesa').value.trim()) falta.push(['kMesa', 'número da mesa']);
+    if (canal === 'delivery' && !retF && !$('kEntregaBox').hidden && !(store.get(ENDS_KEY) || []).length) falta.push(['kEntregaBox', 'endereço de entrega']);
+    if (!contaAberta() && C.formas_pagamento.length && !fF) falta.push(['kPay', 'forma de pagamento']);
+    if (fF && fF.dataset.tipo === 'dinheiro' && !$('kSemTroco').checked && !num($('kTroco').value)) falta.push(['kTroco', 'valor para o troco']);
+    marcaFalta(falta.map(([id]) => id));
+    if (falta.length) {
+      if (falta.some(([id]) => id === 'kNome' || id === 'kTel')) $('kDadosBox').hidden = false;
+      const lista = falta.map(([, t]) => t);
+      err('Falta preencher: ' + (lista.length > 1 ? lista.slice(0, -1).join(', ') + ' e ' + lista[lista.length - 1] : lista[0]) + '.');
+      const el = $(falta[0][0]); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const foco = el.matches('input') ? el : el.querySelector('input, button'); if (foco) setTimeout(() => foco.focus({ preventScroll: true }), 300);
+      return;
+    }
     if (!nome) return err('Informe seu nome.', $('kNome'));
     if (mesaFixa() && !recebe.mesaOk) return err('Mesa não identificada. Leia o QR Code que está na sua mesa.');
     if (canal === 'loja' && !mesaFixa() && !comanda() && !viagem() && !$('kMesa').value.trim()) return err('Informe o número da mesa.', $('kMesa'));
@@ -1621,6 +1650,14 @@
     if (voltarCarrinho && cart.length) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }
   });
   $('fTel').addEventListener('input', (e) => { e.target.value = maskPhone(e.target.value); });
+  // campos obrigatórios em vermelho: some assim que o cliente preenche
+  const CAMPOS_FALTA = ['kNome', 'kTel', 'kMesa', 'kEntregaBox', 'kPay', 'kTroco'];
+  function marcaFalta(ids) {
+    CAMPOS_FALTA.forEach((id) => { const f = ids.includes(id); $(id).classList.toggle('c-falta', f); if (f) $(id).setAttribute('aria-invalid', 'true'); else $(id).removeAttribute('aria-invalid'); });
+  }
+  CAMPOS_FALTA.forEach((id) => ['input', 'change'].forEach((ev) => $(id).addEventListener(ev, () => { $(id).classList.remove('c-falta'); $(id).removeAttribute('aria-invalid'); })));
+  $('kSemTroco').addEventListener('change', () => { $('kTroco').classList.remove('c-falta'); });
+  $('kDadosIr').addEventListener('click', () => { voltarCarrinho = true; fechar('kSheet'); irPara('perfil'); setTimeout(() => $('fNome').focus(), 50); });
   $('fPerfil').addEventListener('submit', (e) => {
     e.preventDefault();
     const nome = $('fNome').value.trim(), tel = digits($('fTel').value);
@@ -1632,6 +1669,7 @@
     const r = store.get(DRAFT_KEY) || {};
     store.set(DRAFT_KEY, { ...r, kNome: nome, kTel: tel ? maskPhone(tel) : '' });
     toast('Dados salvos');
+    if (voltarCarrinho && cart.length && nome && tel.length >= 10) { voltarCarrinho = false; irPara('menu'); abrirCarrinho(); }
   });
   // pedido em andamento: a bolinha laranja aparece no "Pedidos"
   if (temTab() && (store.get(PEDS_KEY) || []).length) setTimeout(() => carregarPedidos(true), 1500);

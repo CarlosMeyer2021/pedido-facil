@@ -385,3 +385,9 @@ body.com-tab .c-sheet-box { max-height: calc(100vh - 68px - env(safe-area-inset-
 .c-rev .tot.grande { font-size: 17px; font-weight: 700; }
 .c-rev p { margin: 0; font-size: 14px; }
 .pf-dlg p { white-space: pre-line; }   /* confirmação de troca de endereço: "De:" e "Para:" em linhas separadas */
+
+/* carrinho do delivery: falta nome/WhatsApp no Perfil */
+.c-dados-falta { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid #FCD34D; background: #FFFBEB; border-radius: 14px; font-size: 14px; color: #78350F; }
+.c-field input.c-falta { border-color: #DC2626 !important; background: #FEF2F2; box-shadow: 0 0 0 3px rgba(220,38,38,.15); }
+#kPay.c-falta, #kEntregaBox.c-falta { outline: 2px solid #DC2626; outline-offset: 4px; border-radius: 14px; background: #FEF2F2; }
+#kErr:not(:empty) { color: #B91C1C; font-weight: 700; }
