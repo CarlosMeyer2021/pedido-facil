@@ -190,12 +190,9 @@
     const temCombo = C.produtos.some((p) => p.tipo === 'combo' && !p.categoria_id);
     const chips = [{ id: null, nome: 'Tudo', n: k.total }].concat(temCombo ? [{ id: 'combo', nome: 'Combos', n: k.combos }] : []).concat(grupos.map((g) => ({ ...g, n: k.g[g.id] || 0 })));
     const sl = $('cGroups').scrollLeft, sc = $('cCats').scrollLeft;
-    // poucos grupos: quebra em linhas e todos aparecem sem precisar arrastar
     $('cGroups').innerHTML = chips.map((g) => `<button type="button" data-g="${g.id || ''}" aria-pressed="${(grupoSel || '') === (g.id || '')}">${g.foto_url ? `<img src="${esc(g.foto_url)}" alt="">` : ''}<span>${esc(g.nome)}</span>${selo(g.n, g.nome)}</button>`).join('');
-    // quebra em linhas só se tudo couber em até 2 linhas; senão, uma linha que arrasta, com setinha
-    $('cGroupsBox').classList.add('wrap');
-    const linhas = new Set([...$('cGroups').children].map((b) => b.offsetTop)).size;
-    if (linhas > 2) $('cGroupsBox').classList.remove('wrap');
+    // sempre uma linha só, um do lado do outro; o que não cabe arrasta para o lado (com setinha)
+    $('cGroupsBox').classList.remove('wrap');
     const g = grupos.find((x) => x.id === grupoSel);
     $('cCatsBox').hidden = !g || g.categorias.length < 2;
     $('cCats').innerHTML = g ? [{ id: null, nome: 'Todas', n: k.g[g.id] || 0 }].concat(g.categorias.map((c) => ({ ...c, n: k.c[c.id] || 0 }))).map((c) => `<button type="button" data-cat="${c.id || ''}" aria-pressed="${(catSel || '') === (c.id || '')}">${esc(c.nome)}${selo(c.n, c.nome)}</button>`).join('') : '';
