@@ -1620,7 +1620,7 @@
   const normB = (s) => ' ' + String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const ABREV_B = [[' jd ', ' jardim '], [' jdm ', ' jardim '], [' pq ', ' parque '], [' vl ', ' vila '], [' v ', ' vila '], [' sta ', ' santa '], [' sto ', ' santo '],
     [' res ', ' residencial '], [' cj ', ' conjunto '], [' conj ', ' conjunto '], [' chac ', ' chacara '], [' cid ', ' cidade '], [' n sra ', ' nossa senhora ']];
-  const chaveB = (s) => { let t = normB(s); ABREV_B.forEach(([a, b]) => { while (t.includes(a)) t = t.replace(a, b); }); return t.trim(); };
+  const chaveB = (s) => { let t = normB(s); ABREV_B.forEach(([a, b]) => { if (a !== b) for (let i = 0; i < 20 && t.includes(a); i++) t = t.replace(a, b); }); return t.trim(); };
   const kmTxt = (n) => String(Math.round(Number(n) * 10) / 10).replace('.', ',') + ' km';
   function renderEntrega() {
     const por = $('lEntregaPor').value;

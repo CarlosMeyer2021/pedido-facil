@@ -625,8 +625,9 @@
   let cidadeUf = '', bairroCep = '', cepStatus = '';
   const normal = (s) => ' ' + String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const ABREV = [[' jd ', ' jardim '], [' jdm ', ' jardim '], [' pq ', ' parque '], [' vl ', ' vila '], [' v ', ' vila '], [' sta ', ' santa '], [' sto ', ' santo '],
-    [' res ', ' residencial '], [' cj ', ' conjunto '], [' conj ', ' conjunto '], [' chac ', ' chacara '], [' cid ', ' cidade '], [' n sra ', ' nossa senhora '], [' nsa sra ', ' nossa senhora '], [' sao ', ' sao ']];
-  const chaveBairro = (s) => { let t = normal(s); ABREV.forEach(([a, b]) => { while (t.includes(a)) t = t.replace(a, b); }); return t.trim(); };
+    [' res ', ' residencial '], [' cj ', ' conjunto '], [' conj ', ' conjunto '], [' chac ', ' chacara '], [' cid ', ' cidade '], [' n sra ', ' nossa senhora '], [' nsa sra ', ' nossa senhora ']];
+  // troca as abreviações (cada uma uma vez por ocorrência; nunca repete sem fim)
+  const chaveBairro = (s) => { let t = normal(s); ABREV.forEach(([a, b]) => { if (a !== b) for (let i = 0; i < 20 && t.includes(a); i++) t = t.replace(a, b); }); return t.trim(); };
   function acharBairro(nome, cidade) {
     const k = chaveBairro(nome); if (!k) return null;
     // nome cadastrado ou nome alternativo; com cidade, só bairros da mesma cidade (ou sem cidade informada)
