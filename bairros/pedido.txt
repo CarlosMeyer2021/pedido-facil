@@ -1,3 +1,26 @@
-# Cidades para preparar a base de bairros (uma por linha): PASTA_UF/ARQUIVO_DO_IBGE
+# Cidades para preparar a base de bairros, uma por linha.
+# Pode ser só o código IBGE da cidade (7 dígitos) ou PASTA_UF/ARQUIVO_DO_IBGE.
 # Ao mudar este arquivo, o GitHub baixa do IBGE, processa e grava em bairros/t/.
+# Cidade já preparada é pulada.
 35_SP/3550308_SAO_PAULO
+# Grande São Paulo (vizinhas)
+3552809  # Taboão da Serra
+3515004  # Embu das Artes
+3534401  # Osasco
+3513009  # Cotia
+3522208  # Itapecerica da Serra
+3515103  # Embu-Guaçu
+3505708  # Barueri
+3510609  # Carapicuíba
+3547304  # Santana de Parnaíba
+3547809  # Santo André
+3548708  # São Bernardo do Campo
+3548807  # São Caetano do Sul
+3513801  # Diadema
+3529401  # Mauá
+3518800  # Guarulhos
+3523107  # Itaquaquecetuba
+3515707  # Ferraz de Vasconcelos
+3539806  # Poá
+3528502  # Mairiporã
+3509007  # Caieiras
