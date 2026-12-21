@@ -268,16 +268,27 @@
 
   // ---------- ícone do app da loja: o logo num quadrado (192 e 512 px, PNG), salvo ao lado do logo ----------
   // nome fixo: <logo sem extensão>-icone-512.png (o manifesto do app e o cardápio acham pelo endereço do logo)
-  const caminhoIcone = (caminhoLogo, px) => caminhoLogo.replace(/\.[a-z0-9]+$/i, '') + '-icone-' + px + '.png';
-  function iconeQuadrado(src, px) {
+  const caminhoIcone = (caminhoLogo, px, cheio) => caminhoLogo.replace(/\.[a-z0-9]+$/i, '') + '-icone-' + (cheio ? 'cheio-' : '') + px + '.png';
+  // cheio = true: o logo ocupa o ícone inteiro (o celular recorta em círculo, sem borda branca em volta)
+  function iconeQuadrado(src, px, cheio) {
     return new Promise((ok, falha) => {
       const img = new Image();
       if (!String(src).startsWith('data:')) img.crossOrigin = 'anonymous';
       img.onload = () => {
         const c = document.createElement('canvas'); c.width = c.height = px;
         const g = c.getContext('2d');
-        g.fillStyle = '#ffffff'; g.fillRect(0, 0, px, px);
-        const m = px * 0.1, lado = px - 2 * m, k = Math.min(lado / img.width, lado / img.height);   // margem para o celular não cortar
+        let fundo = '#ffffff';
+        if (cheio) {   // fundo com a cor do canto do logo, para emendar se o logo não for quadrado
+          try {
+            const t = document.createElement('canvas'); t.width = t.height = 4; const tg = t.getContext('2d');
+            tg.drawImage(img, 0, 0, img.width * 0.04 || 1, img.height * 0.04 || 1, 0, 0, 4, 4);
+            const d = tg.getImageData(1, 1, 1, 1).data;
+            if (d[3] > 200) fundo = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')';
+          } catch (e) { /* fica branco */ }
+        }
+        g.fillStyle = fundo; g.fillRect(0, 0, px, px);
+        const m = cheio ? 0 : px * 0.1, lado = px - 2 * m;
+        const k = cheio ? Math.max(lado / img.width, lado / img.height) : Math.min(lado / img.width, lado / img.height);   // cheio: cobre o quadrado; normal: margem para o celular não cortar
         const w = img.width * k, h = img.height * k;
         g.drawImage(img, (px - w) / 2, (px - h) / 2, w, h);
         try { c.toBlob((b) => (b ? ok(b) : falha(new Error('sem imagem'))), 'image/png'); } catch (e) { falha(e); }
@@ -287,8 +298,8 @@
     });
   }
   async function subirIcones(src, caminhoLogo) {
-    for (const px of [192, 512]) {
-      try { await SB.storage.upload('imagens', caminhoIcone(caminhoLogo, px), await iconeQuadrado(src, px)); } catch (e) { /* sem ícone, o app usa o do Pedido Fácil */ }
+    for (const cheio of [false, true]) for (const px of [192, 512]) {
+      try { await SB.storage.upload('imagens', caminhoIcone(caminhoLogo, px, cheio), await iconeQuadrado(src, px, cheio)); } catch (e) { /* sem ícone, o app usa o do Pedido Fácil */ }
     }
   }
   // lojas com logo de antes desta versão: cria o ícone que falta (uma vez)
@@ -298,7 +309,7 @@
       if (!m) continue;
       const caminho = decodeURIComponent(m[1]);
       try {
-        const r = await fetch(SB.storage.publicUrl('imagens', caminhoIcone(caminho, 512)), { method: 'HEAD' });
+        const r = await fetch(SB.storage.publicUrl('imagens', caminhoIcone(caminho, 512, true)), { method: 'HEAD' });   // versão cheia (dez/2026)
         if (r.ok) continue;
       } catch (e) { continue; }
       await subirIcones(s.logo, caminho);

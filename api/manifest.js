@@ -26,6 +26,9 @@ module.exports = async (req, res) => {
     try {
       const h = await fetch(b + '-icone-512.png', { method: 'HEAD' });
       if (h.ok) icons = [192, 512].map((px) => ({ src: b + '-icone-' + px + '.png', sizes: px + 'x' + px, type: 'image/png', purpose: 'any' }));
+      // versão cheia: o celular (Android) usa no ícone redondo, com o logo ocupando tudo
+      const hc = await fetch(b + '-icone-cheio-512.png', { method: 'HEAD' });
+      if (h.ok && hc.ok) icons = icons.concat([192, 512].map((px) => ({ src: b + '-icone-cheio-' + px + '.png', sizes: px + 'x' + px, type: 'image/png', purpose: 'maskable' })));
     } catch (e) { /* fica o ícone padrão */ }
   }
   const base = '/c/' + slug;

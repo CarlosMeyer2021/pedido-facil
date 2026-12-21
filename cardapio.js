@@ -115,9 +115,12 @@
     if (window.PFIcone) PFIcone(C.loja.logo_url);
     $('cName').textContent = C.loja.nome;
     // boas-vindas do app: mostra o nome e o logo e some 3 s depois de abrir (ou num toque)
+    try { localStorage.setItem('pf.bvloja.' + slug, JSON.stringify({ n: C.loja.nome, l: C.loja.logo_url || '' })); } catch (e) { /* sem guardar */ }
     if (window.PF_BV && !$('cBemVindo').hidden) {
       $('cBvNome').textContent = C.loja.nome;
-      $('cBvLogo').innerHTML = C.loja.logo_url ? `<img src="${esc(C.loja.logo_url)}" alt="">` : '';
+      const im = $('cBvLogo').querySelector('img');
+      if (!C.loja.logo_url) $('cBvLogo').innerHTML = '';
+      else if (!im || im.getAttribute('src') !== C.loja.logo_url) $('cBvLogo').innerHTML = `<img src="${esc(C.loja.logo_url)}" alt="">`;
       const sai = () => { $('cBemVindo').classList.add('saindo'); setTimeout(() => { $('cBemVindo').hidden = true; }, 350); };
       $('cBemVindo').addEventListener('click', sai, { once: true });
       setTimeout(sai, Math.max(0, 3000 - (Date.now() - window.PF_BV)));
