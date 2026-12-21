@@ -756,7 +756,21 @@
   $('bBusca').addEventListener('input', renderListaBairros);
   $('bList').addEventListener('click', (e) => {
     if (e.target.closest('#bNaoLista')) { fechar('bSheet'); entrarCombinar($('bBusca').value.trim() || $('kBairroTxt').value.trim()); setTimeout(() => $('kBairroTxt').focus(), 60); return; }
-    const b = e.target.closest('[data-bairro]'); if (!b) return; cepStatus = 'ok'; escolheBairro(b.dataset.bairro); fechar('bSheet');
+    const b = e.target.closest('[data-bairro]'); if (!b) return;
+    // trocou para outro bairro: o endereço antigo não vale mais (rua, número e CEP são de outro lugar)
+    const novo = ((C.entrega || {}).bairros || []).find((x) => x.id === b.dataset.bairro);
+    const atual = chaveBairro($('kBairroTxt').value);
+    const mesmo = !!novo && !!atual && (chaveBairro(novo.bairro) === atual || (novo.nomes || []).some((n) => chaveBairro(n) === atual));
+    const trocou = !!novo && !!atual && !mesmo && ($('kRua').value.trim() || $('kNum').value.trim() || digits($('kCep').value));
+    if (trocou) {
+      ['kCep', 'kRua', 'kNum', 'kComp', 'kRef'].forEach((id) => { $(id).value = ''; });
+      cidadeUf = ''; geo = null; kmRes = null; porKm = false; bairroCep = '';
+      $('kCepMsg').className = 'c-cep-msg'; $('kCepMsg').textContent = 'Bairro trocado para ' + novo.bairro + ': informe a rua e o número do novo endereço.';
+    }
+    if (novo) $('kBairroTxt').value = novo.bairro;
+    if (!trocou && /^Bairro trocado/.test($('kCepMsg').textContent)) $('kCepMsg').textContent = '';
+    cepStatus = 'ok'; escolheBairro(b.dataset.bairro); fechar('bSheet');
+    if (trocou) { renderEndSel(); setTimeout(() => $('kRua').focus(), 60); }
   });
   $('bClose').addEventListener('click', () => fechar('bSheet'));
   $('kTel').addEventListener('input', (e) => {
