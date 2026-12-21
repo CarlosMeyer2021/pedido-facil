@@ -33,8 +33,8 @@ module.exports = async (req, res) => {
   }
   const base = '/c/' + slug;
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-  // a Vercel guarda a resposta por 1 dia: o Supabase é consultado no máximo uma vez por dia por loja
-  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800');
+  // a Vercel guarda a resposta por 1 hora: o Supabase é consultado no máximo uma vez por hora por loja
+  res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
   res.end(JSON.stringify({
     id: base,
     name: nome,

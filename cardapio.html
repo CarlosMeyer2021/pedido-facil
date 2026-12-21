@@ -13,7 +13,7 @@
     (function () {
       var p = location.pathname.split('/').filter(Boolean), q = new URLSearchParams(location.search);
       var m = document.getElementById('pfManifest');
-      if (p[0] === 'c' && p[1] && (q.get('canal') || 'delivery') === 'delivery') m.href = '/api/manifest?loja=' + encodeURIComponent(p[1]);
+      if (p[0] === 'c' && p[1] && (q.get('canal') || 'delivery') === 'delivery') m.href = '/api/manifest?loja=' + encodeURIComponent(p[1]) + '&v=2';   // v: muda quando o ícone muda (o celular e a Vercel pegam o novo)
       else m.remove();   // só o delivery vira app; o cardápio da mesa não
     })();
   </script>
